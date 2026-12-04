@@ -41,7 +41,7 @@ export default Alchemy.Stack(
           className: "NowPlaying",
         }),
         ORBIS_API_KEY: optionalSecret("ORBIS_API_KEY"),
-        ORBIS_API_URL: "https://vanta.tail01d084.ts.net:10000/api",
+        ORBIS_API_URL: "https://vanta-public.tail01d084.ts.net:10000/api",
         ORBIS_USERNAME: optionalString("ORBIS_USERNAME"),
       },
       main: "./workers/now-playing/worker.ts",
