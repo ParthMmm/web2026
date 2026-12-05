@@ -206,8 +206,8 @@ pub fn until_called(api: &FakeApi, route: Route) {
     }
 }
 
-/// A JPEG with the EXIF a publish sends: a capture time and a Fujifilm film simulation
-/// (Classic Chrome).
+/// A JPEG with every EXIF value a publish sends: a capture time, a Fujifilm film simulation
+/// (Classic Chrome), ISO, exposure, f-number, focal length, camera and lens.
 pub fn film_photo(path: &Path, seed: u8) {
     use exif::{Field, In, Value, experimental::Writer};
     use image::{ImageEncoder, codecs::jpeg::JpegEncoder};
@@ -230,6 +230,25 @@ pub fn film_photo(path: &Path, seed: u8) {
         field(
             exif::Tag::DateTimeOriginal,
             Value::Ascii(vec![b"2025:09:12 18:04:31".to_vec()]),
+        ),
+        field(exif::Tag::Make, Value::Ascii(vec![b"FUJIFILM".to_vec()])),
+        field(exif::Tag::Model, Value::Ascii(vec![b"X-T5".to_vec()])),
+        field(
+            exif::Tag::LensModel,
+            Value::Ascii(vec![b"XF23mmF1.4 R LM WR".to_vec()]),
+        ),
+        field(exif::Tag::PhotographicSensitivity, Value::Short(vec![400])),
+        field(
+            exif::Tag::ExposureTime,
+            Value::Rational(vec![exif::Rational { num: 1, denom: 250 }]),
+        ),
+        field(
+            exif::Tag::FNumber,
+            Value::Rational(vec![exif::Rational { num: 28, denom: 10 }]),
+        ),
+        field(
+            exif::Tag::FocalLength,
+            Value::Rational(vec![exif::Rational { num: 23, denom: 1 }]),
         ),
     ];
     for field in &fields {
@@ -281,6 +300,11 @@ pub fn drafts(library: &Library, setup: &Setup) -> Vec<(PhotoId, String)> {
     for (index, source) in setup.sources.iter().enumerate() {
         film_photo(source, u8::try_from(index).unwrap() * 40 + 3);
     }
+    drafts_as_written(library, setup)
+}
+
+/// The sources as `setup` wrote them, with no EXIF, imported and uploaded as drafts.
+pub fn drafts_as_written(library: &Library, setup: &Setup) -> Vec<(PhotoId, String)> {
     let ids = import(library, &setup.sources);
     library.upload(ids.clone());
     let states = wait_all(library, &ids, is_settled);

@@ -180,7 +180,8 @@
                         "missing",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Uploading"
                     },
                     {
                       "type": "object",
@@ -329,7 +330,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Draft"
                     },
                     {
                       "type": "object",
@@ -501,7 +503,8 @@
                         "photoId",
                         "publishedAt"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Published"
                     },
                     {
                       "type": "object",
@@ -669,7 +672,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Unpublishing"
                     }
                   ]
                 }
@@ -1061,7 +1065,8 @@
                               "missing",
                               "photoId"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "title": "Uploading"
                           },
                           {
                             "type": "object",
@@ -1210,7 +1215,8 @@
                               "manifest",
                               "photoId"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "title": "Draft"
                           },
                           {
                             "type": "object",
@@ -1382,7 +1388,8 @@
                               "photoId",
                               "publishedAt"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "title": "Published"
                           },
                           {
                             "type": "object",
@@ -1550,7 +1557,8 @@
                               "manifest",
                               "photoId"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "title": "Unpublishing"
                           }
                         ]
                       }
@@ -1773,7 +1781,8 @@
                         "missing",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Uploading"
                     },
                     {
                       "type": "object",
@@ -1922,7 +1931,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Draft"
                     },
                     {
                       "type": "object",
@@ -2094,7 +2104,8 @@
                         "photoId",
                         "publishedAt"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Published"
                     },
                     {
                       "type": "object",
@@ -2262,7 +2273,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Unpublishing"
                     }
                   ]
                 }
@@ -2712,7 +2724,8 @@
                         "missing",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Uploading"
                     },
                     {
                       "type": "object",
@@ -2861,7 +2874,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Draft"
                     },
                     {
                       "type": "object",
@@ -3033,7 +3047,8 @@
                         "photoId",
                         "publishedAt"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Published"
                     },
                     {
                       "type": "object",
@@ -3201,7 +3216,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Unpublishing"
                     }
                   ]
                 }
@@ -3458,7 +3474,8 @@
                     "photoId",
                     "publishedAt"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "title": "Published"
                 }
               }
             }
@@ -3705,7 +3722,8 @@
                     "manifest",
                     "photoId"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "title": "Draft"
                 }
               }
             }

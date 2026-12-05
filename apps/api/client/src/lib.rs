@@ -66,19 +66,44 @@ pub struct BeginRequest {
 }
 
 /// What a visitor sees beside a published photo. `captured_at` is the camera's local date-time as
-/// text, with no zone. The API limits `alt` to 300 characters, `captured_at` to 40 and `film` to 64.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// text, with no zone. The rest of the shooting details come from EXIF. The API limits `alt` to
+/// 300 characters, `captured_at` to 40, `film` to 64, and `camera` and `lens` to 100 (UTF-16
+/// units, see [`DETAIL_TEXT_LIMIT`]). It drops any other key.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PhotoDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alt: Option<String>,
+    /// Make and model as one name, such as `FUJIFILM X-T5`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captured_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposure: Option<Exposure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub f_number: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub film: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focal_length_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iso: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The longest `camera` or `lens` the API takes, in UTF-16 units.
+pub const DETAIL_TEXT_LIMIT: usize = 100;
+
+/// An exposure time as the camera wrote it: `numerator / denominator` seconds, both at least 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exposure {
+    pub denominator: u32,
+    pub numerator: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "_tag", rename_all_fields = "camelCase")]
 pub enum PhotoView {
     Uploading {
@@ -131,7 +156,7 @@ pub struct OriginalUpload {
 }
 
 /// One page of `list`. Pass `next` as `after` to read the following page; it is `None` on the last.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PhotoPage {
     pub next: Option<String>,
     pub photos: Vec<PhotoView>,
@@ -152,15 +177,11 @@ pub struct GallerySizes {
     pub w2400: GallerySize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GalleryPhoto {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alt: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub captured_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub film: Option<String>,
+    #[serde(flatten)]
+    pub details: PhotoDetails,
     pub id: String,
     pub published_at: String,
     pub sizes: GallerySizes,
@@ -193,7 +214,7 @@ pub struct GalleryIndex {
 }
 
 /// One page of a gallery list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GalleryPage {
     pub photos: Vec<GalleryPhoto>,
 }

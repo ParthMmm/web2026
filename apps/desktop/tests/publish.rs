@@ -82,7 +82,17 @@ fn publishing_a_draft_makes_it_public_with_its_details_and_unpublishing_takes_it
         api.gallery(),
         vec![(
             cloud_id.clone(),
-            json!({"alt": "The harbour wall at low tide", "capturedAt": "2025-09-12T18:04:31", "film": "Classic Chrome"})
+            json!({
+                "alt": "The harbour wall at low tide",
+                "camera": "FUJIFILM X-T5",
+                "capturedAt": "2025-09-12T18:04:31",
+                "exposure": {"denominator": 250, "numerator": 1},
+                "fNumber": 2.8,
+                "film": "Classic Chrome",
+                "focalLengthMm": 23.0,
+                "iso": 400,
+                "lens": "XF23mmF1.4 R LM WR"
+            })
         )],
         "the details come from the catalog, and nothing else from EXIF"
     );
@@ -97,6 +107,18 @@ fn publishing_a_draft_makes_it_public_with_its_details_and_unpublishing_takes_it
     assert!(api.gallery().is_empty());
     drop(library);
     assert_eq!(stored_state(&setup.root, &api, &id), draft(&cloud_id));
+}
+
+#[test]
+fn a_photo_without_exif_publishes_no_shooting_details() {
+    let api = FakeApi::start();
+    let setup = setup(1);
+    let library = open(&setup.root, &api);
+    let (id, cloud_id) = drafts_as_written(&library, &setup).remove(0);
+
+    let states = publish(&library, &id);
+    assert_eq!(states.last(), Some(&published(&cloud_id)), "{states:?}");
+    assert_eq!(api.gallery(), vec![(cloud_id, json!({}))]);
 }
 
 #[test]

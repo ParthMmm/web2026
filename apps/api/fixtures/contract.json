@@ -118,8 +118,17 @@
       "_tag": "Published",
       "details": {
         "alt": "Fog over the bay at dawn",
+        "camera": "FUJIFILM X-T5",
         "capturedAt": "2026-10-03T07:12:00",
-        "film": "Portra 400"
+        "exposure": {
+          "denominator": 250,
+          "numerator": 1
+        },
+        "fNumber": 2.8,
+        "film": "Portra 400",
+        "focalLengthMm": 35.6,
+        "iso": 400,
+        "lens": "XF16-55mmF2.8 R LM WR"
       },
       "finalizedAt": "2026-11-06T12:00:00.000Z",
       "manifest": {
@@ -394,8 +403,17 @@
   ],
   "publish": {
     "alt": "Fog over the bay at dawn",
+    "camera": "FUJIFILM X-T5",
     "capturedAt": "2026-10-03T07:12:00",
-    "film": "Portra 400"
+    "exposure": {
+      "denominator": 250,
+      "numerator": 1
+    },
+    "fNumber": 2.8,
+    "film": "Portra 400",
+    "focalLengthMm": 35.6,
+    "iso": 400,
+    "lens": "XF16-55mmF2.8 R LM WR"
   },
   "page": {
     "next": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

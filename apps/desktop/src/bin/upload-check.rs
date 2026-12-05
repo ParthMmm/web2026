@@ -127,9 +127,9 @@ fn main() -> Result<()> {
             .with_context(|| format!("{} isn't in the public gallery", photo.file_name()))?;
         if index == 0 {
             anyhow::ensure!(
-                listed.alt.as_deref() == Some(DESCRIPTION),
+                listed.details.alt.as_deref() == Some(DESCRIPTION),
                 "the gallery's alt text is {:?}",
-                listed.alt
+                listed.details.alt
             );
         }
     }

@@ -30,6 +30,15 @@ interface Seed {
   capturedAt?: string;
   alt?: string;
   film?: string;
+  /** The shooting details the desktop app reads from EXIF. */
+  shooting?: {
+    iso?: number;
+    exposure?: { numerator: number; denominator: number };
+    fNumber?: number;
+    focalLengthMm?: number;
+    camera?: string;
+    lens?: string;
+  };
 }
 
 const SEEDS: Seed[] = [
@@ -40,6 +49,15 @@ const SEEDS: Seed[] = [
     height: 2000,
     hues: [55, 148],
     publishedAt: "2026-11-10T18:04:00.000Z",
+    // Every shooting detail.
+    shooting: {
+      camera: "FUJIFILM X-T5",
+      exposure: { denominator: 250, numerator: 1 },
+      fNumber: 2.8,
+      focalLengthMm: 35.6,
+      iso: 400,
+      lens: "XF16-55mmF2.8 R LM WR",
+    },
     width: 3000,
   },
   {
@@ -48,6 +66,8 @@ const SEEDS: Seed[] = [
     height: 3000,
     hues: [85, 85],
     publishedAt: "2026-11-09T09:30:00.000Z",
+    // Some shooting details, and a long exposure that reads in seconds.
+    shooting: { exposure: { denominator: 2, numerator: 5 }, fNumber: 8 },
     width: 2000,
   },
   {
@@ -138,8 +158,8 @@ const photos = await Promise.all(
         })
       )
     );
-    const { alt, capturedAt, film, publishedAt } = seed;
-    return { alt, capturedAt, film, id, publishedAt, sizes };
+    const { alt, capturedAt, film, publishedAt, shooting } = seed;
+    return { alt, capturedAt, film, ...shooting, id, publishedAt, sizes };
   })
 );
 
