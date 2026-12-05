@@ -21,6 +21,8 @@ import {
 import { createFeed } from "../lib/gallery-feed";
 import type { Feed, GallerySource } from "../lib/gallery-feed";
 import { indexOf, pageOf } from "../lib/gallery-manifest";
+import { createPager } from "../lib/gallery-pager";
+import type { NearWatcher, Pager } from "../lib/gallery-pager";
 
 const LOAD_TIMEOUT_MS = 15_000;
 /** The next page loads once the last tile is within half a screen of view. */
@@ -78,6 +80,22 @@ const gallerySource = (base: string): GallerySource => {
   };
 };
 
+/* Reports the watched tile once it comes within half a screen of view. */
+const nearEnd = (near: () => Promise<boolean>): NearWatcher<Element> => {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        near();
+      }
+    },
+    { rootMargin: NEAR_END }
+  );
+  return {
+    stop: () => observer.disconnect(),
+    watch: (target) => observer.observe(target),
+  };
+};
+
 const tileImage = (base: string, photo: Photo, eager: boolean) => {
   const { w480 } = photo.sizes;
   const img = document.createElement("img");
@@ -114,6 +132,7 @@ export const mountGallery = (root: HTMLElement): void => {
 
   const source = gallerySource(base);
   let feed: Feed = createFeed(source);
+  let pager: Pager | null = null;
   let tiles: HTMLAnchorElement[] = [];
   let current = 0;
   /* The touch a swipe follows, and whether the last one moved a photo. */
@@ -185,19 +204,6 @@ export const mountGallery = (root: HTMLElement): void => {
     return { item, link };
   };
 
-  /* Watches the last tile, so the next page loads as the grid nears its
-     end. Watching again after each page reports the new last tile at once,
-     even when it is already in range. Set up once `loadMore` exists. */
-  let nearEnd: IntersectionObserver | null = null;
-
-  const watchEnd = () => {
-    nearEnd?.disconnect();
-    const last = grid.lastElementChild;
-    if (last !== null && !feed.complete) {
-      nearEnd?.observe(last);
-    }
-  };
-
   /* Adds a tile for each loaded photo that has none yet, so two loads that
      share one page add it once. Only the first page's first row loads at
      once; the grid is hidden until it fills, so the column is its width. */
@@ -223,29 +229,10 @@ export const mountGallery = (root: HTMLElement): void => {
       );
     tiles.push(...added.map(({ link }) => link));
     grid.append(...added.map(({ item }) => item));
-    watchEnd();
+    return grid.lastElementChild;
   };
 
-  const loadMore = async (): Promise<boolean> => {
-    const added = await feed.more();
-    /* A later page that fails keeps the grid and says so below it. */
-    moreFailed.hidden = added !== null;
-    if (added === null) {
-      nearEnd?.disconnect();
-      return false;
-    }
-    addTiles();
-    return true;
-  };
-
-  nearEnd = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        loadMore();
-      }
-    },
-    { rootMargin: NEAR_END }
-  );
+  const loadMore = async (): Promise<boolean> => (await pager?.more()) ?? false;
 
   /* Loads pages while `wanted` holds and the gallery has more. */
   const loadWhile = async (wanted: () => boolean): Promise<void> => {
@@ -282,15 +269,24 @@ export const mountGallery = (root: HTMLElement): void => {
 
   const load = async () => {
     feed = createFeed(source);
+    pager?.stop();
+    pager = createPager({
+      addTiles,
+      feed,
+      /* A later page that fails keeps the grid and says so below it. */
+      showFailed: (failed) => {
+        moreFailed.hidden = !failed;
+      },
+      watcher: nearEnd,
+    });
     tiles = [];
     grid.replaceChildren();
     moreFailed.hidden = true;
     setState("loading");
-    if (!(await feed.start())) {
+    if (!(await pager.start())) {
       setState("failed");
       return;
     }
-    addTiles();
     setState(feed.photos.length === 0 ? "empty" : "ready");
     openFromHash();
   };
