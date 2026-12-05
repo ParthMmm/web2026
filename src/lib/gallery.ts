@@ -188,8 +188,9 @@ export const swipeStep = (start: Point, end: Point): -1 | 0 | 1 => {
 
 /** `sizes` for the larger view. It fits the photo inside the viewport less
     the dialog's margins and its caption bar, so its width is capped by the
-    viewport's width or, for a tall photo, by its height. Keep the two
-    lengths in step with the dialog's CSS. */
+    viewport's width or, for a tall photo, by its height. A title or caption
+    makes the photo smaller than this, never larger, so this is the most the
+    browser needs. */
 export const sizesFor = (photo: Photo): string =>
   `min(100vw - 2rem, (100dvh - 7rem) * ${aspectRatio(photo)})`;
 

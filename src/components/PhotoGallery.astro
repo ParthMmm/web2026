@@ -412,16 +412,18 @@ const { base } = Astro.props;
     min-height: 0;
     margin: 0;
     touch-action: pan-y pinch-zoom;
+    container-type: size;
   }
 
   /* Sized to fit the stage by width or, for a tall photo, by height. The
-     7rem is the dialog's padding, gap and bar with room to spare; sizesFor in
-     src/lib/gallery.ts asks the browser for the same width. */
+     stage is the row left after the title, caption and bar, so a long
+     caption shrinks the photo rather than covering it. sizesFor in
+     src/lib/gallery.ts asks for the width with no title or caption, the
+     largest the photo is drawn. */
   .large {
     display: block;
-    width: min(100%, (100dvh - 7rem) * var(--ar, 1.5));
+    width: min(100cqw, 100cqh * var(--ar, 1.5));
     height: auto;
-    max-height: 100%;
     object-fit: contain;
     background-position: center;
     background-size: cover;
