@@ -940,6 +940,189 @@ it.effect(
 );
 
 it.effect(
+  "a writer that sees a newer gallery version leaves the newer index's pages in place, even when its next pass fails",
+  () => {
+    const indexHold = holdNextIndexPut();
+    const listHeld = Deferred.makeUnsafe<true>();
+    const listRelease = Deferred.makeUnsafe<true>();
+    const indexPutDone = Deferred.makeUnsafe<true>();
+    const resumeAfterIndex = Deferred.makeUnsafe<true>();
+    const state = { failList: false, holdAfterIndex: false, holdList: false };
+    const { layer } = harness({
+      ...noHooks,
+      after: (key) =>
+        Effect.suspend(() => {
+          if (key !== INDEX_KEY || !state.holdAfterIndex) {
+            return Effect.void;
+          }
+          state.holdAfterIndex = false;
+          return Deferred.succeed(indexPutDone, true).pipe(
+            Effect.andThen(Deferred.await(resumeAfterIndex))
+          );
+        }),
+      before: indexHold.before,
+      list: (prefix) =>
+        Effect.suspend(() => {
+          if (prefix !== PAGES_PREFIX) {
+            return Effect.void;
+          }
+          if (state.failList) {
+            state.failList = false;
+            return injected("list");
+          }
+          if (!state.holdList) {
+            return Effect.void;
+          }
+          state.holdList = false;
+          return Deferred.succeed(listHeld, true).pipe(
+            Effect.andThen(Deferred.await(listRelease))
+          );
+        }),
+    });
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      yield* publishCaptured([1, 2, 3]);
+      const first = (yield* draft(4)).photoId;
+      const second = (yield* draft(5)).photoId;
+
+      // Writer A reads version v and its rows, then waits before it lists the pages.
+      state.holdList = true;
+      const writerA = yield* Effect.forkChild(
+        publishing.publish(first, capturedOn(25))
+      );
+      yield* Deferred.await(listHeld);
+      // Writer B marks a second photo, which makes version v+1, and puts its pages; its index put waits.
+      indexHold.state.armed = true;
+      const writerB = yield* Effect.forkChild(
+        publishing.publish(second, capturedOn(24))
+      );
+      yield* Deferred.await(indexHold.held);
+      // A lists B's pages among the stored ones, puts its own pages and index, then waits.
+      state.holdAfterIndex = true;
+      yield* Deferred.succeed(listRelease, true);
+      yield* Deferred.await(indexPutDone);
+      // B's index lands after A's, so B's index is the live one.
+      yield* Deferred.succeed(indexHold.release, true);
+      yield* Fiber.join(writerB);
+      const live = (yield* gallery).index.lists.all.pages;
+
+      // A sees version v+1, and its next pass fails at the list.
+      state.failList = true;
+      yield* Deferred.succeed(resumeAfterIndex, true);
+      expect(yield* Effect.flip(Fiber.join(writerA))).toMatchObject({
+        _tag: "StorageUnavailable",
+        operation: "list",
+      });
+
+      const after = yield* gallery;
+      expect(after.index.lists.all.pages).toEqual(live);
+      expect(after.photos.map((photo) => photo.id).slice(0, 2)).toEqual([
+        first,
+        second,
+      ]);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "a page a writer records for removal is never named again, so a newer writer that restores its bytes survives the removal and a failed retry",
+  () => {
+    const held = Deferred.makeUnsafe<true>();
+    const release = Deferred.makeUnsafe<true>();
+    const state = { failList: false, holdRemove: false };
+    const { layer, publicBlobs } = harness({
+      ...noHooks,
+      list: (prefix) =>
+        Effect.suspend(() => {
+          if (prefix !== PAGES_PREFIX || !state.failList) {
+            return Effect.void;
+          }
+          state.failList = false;
+          return injected("list");
+        }),
+      remove: (keys) =>
+        Effect.suspend(() => {
+          if (!state.holdRemove || !keys[0]?.startsWith(PAGES_PREFIX)) {
+            return Effect.void;
+          }
+          state.holdRemove = false;
+          return Deferred.succeed(held, true).pipe(
+            Effect.andThen(Deferred.await(release))
+          );
+        }),
+    });
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const shown = yield* publishCaptured([1, 2, 3]);
+      const [first] = shown;
+      if (first === undefined) {
+        return yield* Effect.die(new Error("no photo was published"));
+      }
+      const original = yield* gallery;
+
+      // Writer A changes the first photo's alt, puts its page and index, records the old first page for removal, and waits before it removes it.
+      state.holdRemove = true;
+      const writerA = yield* Effect.forkChild(
+        publishing.publish(first, { ...capturedOn(20), alt: "Changed" })
+      );
+      yield* Deferred.await(held);
+      // Writer B restores the first photo's details, so its first page holds the old page's photos again.
+      yield* publishing.publish(first, capturedOn(20));
+      const restored = yield* gallery;
+      expect(restored.photos).toEqual(original.photos);
+
+      // A removes the old page, sees B's version, and its next pass fails at the list.
+      state.failList = true;
+      yield* Deferred.succeed(release, true);
+      expect(yield* Effect.flip(Fiber.join(writerA))).toMatchObject({
+        _tag: "StorageUnavailable",
+        operation: "list",
+      });
+
+      const after = yield* gallery;
+      expect(after.index.lists.all.pages).toEqual(
+        restored.index.lists.all.pages
+      );
+      expect(after.photos).toEqual(original.photos);
+      yield* expectGalleryMatchesD1(publicBlobs.objects);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "a page recorded for removal whose removal failed is removed by the next gallery write",
+  () => {
+    const state = { failRemove: false };
+    const { layer, publicBlobs } = harness({
+      ...noHooks,
+      remove: (keys) =>
+        Effect.suspend(() => {
+          if (!state.failRemove || !keys[0]?.startsWith(PAGES_PREFIX)) {
+            return Effect.void;
+          }
+          state.failRemove = false;
+          return injected("remove");
+        }),
+    });
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const shown = yield* publishCaptured([1, 2, 3]);
+      const { photoId } = yield* draft(4);
+
+      state.failRemove = true;
+      expect(
+        yield* Effect.flip(publishing.publish(photoId, capturedOn(25)))
+      ).toMatchObject({ _tag: "StorageUnavailable", operation: "remove" });
+      expect(yield* listedIds).toEqual([photoId, ...shown]);
+
+      yield* publishing.unpublish(photoId);
+      expect(yield* listedIds).toEqual(shown);
+      yield* expectGalleryMatchesD1(publicBlobs.objects);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
   "an unpublish that overlaps a publish of the same photo ends with the photo unlisted and every page matching D1",
   () => {
     const hold = holdNextIndexPut();
