@@ -355,12 +355,74 @@ fn a_description_is_counted_and_saved_as_one_line() {
         "{}",
         text_in(&rt, "description-count")
     );
-    assert!(shows(&rt, "save-description"));
-    press(&mut rt, "save-description");
+    assert!(shows(&rt, "save-words"));
+    press(&mut rt, "save-words");
     let kept = rt.state.photos[1].record.description.clone().unwrap();
     assert!(!kept.contains('\n') && !kept.contains("  "), "{kept:?}");
     assert!(kept.contains("The tram at dawn"), "{kept:?}");
-    assert!(!shows(&rt, "save-description"), "nothing is left to save");
+    assert!(!shows(&rt, "save-words"), "nothing is left to save");
+}
+
+#[test]
+fn a_title_and_caption_are_counted_in_utf16_units_and_saved_together() {
+    let mut rt = window(scene("description-edit"));
+    press(&mut rt, "photo-title");
+    rt.paste("  Tram 28,  at dusk 📷 ");
+    press(&mut rt, "photo-caption");
+    rt.paste("The last climb.\n\n\nShot from the steps.  ");
+    settle(&mut rt);
+    // The emoji is two UTF-16 units, as the API counts it.
+    assert_eq!(text_in(&rt, "photo-title-count"), "19 / 120");
+    assert_eq!(text_in(&rt, "photo-caption-count"), "37 / 1000");
+    press(&mut rt, "save-words");
+    let record = &rt.state.photos[0].record;
+    assert_eq!(record.title.as_deref(), Some("Tram 28, at dusk 📷"));
+    assert_eq!(
+        record.caption.as_deref(),
+        Some("The last climb.\n\nShot from the steps.")
+    );
+    assert_eq!(
+        record.description.as_deref(),
+        Some("A tram climbs past the cathedral in the last light, its windows lit gold."),
+        "the description being edited is saved with them"
+    );
+    assert!(!shows(&rt, "save-words"), "nothing is left to save");
+}
+
+#[test]
+fn moving_to_another_photo_keeps_the_title_and_caption_typed() {
+    let mut rt = window(scene("words-edit"));
+    press_tile(&mut rt, 4, Mods::default());
+    let record = &rt.state.photos[1].record;
+    assert_eq!(record.title.as_deref(), Some("Tram 28 at golden hour"));
+    assert!(
+        record
+            .caption
+            .as_deref()
+            .unwrap()
+            .contains("\n\nShot from the steps")
+    );
+    assert_eq!(
+        text_in(&rt, "photo-title-count"),
+        "0 / 120",
+        "the new photo has none"
+    );
+}
+
+#[test]
+fn a_title_or_caption_over_its_limit_says_so_and_nothing_is_saved() {
+    for (scene_name, alert) in [
+        ("title-long", "photo-title-too-long"),
+        ("caption-long", "photo-caption-too-long"),
+    ] {
+        let mut rt = window(scene(scene_name));
+        let before = rt.state.photos[1].record.words();
+        assert!(shows(&rt, alert), "{scene_name}");
+        press(&mut rt, "save-words");
+        assert_eq!(rt.state.photos[1].record.words(), before, "{scene_name}");
+        rt.state.save_words();
+        assert_eq!(rt.state.photos[1].record.words(), before, "{scene_name}");
+    }
 }
 
 #[test]
@@ -368,7 +430,7 @@ fn a_description_over_the_limit_says_so_and_is_not_saved() {
     let mut rt = window(scene("description-long"));
     let before = rt.state.photos[1].record.description.clone();
     assert!(shows(&rt, "description-too-long"));
-    press(&mut rt, "save-description");
+    press(&mut rt, "save-words");
     assert_eq!(rt.state.photos[1].record.description, before);
 }
 

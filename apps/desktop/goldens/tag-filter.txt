@@ -102,13 +102,13 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
     inspector-header	group	inspector-header	-	-	-	900,44,300,44	#00000000	-	1.00
      #0	text	-	-	Info	-	916,58.5,22,15	#00000000	#9a9a9aff	1.00
     inspector-scroll	group	inspector-scroll	-	-	-	900,88,300,708	#00000000	-	1.00
-     inspector-content	group	inspector-content	-	-	-	900,88,300,707.4	#00000000	-	1.00
+     inspector-content	group	inspector-content	-	-	-	900,88,300,851.9	#00000000	-	1.00
       inspector-preview	group	inspector-preview	-	-	-	912,100,276,184	#141414ff	-	1.00
        #0	group	-	-	-	-	912,100,276,184	#00000000	-	1.00
       #1	group	-	-	-	-	912,296,276,33.9	#00000000	-	1.00
        #0	text	-	-	DSCF4707.JPG	-	916,296,268,17.5	#00000000	#edededff	1.00
        #1	text	-	-	6240 × 4160 · 9.8 MB	-	916,315.5,268,14.4	#00000000	#7f7f7fff	1.00
-      cloud	group	cloud	-	-	-	912,341.9,276,137	#00000000	-	1.00
+      cloud	group	cloud	-	-	-	912,341.9,276,281.5	#00000000	-	1.00
        cloud-state	group	cloud-state	-	-	-	922,351.9,256,20	#00000000	-	1.00
         #0	icon	-	-	-	-	922,354.9,14,14	#00000000	#edededff	1.00
         #1	text	-	-	Published	-	944,351.9,134,20	#00000000	#edededff	1.00
@@ -116,66 +116,82 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
          icon	icon	icon	-	-	-	1096,354.9,14,14	#00000000	#edededff	1.00
          label	text	label	-	Unpublish	-	1116,355.9,52,12	#00000000	#edededff	1.00
        public-state	text	public-state	-	Public. Anyone can see it in the gallery.	-	922,377.9,256,12	#00000000	#9a9a9aff	1.00
-       description-section	group	description-section	-	-	-	922,395.9,256,73	#00000000	-	1.00
-        #0	group	-	-	-	-	922,401.9,256,12	#00000000	-	1.00
-         #0	text	-	-	Description	-	922,401.9,212,12	#00000000	#9a9a9aff	1.00
-         description-count	text	description-count	-	35 / 300	-	1134,401.9,44,12	#00000000	#7f7f7fff	1.00
-        description	textbox	description	-	-	-	922,417.9,256,51	#060606ff	-	1.00
-         scroll	group	scroll	-	-	-	930,425.9,240,35	#00000000	-	1.00
-          input	textbox	input	Description	Low sun on the tram lines in Alfama	-	930,425.9,240,17.5	#00000000	#edededff	1.00
-      photo-tags	group	photo-tags	-	-	-	912,490.9,276,78	#00000000	-	1.00
-       #0	text	-	-	Tags	-	916,490.9,268,12	#00000000	#9a9a9aff	1.00
-       tag-chips	group	tag-chips	-	-	-	916,510.9,268,22	#00000000	-	1.00
-        tag-chip-lisbon	group	tag-chip-lisbon	-	-	-	916,510.9,62,22	#00000000	-	1.00
-         #0	text	-	-	Lisbon	-	924,515.9,34,12	#00000000	#edededff	1.00
-         remove-tag-lisbon	button	remove-tag-lisbon	Remove Lisbon	-	Remove Lisbon, and publish again without it	960,513.9,16,16	#00000000	-	1.00
-          icon	icon	icon	-	-	-	962,515.9,12,12	#00000000	#9a9a9aff	1.00
-        tag-chip-trams	group	tag-chip-trams	-	-	-	984,510.9,60,22	#00000000	-	1.00
-         #0	text	-	-	Trams	-	992,515.9,32,12	#00000000	#edededff	1.00
-         remove-tag-trams	button	remove-tag-trams	Remove Trams	-	Remove Trams, and publish again without it	1026,513.9,16,16	#00000000	-	1.00
-          icon	icon	icon	-	-	-	1028,515.9,12,12	#00000000	#9a9a9aff	1.00
-       tag-input	textbox	tag-input	-	-	-	916,540.9,268,28	#060606ff	-	1.00
-        value	group	value	-	-	-	916,540.9,260,28	#00000000	-	1.00
-         leading	group	leading	-	-	-	916,546.9,24,16	#00000000	-	1.00
-          #0	icon	-	-	-	-	924,546.9,16,16	#00000000	#9a9a9aff	1.00
-         input	textbox	input	Add a tag		-	946,546.9,230,16	#00000000	#edededff	1.00
-      exposure-readout	group	exposure-readout	Exposure	-	-	912,580.9,276,45.5	#161616ff	-	1.00
-       #0	group	-	-	-	-	912,580.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	f/2.8	-	927.5,588.9,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	APERTURE	-	923.5,606.5,46,11.9	#00000000	#9a9a9aff	1.00
-       #1	group	-	-	-	-	981,580.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	1/125 s	-	989,588.9,53,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	SHUTTER	-	995.5,606.5,40,11.9	#00000000	#9a9a9aff	1.00
-       #2	group	-	-	-	-	1050,580.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	400	-	1073,588.9,23,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	ISO	-	1075.5,606.5,18,11.9	#00000000	#9a9a9aff	1.00
-       #3	group	-	-	-	-	1119,580.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	56 mm	-	1134.5,588.9,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	FOCAL	-	1139,606.5,29,11.9	#00000000	#9a9a9aff	1.00
-      details	group	details	-	-	-	912,638.4,276,145	#00000000	-	1.00
-       #0	group	-	-	-	-	912,638.4,276,145	#00000000	-	1.00
-        #0	group	-	-	-	-	912,638.4,276,30	#00000000	-	1.00
-         #0	text	-	-	Film	-	912,643.4,72,20	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,643.4,192,20	#00000000	-	1.00
-          #0	group	-	-	-	-	996,643.4,192,20	#00000000	-	1.00
-           film-chip	group	film-chip	-	-	-	996,643.4,122,20	#00000000	-	1.00
-            #0	group	-	-	-	-	1003,650.4,6,6	#9a9a9aff	-	1.00
-            #1	text	-	-	CLASSIC NEGATIVE	-	1015,647.1,96,12.5	#00000000	#edededff	1.00
-        #1	group	-	-	-	-	912,668.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Camera	-	912,673.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,673.4,192,15	#00000000	-	1.00
-          #0	text	-	-	FUJIFILM X-T5	-	996,673.4,192,15	#00000000	#edededff	1.00
-        #2	group	-	-	-	-	912,693.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Lens	-	912,698.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,698.4,192,15	#00000000	-	1.00
-          #0	text	-	-	XF56mmF1.2 R WR	-	996,698.4,192,15	#00000000	#edededff	1.00
-        #3	group	-	-	-	-	912,718.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Taken	-	912,723.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,723.4,192,15	#00000000	-	1.00
-          #0	text	-	-	2026-08-11 11:21 (UTC+01:00)	-	996,723.4,192,15	#00000000	#edededff	1.00
-        #4	group	-	-	-	-	912,743.4,276,40	#00000000	-	1.00
-         #0	text	-	-	Original	-	912,748.4,72,30	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,748.4,192,30	#00000000	-	1.00
-          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4707.JPG	-	996,748.4,192,30	#00000000	#9a9a9aff	1.00
+       words-section	group	words-section	-	-	-	922,395.9,256,217.5	#00000000	-	1.00
+        #0	group	-	-	-	-	922,401.9,256,44	#00000000	-	1.00
+         #0	group	-	-	-	-	922,401.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Title	-	922,401.9,218,12	#00000000	#9a9a9aff	1.00
+          photo-title-count	text	photo-title-count	-	0 / 120	-	1140,401.9,38,12	#00000000	#7f7f7fff	1.00
+         photo-title	textbox	photo-title	-	-	-	922,417.9,256,28	#060606ff	-	1.00
+          value	group	value	-	-	-	922,417.9,248,28	#00000000	-	1.00
+           #0	group	-	-	-	-	922,431.9,2,0	#00000000	-	1.00
+           input	textbox	input	Title		-	930,423.9,240,16	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	922,453.9,256,67	#00000000	-	1.00
+         #0	group	-	-	-	-	922,453.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Description	-	922,453.9,212,12	#00000000	#9a9a9aff	1.00
+          description-count	text	description-count	-	35 / 300	-	1134,453.9,44,12	#00000000	#7f7f7fff	1.00
+         description	textbox	description	-	-	-	922,469.9,256,51	#060606ff	-	1.00
+          scroll	group	scroll	-	-	-	930,477.9,240,35	#00000000	-	1.00
+           input	textbox	input	Description	Low sun on the tram lines in Alfama	-	930,477.9,240,17.5	#00000000	#edededff	1.00
+        #2	group	-	-	-	-	922,528.9,256,84.5	#00000000	-	1.00
+         #0	group	-	-	-	-	922,528.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Caption	-	922,528.9,212,12	#00000000	#9a9a9aff	1.00
+          photo-caption-count	text	photo-caption-count	-	0 / 1000	-	1134,528.9,44,12	#00000000	#7f7f7fff	1.00
+         photo-caption	textbox	photo-caption	-	-	-	922,544.9,256,68.5	#060606ff	-	1.00
+          scroll	group	scroll	-	-	-	930,552.9,240,52.5	#00000000	-	1.00
+           input	textbox	input	Caption		-	930,552.9,240,17.5	#00000000	#edededff	1.00
+      photo-tags	group	photo-tags	-	-	-	912,635.4,276,78	#00000000	-	1.00
+       #0	text	-	-	Tags	-	916,635.4,268,12	#00000000	#9a9a9aff	1.00
+       tag-chips	group	tag-chips	-	-	-	916,655.4,268,22	#00000000	-	1.00
+        tag-chip-lisbon	group	tag-chip-lisbon	-	-	-	916,655.4,62,22	#00000000	-	1.00
+         #0	text	-	-	Lisbon	-	924,660.4,34,12	#00000000	#edededff	1.00
+         remove-tag-lisbon	button	remove-tag-lisbon	Remove Lisbon	-	Remove Lisbon, and publish again without it	960,658.4,16,16	#00000000	-	1.00
+          icon	icon	icon	-	-	-	962,660.4,12,12	#00000000	#9a9a9aff	1.00
+        tag-chip-trams	group	tag-chip-trams	-	-	-	984,655.4,60,22	#00000000	-	1.00
+         #0	text	-	-	Trams	-	992,660.4,32,12	#00000000	#edededff	1.00
+         remove-tag-trams	button	remove-tag-trams	Remove Trams	-	Remove Trams, and publish again without it	1026,658.4,16,16	#00000000	-	1.00
+          icon	icon	icon	-	-	-	1028,660.4,12,12	#00000000	#9a9a9aff	1.00
+       tag-input	textbox	tag-input	-	-	-	916,685.4,268,28	#060606ff	-	1.00
+        value	group	value	-	-	-	916,685.4,260,28	#00000000	-	1.00
+         leading	group	leading	-	-	-	916,691.4,24,16	#00000000	-	1.00
+          #0	icon	-	-	-	-	924,691.4,16,16	#00000000	#9a9a9aff	1.00
+         input	textbox	input	Add a tag		-	946,691.4,230,16	#00000000	#edededff	1.00
+      exposure-readout	group	exposure-readout	Exposure	-	-	912,725.4,276,45.5	#161616ff	-	1.00
+       #0	group	-	-	-	-	912,725.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	f/2.8	-	927.5,733.4,38,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	APERTURE	-	923.5,751,46,11.9	#00000000	#9a9a9aff	1.00
+       #1	group	-	-	-	-	981,725.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	1/125 s	-	989,733.4,53,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	SHUTTER	-	995.5,751,40,11.9	#00000000	#9a9a9aff	1.00
+       #2	group	-	-	-	-	1050,725.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	400	-	1073,733.4,23,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	ISO	-	1075.5,751,18,11.9	#00000000	#9a9a9aff	1.00
+       #3	group	-	-	-	-	1119,725.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	56 mm	-	1134.5,733.4,38,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	FOCAL	-	1139,751,29,11.9	#00000000	#9a9a9aff	1.00
+      details	group	details	-	-	-	912,782.9,276,145	#00000000	-	1.00
+       #0	group	-	-	-	-	912,782.9,276,145	#00000000	-	1.00
+        #0	group	-	-	-	-	912,782.9,276,30	#00000000	-	1.00
+         #0	text	-	-	Film	-	912,787.9,72,20	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,787.9,192,20	#00000000	-	1.00
+          #0	group	-	-	-	-	996,787.9,192,20	#00000000	-	1.00
+           film-chip	group	film-chip	-	-	-	996,787.9,122,20	#00000000	-	1.00
+            #0	group	-	-	-	-	1003,794.9,6,6	#9a9a9aff	-	1.00
+            #1	text	-	-	CLASSIC NEGATIVE	-	1015,791.6,96,12.5	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	912,812.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Camera	-	912,817.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,817.9,192,15	#00000000	-	1.00
+          #0	text	-	-	FUJIFILM X-T5	-	996,817.9,192,15	#00000000	#edededff	1.00
+        #2	group	-	-	-	-	912,837.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Lens	-	912,842.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,842.9,192,15	#00000000	-	1.00
+          #0	text	-	-	XF56mmF1.2 R WR	-	996,842.9,192,15	#00000000	#edededff	1.00
+        #3	group	-	-	-	-	912,862.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Taken	-	912,867.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,867.9,192,15	#00000000	-	1.00
+          #0	text	-	-	2026-08-11 11:21 (UTC+01:00)	-	996,867.9,192,15	#00000000	#edededff	1.00
+        #4	group	-	-	-	-	912,887.9,276,40	#00000000	-	1.00
+         #0	text	-	-	Original	-	912,892.9,72,30	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,892.9,192,30	#00000000	-	1.00
+          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4707.JPG	-	996,892.9,192,30	#00000000	#9a9a9aff	1.00
   status-bar	group	status-bar	-	-	-	0,796,1200,24	#0d0d0dff	-	1.00
    status	text	status	-	2 photos · 1 selected	-	14,800.8,1172,14.4	#00000000	#9a9a9aff	1.00

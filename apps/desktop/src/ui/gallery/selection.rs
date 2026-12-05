@@ -348,7 +348,7 @@ impl Gallery {
         if self.focus() == before.as_ref() {
             return;
         }
-        self.save_description();
+        self.save_words();
         if self.focus().is_none() {
             self.preview = None;
             return;

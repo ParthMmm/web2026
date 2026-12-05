@@ -2,7 +2,8 @@
 //! headless run never opens the library on disk, so a render never shows anyone's photos.
 //! Every state the window can show has a scene: full, empty, opening, failed, importing,
 //! long names, each end of the zoom, the panels hidden, each upload and publish state, several
-//! photos selected, the Drafts and Published destinations, tags and a tag's photos, albums in
+//! photos selected, a photo's words unsaved, saving, saved, failed and too long, the Drafts and
+//! Published destinations, tags and a tag's photos, albums in
 //! each sync state and an album's photos in its order, a cancelled
 //! upload, and the pause after the photo API refused the owner token.
 //! Demo uploads and publishes are made up too: the demo library makes no calls.
@@ -10,8 +11,8 @@
 use super::{
     format,
     gallery::{
-        AlbumName, DescriptionEdit, Destination, Gallery, GalleryPhoto, LibraryState, Overlay,
-        TagInput, TagName, Thumbnail, UploadRun,
+        AlbumName, Destination, Gallery, GalleryPhoto, LibraryState, Overlay, TagInput, TagName,
+        Thumbnail, UploadRun, WordsEdit,
     },
     images::ImageSlots,
 };
@@ -210,6 +211,39 @@ pub(super) static SCENES: &[Scene] = &[
         let long = "Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. ".repeat(4);
         editing(s, 1, &long);
     }),
+    ("words-edit", |s| {
+        in_the_gallery(s);
+        select(s, 1);
+        editing_words(s, 1, TITLE, CAPTION);
+    }),
+    ("words-saving", |s| {
+        worded(s);
+        set_cloud(s, 1, |cloud_id| CloudState::Publishing { cloud_id });
+        select(s, 1);
+    }),
+    ("words-saved", |s| {
+        worded(s);
+        select(s, 1);
+    }),
+    ("words-failed", |s| {
+        worded(s);
+        set_cloud(s, 1, |cloud_id| {
+            unavailable_at(CloudStep::Publish, cloud_id)
+        });
+        select(s, 1);
+    }),
+    ("title-long", |s| {
+        in_the_gallery(s);
+        select(s, 1);
+        let long = "Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat on a step";
+        editing_words(s, 1, &format!("{long} — {long}"), "");
+    }),
+    ("caption-long", |s| {
+        in_the_gallery(s);
+        select(s, 1);
+        let paragraph = "We waited an hour for the 28 to climb past the cathedral. The light went gold, then copper, and the tram came with every window lit.\n\n";
+        editing_words(s, 1, TITLE, &paragraph.repeat(8));
+    }),
     ("tags", |s| {
         tagged(s);
         select(s, 1);
@@ -333,11 +367,33 @@ fn publishes_failed(s: &mut Gallery) {
     });
 }
 
+/// The title and caption the word scenes give the published photo 1.
+const TITLE: &str = "Tram 28 at golden hour";
+const CAPTION: &str =
+    "The last climb of the evening past Sé cathedral.\n\nShot from the steps on Rua Augusto Rosa.";
+
+/// The published photo 1 with a title and caption kept, as after a save.
+fn worded(s: &mut Gallery) {
+    in_the_gallery(s);
+    let record = &mut s.photos[1].record;
+    record.title = Some(TITLE.into());
+    record.caption = Some(CAPTION.into());
+}
+
 /// The inspector's description field for photo `index`, holding `text` not yet saved.
 fn editing(s: &mut Gallery, index: usize, text: &str) {
-    s.description = DescriptionEdit {
-        id: Some(s.photos[index].record.id.clone()),
-        edit: TextEdit::new(text),
+    s.words = WordsEdit {
+        description: TextEdit::new(text),
+        ..WordsEdit::of(&s.photos[index].record)
+    };
+}
+
+/// The inspector's title and caption fields for photo `index`, holding words not yet saved.
+fn editing_words(s: &mut Gallery, index: usize, title: &str, caption: &str) {
+    s.words = WordsEdit {
+        title: TextEdit::new(title),
+        caption: TextEdit::new(caption),
+        ..WordsEdit::of(&s.photos[index].record)
     };
 }
 
@@ -459,6 +515,8 @@ pub(super) fn photos() -> Vec<GalleryPhoto> {
                         ),
                     },
                     description: None,
+                    title: None,
+                    caption: None,
                     tags: Vec::new(),
                     cloud: CloudState::Local,
                 };

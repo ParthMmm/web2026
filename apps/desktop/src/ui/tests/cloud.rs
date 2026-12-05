@@ -217,7 +217,7 @@ fn a_description_saved_on_a_published_photo_becomes_its_public_alt_text() {
     rt.paste("Low tide at  noon,\nthe harbour wall");
     settle(&mut rt);
     assert_eq!(text_in(&rt, "description-count"), "34 / 300");
-    press(&mut rt, "save-description");
+    press(&mut rt, "save-words");
     let alt = |api: &FakeApi| in_gallery(api, &cloud_ids[0]).map(|details| details["alt"].clone());
     let deadline = Instant::now() + flow::TIMEOUT;
     while alt(&api) != Some("Low tide at noon, the harbour wall".into()) {
@@ -230,7 +230,7 @@ fn a_description_saved_on_a_published_photo_becomes_its_public_alt_text() {
         rt.frame(0.05);
     }
     until(&mut rt, flow::is_published);
-    assert!(!shows(&rt, "save-description"), "nothing is left to save");
+    assert!(!shows(&rt, "save-words"), "nothing is left to save");
 }
 
 #[test]

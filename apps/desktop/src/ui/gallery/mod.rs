@@ -24,7 +24,7 @@ use crate::{
 };
 pub(super) use albums::{AlbumName, Albums, album_menu};
 pub(super) use cloud::{UploadRun, failure_of};
-pub(super) use description::{DescriptionEdit, description_length};
+pub(super) use description::{Field, WordsEdit};
 use import::PendingImport;
 use rune::{AppHandle, ImageCache, Tx, Waker};
 pub(super) use selection::{Destination, TagName};
@@ -190,8 +190,8 @@ pub struct Gallery {
     pub(super) uploads: Option<UploadRun>,
     /// The photo API refused the owner token, and no call runs until a Retry finds a new one.
     pub(super) cloud_paused: bool,
-    /// The focused photo's description as the inspector edits it.
-    pub(super) description: DescriptionEdit,
+    /// The focused photo's title, description and caption as the inspector edits them.
+    pub(super) words: WordsEdit,
     pub(super) tag_input: TagInput,
     pub(super) albums: Albums,
     pub(super) status: String,
@@ -310,7 +310,7 @@ impl Gallery {
             },
             uploads: None,
             cloud_paused: false,
-            description: DescriptionEdit::default(),
+            words: WordsEdit::default(),
             tag_input: TagInput::default(),
             albums: Albums::default(),
             status: String::new(),

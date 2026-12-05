@@ -35,10 +35,10 @@ impl Gallery {
         self.ask_selected(CloudStep::Upload);
     }
 
-    /// Publishes each selected draft, or retries its publish. Any unsaved description is saved
-    /// first, so the publish carries it.
+    /// Publishes each selected draft, or retries its publish. Any unsaved words are saved
+    /// first, so the publish carries them.
     pub(in crate::ui) fn publish_selected(&mut self) {
-        self.save_description();
+        self.save_words();
         self.ask_selected(CloudStep::Publish);
     }
 

@@ -4,7 +4,7 @@
 mod support;
 
 use photo_prototype::{
-    Event, PhotoId,
+    Event, Library, LibraryOptions, NewWords, PhotoId, PhotoRecord,
     cloud::{CloudFailure, CloudId, CloudState, CloudStep},
 };
 use serde_json::json;
@@ -41,6 +41,118 @@ fn describe(library: &photo_prototype::Library, id: &PhotoId, text: &str) {
             _ => {}
         }
     }
+}
+
+/// Keeps a title and caption, and returns the record once the catalog holds them.
+fn keep_words(library: &Library, id: &PhotoId, title: &str, caption: &str) -> PhotoRecord {
+    library.keep_words(
+        id.clone(),
+        NewWords {
+            title: Some(title.into()),
+            caption: Some(caption.into()),
+            ..NewWords::default()
+        },
+    );
+    loop {
+        match library
+            .recv_timeout(TIMEOUT)
+            .expect("the words never landed")
+        {
+            Event::MetadataUpdated { photo } if &photo.id == id => return photo,
+            _ => {}
+        }
+    }
+}
+
+const TITLE: &str = "Low tide, Alfama";
+const CAPTION: &str = "The harbour wall at noon.\n\nThe ferry was late.";
+
+#[test]
+fn a_title_and_caption_edited_offline_are_kept_across_a_restart_and_published_without_a_new_upload()
+{
+    let api = FakeApi::start();
+    let setup = setup(1);
+    let library = open(&setup.root, &api);
+    let (id, cloud_id) = drafts(&library, &setup).remove(0);
+    publish(&library, &id);
+    let manifest = api.manifest(&cloud_id).unwrap();
+    let uploads = (api.count(Route::Begin), api.puts());
+    drop(library);
+
+    let offline = Library::open(LibraryOptions::new(&setup.root)).unwrap();
+    let kept = keep_words(
+        &offline,
+        &id,
+        "  Low tide,\n Alfama ",
+        "\nThe harbour  wall at noon. \n\n\n\nThe ferry was late.\n ",
+    );
+    assert_eq!(kept.title.as_deref(), Some(TITLE));
+    assert_eq!(kept.caption.as_deref(), Some(CAPTION));
+    drop(offline);
+    let reopened = Library::open(LibraryOptions::new(&setup.root)).unwrap();
+    let record = reopened
+        .photos()
+        .iter()
+        .find(|photo| photo.id == id)
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        (record.title.as_deref(), record.caption.as_deref()),
+        (Some(TITLE), Some(CAPTION)),
+        "the catalog keeps the words through a restart"
+    );
+    drop(reopened);
+    assert_eq!(api.count(Route::Publish), 1, "nothing is sent offline");
+
+    let library = open(&setup.root, &api);
+    let states = wait_for(&library, &id, is_published);
+    assert_eq!(states.last(), Some(&published(&cloud_id)), "{states:?}");
+    assert_eq!(api.count(Route::Publish), 2, "one call sends the words");
+    let (_, details) = api.gallery().remove(0);
+    assert_eq!(details["title"], json!(TITLE));
+    assert_eq!(details["caption"], json!(CAPTION));
+    assert_eq!(
+        api.manifest(&cloud_id).unwrap(),
+        manifest,
+        "the photo's files and their hashes stay as uploaded"
+    );
+    assert_eq!(
+        (api.count(Route::Begin), api.puts()),
+        uploads,
+        "nothing is uploaded again"
+    );
+}
+
+#[test]
+fn a_drafts_title_and_caption_stay_private_until_it_is_published() {
+    let api = FakeApi::start();
+    let setup = setup(1);
+    let library = open(&setup.root, &api);
+    let (id, cloud_id) = drafts(&library, &setup).remove(0);
+    keep_words(&library, &id, TITLE, CAPTION);
+    assert_eq!(
+        api.count(Route::Publish),
+        0,
+        "a draft's words are only kept"
+    );
+    assert!(api.gallery().is_empty());
+
+    publish(&library, &id);
+    assert_eq!(api.gallery()[0].1["title"], json!(TITLE));
+
+    keep_words(&library, &id, "", "");
+    let states = wait_for(&library, &id, is_public);
+    assert_eq!(states.last(), Some(&published(&cloud_id)), "{states:?}");
+    let (_, details) = api.gallery().remove(0);
+    assert_eq!(
+        (details.get("title"), details.get("caption")),
+        (None, None),
+        "empty words send no key"
+    );
+
+    library.unpublish(vec![id.clone()]);
+    wait_for(&library, &id, is_private);
+    assert!(api.gallery().is_empty());
 }
 
 #[test]
