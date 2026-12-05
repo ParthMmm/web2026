@@ -1,0 +1,26 @@
+{
+  "photos": [
+    {
+      "alt": "A small frame of a green door",
+      "id": "e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc",
+      "publishedAt": "2026-11-05T19:05:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 600,
+          "path": "photos/e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc/w1200-563d85f91853b92e7df2566dc81e5280e368763eeb7239d38d9a6dd79ee6d553.webp",
+          "width": 900
+        },
+        "w2400": {
+          "height": 600,
+          "path": "photos/e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc/w2400-563d85f91853b92e7df2566dc81e5280e368763eeb7239d38d9a6dd79ee6d553.webp",
+          "width": 900
+        },
+        "w480": {
+          "height": 320,
+          "path": "photos/e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc/w480-fc375e808161edc8470d6fd003b4f930bdda6bbf9481e03d53b478fbc0aa71b0.webp",
+          "width": 480
+        }
+      }
+    }
+  ]
+}

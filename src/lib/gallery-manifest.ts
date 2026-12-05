@@ -1,15 +1,18 @@
 /* The gallery's boundary. The /photos/ page fetches `<base>/v2/index.json`
    and the pages it names in the browser, so a publish shows without a
    rebuild, and nothing from them reaches the page until it parses here. A
-   page path must be one of the index's own pages, and a photo path one of
-   the photo's three published WebP sizes, so the page can never request an
-   original or a private object, whatever a response holds. */
+   page path must be one of the chosen list's own pages, and a photo path one
+   of the photo's three published WebP sizes, so the page can never request
+   an original or a private object, whatever a response holds. */
 
 import type { Exposure, GalleryIndex, Photo, Size, SizeKey } from "./gallery";
 import { HEX_64 } from "./gallery";
+import type { ListKey, TagChoice } from "./gallery-tags";
+import { isTagList } from "./gallery-tags";
 
 const SIZE_FILE = /^w(?:480|1200|2400)-[0-9a-f]{64}\.webp$/u;
-const PAGE_PATH = /^v2\/all\/page-(?<number>[1-9]\d*)-[0-9a-f]{64}\.json$/u;
+const PAGE_PATH =
+  /^v2\/(?<list>all|tags\/[1-9]\d*)\/page-(?<number>[1-9]\d*)-[0-9a-f]{64}\.json$/u;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -152,34 +155,76 @@ const parsePhoto = (value: unknown): Photo | null => {
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
-/** Each path is page `n` of the list, in order from 1. */
-const isPageList = (value: unknown): value is string[] =>
+/** Each path is page `n` of `list`, in order from 1. */
+const isPageList = (value: unknown, list: ListKey): value is string[] =>
   Array.isArray(value) &&
-  value.every(
-    (path, index) =>
-      typeof path === "string" &&
-      PAGE_PATH.exec(path)?.groups?.number === String(index + 1)
-  );
+  value.every((path, index) => {
+    const groups =
+      typeof path === "string" ? PAGE_PATH.exec(path)?.groups : undefined;
+    return groups?.list === list && groups.number === String(index + 1);
+  });
 
-/** The index's `all` list, or `null` when the value does not follow version
-    2 of the contract. Lists other than `all` are ignored, so a later version
-    can add them. */
-export const parseIndex = (value: unknown): GalleryIndex | null => {
-  if (!isRecord(value) || value.version !== 2 || !isRecord(value.lists)) {
+const parseList = (value: unknown, list: ListKey): GalleryIndex | null => {
+  if (!isRecord(value)) {
     return null;
   }
-  const { all } = value.lists;
-  if (!isRecord(all)) {
-    return null;
-  }
-  const { pageCount, pageSize, pages, photoCount } = all;
+  const { pageCount, pageSize, pages, photoCount } = value;
   const valid =
     isCount(photoCount) &&
     isDimension(pageSize) &&
-    isPageList(pages) &&
+    isPageList(pages, list) &&
     pageCount === pages.length &&
     pageCount === Math.ceil(photoCount / pageSize);
   return valid ? { pageSize, pages, photoCount } : null;
+};
+
+/** A tag with no published photo has no list; it reads as an empty one. */
+const NO_PHOTOS: GalleryIndex = { pageSize: 1, pages: [], photoCount: 0 };
+
+const listsOf = (value: unknown) =>
+  isRecord(value) && value.version === 2 && isRecord(value.lists)
+    ? value.lists
+    : null;
+
+/** The index's `list`, `all` unless named, or `null` when the value does
+    not follow version 2 of the contract. Lists other than `list` are not
+    read, so a later version can add them. */
+export const parseIndex = (
+  value: unknown,
+  list: ListKey = "all"
+): GalleryIndex | null => {
+  const lists = listsOf(value);
+  if (lists === null || parseList(lists.all, "all") === null) {
+    return null;
+  }
+  const found = lists[list];
+  return found === undefined && list !== "all"
+    ? NO_PHOTOS
+    : parseList(found, list);
+};
+
+/** The tags the index lists, by label without case. A tag list that does
+    not follow the contract is left out, and the rest still show. */
+export const parseTags = (value: unknown): TagChoice[] => {
+  const lists = listsOf(value) ?? {};
+  return Object.entries(lists)
+    .flatMap(([key, entry]): TagChoice[] => {
+      if (!isTagList(key) || !isRecord(entry)) {
+        return [];
+      }
+      const list = key;
+      const parsed = parseList(entry, list);
+      const { label } = entry;
+      return parsed !== null &&
+        parsed.photoCount > 0 &&
+        typeof label === "string" &&
+        label.trim() !== ""
+        ? [{ label, list, photoCount: parsed.photoCount }]
+        : [];
+    })
+    .toSorted((a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: "base" })
+    );
 };
 
 /** A page's photos, or `null` when the value does not follow the contract.
@@ -213,10 +258,16 @@ const parsedBody = async <T>(
   }
 };
 
-/** The index a response holds, or `null` when its body is not JSON or does
-    not follow the contract. */
-export const indexOf = (response: Response): Promise<GalleryIndex | null> =>
-  parsedBody(response, parseIndex);
+/** One list of the index a response holds, with the tags it lists, or
+    `null` when its body is not JSON or does not follow the contract. */
+export const indexOf = (
+  response: Response,
+  list: ListKey
+): Promise<{ index: GalleryIndex; tags: TagChoice[] } | null> =>
+  parsedBody(response, (value) => {
+    const index = parseIndex(value, list);
+    return index === null ? null : { index, tags: parseTags(value) };
+  });
 
 /** The photos a page response holds, or `null` as for `indexOf`. */
 export const pageOf = (response: Response): Promise<Photo[] | null> =>

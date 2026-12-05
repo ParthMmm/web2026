@@ -1,7 +1,8 @@
 /* Writes a seeded public gallery for the /photos/ smoke check: drawn WebP
    images at the three published sizes, the pages that list them, and the
    v2/index.json that names the pages. Pages hold 3 photos, so the seven
-   photos fill three pages and the page loads more than one. No real photos.
+   photos fill three pages and the page loads more than one. Each tag a seed
+   carries gets its own list, as the API writes one per tag. No real photos.
    Run from the repo root:
 
      bun tests/fixtures/gallery/generate.ts
@@ -30,6 +31,8 @@ interface Seed {
   capturedAt?: string;
   alt?: string;
   film?: string;
+  /** Tags, by ID; TAGS names each. */
+  tags?: number[];
   /** The shooting details the desktop app reads from EXIF. */
   shooting?: {
     iso?: number;
@@ -40,6 +43,10 @@ interface Seed {
     lens?: string;
   };
 }
+
+/** The fixture's tags: Fields on four photos, so it fills two pages, and
+    Film on one. */
+const TAGS = { 2: "Fields", 5: "Film" } as const;
 
 const SEEDS: Seed[] = [
   {
@@ -58,6 +65,7 @@ const SEEDS: Seed[] = [
       iso: 400,
       lens: "XF16-55mmF2.8 R LM WR",
     },
+    tags: [2, 5],
     width: 3000,
   },
   {
@@ -68,6 +76,7 @@ const SEEDS: Seed[] = [
     publishedAt: "2026-11-09T09:30:00.000Z",
     // Some shooting details, and a long exposure that reads in seconds.
     shooting: { exposure: { denominator: 2, numerator: 5 }, fNumber: 8 },
+    tags: [2],
     width: 2000,
   },
   {
@@ -82,6 +91,7 @@ const SEEDS: Seed[] = [
     height: 1688,
     hues: [30, 55],
     publishedAt: "2026-11-07T15:45:00.000Z",
+    tags: [2],
     width: 3000,
   },
   {
@@ -97,6 +107,7 @@ const SEEDS: Seed[] = [
     height: 600,
     hues: [148, 55],
     publishedAt: "2026-11-05T19:05:00.000Z",
+    tags: [2],
     width: 900,
   },
   {
@@ -159,41 +170,58 @@ const photos = await Promise.all(
       )
     );
     const { alt, capturedAt, film, publishedAt, shooting } = seed;
-    return { alt, capturedAt, film, ...shooting, id, publishedAt, sizes };
+    return {
+      photo: { alt, capturedAt, film, ...shooting, id, publishedAt, sizes },
+      tags: seed.tags ?? [],
+    };
   })
 );
 
-mkdirSync(path.join(OUT, "v2", "all"), { recursive: true });
-const pages = Array.from(
-  { length: Math.ceil(photos.length / PAGE_SIZE) },
-  (_, index) => {
-    const body = `${JSON.stringify(
-      { photos: photos.slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE) },
-      null,
-      2
-    )}\n`;
-    const page = `v2/all/page-${index + 1}-${sha256(body)}.json`;
-    writeFileSync(path.join(OUT, page), body);
-    return page;
-  }
-);
+/** Writes `list`'s pages and returns its entry for the index. */
+const writeList = (list: string, members: typeof photos) => {
+  mkdirSync(path.join(OUT, "v2", list), { recursive: true });
+  const pages = Array.from(
+    { length: Math.ceil(members.length / PAGE_SIZE) },
+    (_, index) => {
+      const body = `${JSON.stringify(
+        {
+          photos: members
+            .slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE)
+            .map((member) => member.photo),
+        },
+        null,
+        2
+      )}\n`;
+      const page = `v2/${list}/page-${index + 1}-${sha256(body)}.json`;
+      writeFileSync(path.join(OUT, page), body);
+      return page;
+    }
+  );
+  return {
+    pageCount: pages.length,
+    pageSize: PAGE_SIZE,
+    pages,
+    photoCount: members.length,
+  };
+};
+
+const lists = {
+  all: writeList("all", photos),
+  ...Object.fromEntries(
+    Object.entries(TAGS).map(([id, label]) => [
+      `tags/${id}`,
+      {
+        ...writeList(
+          `tags/${id}`,
+          photos.filter((member) => member.tags.includes(Number(id)))
+        ),
+        label,
+      },
+    ])
+  ),
+};
 
 writeFileSync(
   path.join(OUT, "v2", "index.json"),
-  `${JSON.stringify(
-    {
-      generatedAt: GENERATED_AT,
-      lists: {
-        all: {
-          pageCount: pages.length,
-          pageSize: PAGE_SIZE,
-          pages,
-          photoCount: photos.length,
-        },
-      },
-      version: 2,
-    },
-    null,
-    2
-  )}\n`
+  `${JSON.stringify({ generatedAt: GENERATED_AT, lists, version: 2 }, null, 2)}\n`
 );
