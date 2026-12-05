@@ -120,6 +120,7 @@
         "alt": "Fog over the bay at dawn",
         "camera": "FUJIFILM X-T5",
         "capturedAt": "2026-10-03T07:12:00",
+        "caption": "Fog over the bay at dawn, from the pier.\nThe ferry was late.",
         "exposure": {
           "denominator": 250,
           "numerator": 1
@@ -128,7 +129,8 @@
         "film": "Portra 400",
         "focalLengthMm": 35.6,
         "iso": 400,
-        "lens": "XF16-55mmF2.8 R LM WR"
+        "lens": "XF16-55mmF2.8 R LM WR",
+        "title": "Bay at dawn"
       },
       "finalizedAt": "2026-11-06T12:00:00.000Z",
       "manifest": {
@@ -456,6 +458,7 @@
     "alt": "Fog over the bay at dawn",
     "camera": "FUJIFILM X-T5",
     "capturedAt": "2026-10-03T07:12:00",
+    "caption": "Fog over the bay at dawn, from the pier.\nThe ferry was late.",
     "exposure": {
       "denominator": 250,
       "numerator": 1
@@ -464,7 +467,8 @@
     "film": "Portra 400",
     "focalLengthMm": 35.6,
     "iso": 400,
-    "lens": "XF16-55mmF2.8 R LM WR"
+    "lens": "XF16-55mmF2.8 R LM WR",
+    "title": "Bay at dawn"
   },
   "page": {
     "next": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -532,6 +536,7 @@
         "details": {
           "alt": "Fog over the bay at dawn",
           "capturedAt": "2026-10-03T07:12:00",
+          "caption": "Fog over the bay at dawn, from the pier.\nThe ferry was late.",
           "film": "Portra 400"
         },
         "finalizedAt": "2026-11-06T12:00:00.000Z",

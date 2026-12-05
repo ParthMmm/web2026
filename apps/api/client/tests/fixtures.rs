@@ -1,6 +1,7 @@
 use photo_upload_client::{
-    Album, AlbumList, AlbumPhotos, ApiError, BeginRequest, Exposure, GalleryIndex, GalleryPage,
-    PhotoDetails, PhotoPage, PhotoTags, PhotoView, Tag, TagList,
+    Album, AlbumList, AlbumPhotos, ApiError, BeginRequest, CAPTION_LIMIT, DETAIL_TEXT_LIMIT,
+    Exposure, GalleryIndex, GalleryPage, PhotoDetails, PhotoPage, PhotoTags, PhotoView,
+    TITLE_LIMIT, Tag, TagList,
 };
 use serde_json::{Value, from_value, json, to_value};
 
@@ -109,4 +110,27 @@ fn installed_clients_accept_new_fields_and_reject_unknown_tags() {
         PhotoView::Draft { .. }
     ));
     assert!(from_value::<PhotoView>(json!({"_tag":"Archived"})).is_err());
+}
+
+#[test]
+fn the_client_limits_match_the_api_schema() {
+    let openapi: Value = serde_json::from_str(include_str!("../../openapi.json")).unwrap();
+    let publish = &openapi["paths"]["/v1/photos/{photoId}/publish"]["post"]["requestBody"]["content"]
+        ["application/json"]["schema"]["properties"];
+    let limit = |key: &str| publish[key]["maxLength"].as_u64().unwrap();
+    assert_eq!(limit("title"), TITLE_LIMIT as u64);
+    assert_eq!(limit("caption"), CAPTION_LIMIT as u64);
+    assert_eq!(limit("camera"), DETAIL_TEXT_LIMIT as u64);
+    assert_eq!(limit("lens"), DETAIL_TEXT_LIMIT as u64);
+}
+
+#[test]
+fn empty_title_and_caption_send_no_key() {
+    let details = PhotoDetails {
+        caption: None,
+        title: None,
+        alt: Some("Fog".into()),
+        ..PhotoDetails::default()
+    };
+    assert_eq!(to_value(details).unwrap(), json!({"alt": "Fog"}));
 }

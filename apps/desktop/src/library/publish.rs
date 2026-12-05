@@ -1,5 +1,5 @@
 //! Publishing: the calls that put a draft in the public gallery and take it out, the
-//! description and tags a visitor sees, and the check on open that brings the catalog in line with the
+//! words and tags a visitor sees, and the check on open that brings the catalog in line with the
 //! server. The transfer lanes run every call here (`transfer.rs`).
 
 use super::{
@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     api::{Api, CallError, DETAIL_TEXT_LIMIT, Details, Exposure},
-    catalog::{Catalog, PhotoId},
+    catalog::{Catalog, PhotoId, PhotoWords},
     cloud::{CloudFailure, CloudId, CloudState},
     tags::clean_tag,
 };
@@ -16,6 +16,8 @@ use std::collections::HashMap;
 
 /// The API refuses longer alt text.
 pub const DESCRIPTION_LIMIT: usize = 300;
+
+pub use crate::api::{CAPTION_LIMIT, TITLE_LIMIT};
 
 /// At most this many pages of the server's list are read on open: 10,000 photos. A longer
 /// list is compared as far as it was read, and nothing past it is taken as missing.
@@ -28,9 +30,18 @@ pub(super) struct Sent {
     tags: Vec<String>,
 }
 
+/// Words the owner typed for a photo, not yet cleaned. Each one given replaces the kept one,
+/// and `None` leaves it as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewWords {
+    pub description: Option<String>,
+    pub title: Option<String>,
+    pub caption: Option<String>,
+}
+
 /// A change the owner made to what a visitor sees of a photo, not yet in the catalog.
 pub(super) enum Edit {
-    Describe(String),
+    Words(NewWords),
     AddTag(String),
     /// Takes off the tag with this label, in any spelling.
     RemoveTag(String),
@@ -58,7 +69,7 @@ pub(super) fn publish(
     Ok((CloudState::reported(&view), sent))
 }
 
-/// Writes a publish's answer, unless the description or tags changed after they were sent.
+/// Writes a publish's answer, unless the words or tags changed after they were sent.
 /// Then the photo stays Publishing and goes back to a lane, so the server ends with the newest.
 /// The check and the write share one catalog lock, so an edit saved at any moment is either
 /// seen here or finds the photo Published and publishes it again ([`edit`]).
@@ -104,9 +115,9 @@ fn not_in_cloud(error: CallError) -> CallError {
     }
 }
 
-/// What a visitor sees of the photo: its tags, its description as alt text, and the
-/// allowlisted shooting details the catalog read from EXIF. Nothing else from EXIF leaves the
-/// library.
+/// What a visitor sees of the photo: its tags, its title and caption, its description as alt
+/// text, and the allowlisted shooting details the catalog read from EXIF. Nothing else from
+/// EXIF leaves the library.
 fn sent(catalog: &Catalog, id: &PhotoId) -> Sent {
     let Ok(Some(photo)) = catalog.photo(id) else {
         return Sent::default();
@@ -115,6 +126,7 @@ fn sent(catalog: &Catalog, id: &PhotoId) -> Sent {
     let details = Details {
         alt: photo.description,
         camera: metadata.camera().map(|camera| detail_text(&camera)),
+        caption: photo.caption,
         captured_at: metadata
             .captured_at
             .map(|captured| captured.local().to_owned()),
@@ -129,6 +141,7 @@ fn sent(catalog: &Catalog, id: &PhotoId) -> Sent {
         focal_length_mm: metadata.focal_length_mm,
         iso: metadata.iso,
         lens: metadata.lens.as_deref().map(detail_text),
+        title: photo.title,
     };
     Sent {
         details,
@@ -136,16 +149,27 @@ fn sent(catalog: &Catalog, id: &PhotoId) -> Sent {
     }
 }
 
-/// `text` cut to the API's limit for a camera or lens, which counts UTF-16 units, so a long
-/// EXIF string never fails a publish.
+/// `text` cut to the API's limit for a camera or lens, so a long EXIF string never fails a
+/// publish.
 fn detail_text(text: &str) -> String {
+    cut_units(text, DETAIL_TEXT_LIMIT)
+}
+
+/// `text` cut to at most `limit` UTF-16 units, the way the API counts, never inside a
+/// character.
+fn cut_units(text: &str, limit: usize) -> String {
     let mut units = 0;
     text.chars()
         .take_while(|c| {
             units += c.len_utf16();
-            units <= DETAIL_TEXT_LIMIT
+            units <= limit
         })
         .collect()
+}
+
+/// How long `text` is in UTF-16 units, as the API counts a title or caption.
+pub fn utf16_length(text: &str) -> usize {
+    text.encode_utf16().count()
 }
 
 /// The words of `text` on one line, single-spaced: what a description keeps and counts.
@@ -156,12 +180,44 @@ pub fn single_line(text: &str) -> String {
 /// The words the catalog keeps for a description: one line, single spaces, at most
 /// [`DESCRIPTION_LIMIT`] characters, and none when empty.
 pub fn clean_description(text: &str) -> Option<String> {
-    let capped: String = single_line(text).chars().take(DESCRIPTION_LIMIT).collect();
-    let capped = capped.trim_end().to_owned();
-    (!capped.is_empty()).then_some(capped)
+    kept(single_line(text).chars().take(DESCRIPTION_LIMIT).collect())
 }
 
-/// Keeps the photo's new description or tag change. A published photo that changed is
+/// `capped` without trailing white space, or none when nothing is left.
+fn kept(capped: String) -> Option<String> {
+    let capped = capped.trim_end();
+    (!capped.is_empty()).then(|| capped.to_owned())
+}
+
+/// The words the catalog keeps for a title: one line, single spaces, at most [`TITLE_LIMIT`]
+/// UTF-16 units, and none when empty.
+pub fn clean_title(text: &str) -> Option<String> {
+    kept(cut_units(&single_line(text), TITLE_LIMIT))
+}
+
+/// A caption's text as kept, before the limit: each line single-spaced, at most one empty line
+/// between paragraphs, and no empty line at either end.
+pub fn caption_text(text: &str) -> String {
+    let mut kept: Vec<String> = Vec::new();
+    for line in text.lines().map(single_line) {
+        let after_empty = kept.last().is_some_and(String::is_empty);
+        if !(line.is_empty() && (kept.is_empty() || after_empty)) {
+            kept.push(line);
+        }
+    }
+    while kept.last().is_some_and(String::is_empty) {
+        kept.pop();
+    }
+    kept.join("\n")
+}
+
+/// The words the catalog keeps for a caption: [`caption_text`], at most [`CAPTION_LIMIT`]
+/// UTF-16 units, and none when empty.
+pub fn clean_caption(text: &str) -> Option<String> {
+    kept(cut_units(&caption_text(text), CAPTION_LIMIT))
+}
+
+/// Keeps the photo's new words or tag change. A published photo that changed is
 /// published again, so the public alt text and gallery lists follow; the catalog says
 /// Publishing before the call. A draft's tags reach the server when it is published.
 pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: Edit) -> Vec<Event> {
@@ -170,10 +226,20 @@ pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: Edit) -> Vec<Event> {
         return Vec::new();
     };
     let changed = match edit {
-        Edit::Describe(text) => {
-            let description = clean_description(&text);
-            before.description != description
-                && catalog.set_description(id, description.as_deref()).is_ok()
+        Edit::Words(new) => {
+            let kept = before.words();
+            let words = PhotoWords {
+                description: new
+                    .description
+                    .map_or(kept.description.clone(), |text| clean_description(&text)),
+                title: new
+                    .title
+                    .map_or(kept.title.clone(), |text| clean_title(&text)),
+                caption: new
+                    .caption
+                    .map_or(kept.caption.clone(), |text| clean_caption(&text)),
+            };
+            words != kept && catalog.set_words(id, &words).is_ok()
         }
         Edit::AddTag(label) => {
             clean_tag(&label).is_some_and(|label| catalog.add_tag(id, &label).unwrap_or(false))
@@ -301,6 +367,29 @@ mod tests {
             clean_description(&long).unwrap().chars().count(),
             DESCRIPTION_LIMIT
         );
+    }
+
+    #[test]
+    fn a_title_is_one_line_capped_in_utf16_units_and_empty_means_none() {
+        assert_eq!(
+            clean_title("  Low\n tide,  Alfama "),
+            Some("Low tide, Alfama".into())
+        );
+        assert_eq!(clean_title(" \n "), None);
+        let astral = clean_title(&"📷".repeat(TITLE_LIMIT)).unwrap();
+        assert_eq!(utf16_length(&astral), TITLE_LIMIT);
+    }
+
+    #[test]
+    fn a_caption_keeps_its_line_breaks_and_one_empty_line_between_paragraphs() {
+        assert_eq!(
+            caption_text("\n\n  Low  tide. \n\n\n\nThe ferry\twas late.\n \n"),
+            "Low tide.\n\nThe ferry was late."
+        );
+        assert_eq!(clean_caption(" \n\t\n "), None);
+        let long = clean_caption(&"a\n".repeat(CAPTION_LIMIT)).unwrap();
+        assert_eq!(utf16_length(&long), CAPTION_LIMIT - 1, "{long:?}");
+        assert!(!long.ends_with('\n'));
     }
 
     #[test]

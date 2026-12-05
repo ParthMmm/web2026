@@ -56,6 +56,7 @@
     "@yielded/effect-tsrs": "0.2.3",
     "alchemy": "2.0.0-beta.85",
     "effect": "4.1.2",
+    "happy-dom": "21.0.4",
     "lefthook": "2.2.2",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",

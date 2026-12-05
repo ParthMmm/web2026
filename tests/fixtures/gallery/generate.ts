@@ -30,6 +30,9 @@ interface Seed {
   hues: [number, number];
   publishedAt: string;
   capturedAt?: string;
+  /** The owner's words: a title above the larger view and a caption below. */
+  title?: string;
+  caption?: string;
   alt?: string;
   film?: string;
   /** Tags, by ID; TAGS names each. */
@@ -60,6 +63,8 @@ const ALBUMS = {
 const SEEDS: Seed[] = [
   {
     alt: "A low orange sun over a green field",
+    caption:
+      "The field behind the old mill, ten minutes after sunrise.\n\nThe <b>frost</b> was gone by eight.",
     capturedAt: "2026:10:03 07:41:12",
     film: "Portra 400",
     height: 2000,
@@ -75,6 +80,7 @@ const SEEDS: Seed[] = [
       lens: "XF16-55mmF2.8 R LM WR",
     },
     tags: [2, 5],
+    title: "First light",
     width: 3000,
   },
   {
@@ -93,6 +99,7 @@ const SEEDS: Seed[] = [
     height: 2400,
     hues: [230, 148],
     publishedAt: "2026-11-08T12:00:00.000Z",
+    title: "Hill, square",
     width: 2400,
   },
   {
@@ -178,9 +185,20 @@ const photos = await Promise.all(
         })
       )
     );
-    const { alt, capturedAt, film, publishedAt, shooting } = seed;
+    const { alt, caption, capturedAt, film, publishedAt, shooting, title } =
+      seed;
     return {
-      photo: { alt, capturedAt, film, ...shooting, id, publishedAt, sizes },
+      photo: {
+        alt,
+        caption,
+        capturedAt,
+        film,
+        ...shooting,
+        id,
+        publishedAt,
+        sizes,
+        title,
+      },
       tags: seed.tags ?? [],
     };
   })

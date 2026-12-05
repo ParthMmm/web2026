@@ -23,7 +23,7 @@ mod albums;
 
 pub use albums::AlbumToSync;
 
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 
 /// Content identity: the BLAKE3 hash of the original's bytes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -87,6 +87,10 @@ pub struct PhotoRecord {
     pub metadata: PhotoMetadata,
     /// Words that describe the photo for people who can't see it: the public alt text.
     pub description: Option<String>,
+    /// The owner's name for the photo, shown above it in the public gallery.
+    pub title: Option<String>,
+    /// The owner's words shown below the photo in the public gallery, line breaks kept.
+    pub caption: Option<String>,
     /// The tags the owner gave the photo, by label, ordered by label without case.
     pub tags: Vec<String>,
     pub cloud: CloudState,
@@ -96,6 +100,24 @@ impl PhotoRecord {
     pub fn file_name(&self) -> String {
         file_name(&self.source)
     }
+
+    /// The words the owner gave the photo, as kept.
+    pub fn words(&self) -> PhotoWords {
+        PhotoWords {
+            description: self.description.clone(),
+            title: self.title.clone(),
+            caption: self.caption.clone(),
+        }
+    }
+}
+
+/// The words a visitor reads with a photo, as the catalog keeps them: each clean, and `None`
+/// when empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PhotoWords {
+    pub description: Option<String>,
+    pub title: Option<String>,
+    pub caption: Option<String>,
 }
 
 /// The last part of `path`, or the whole path when it has none.
@@ -286,6 +308,15 @@ impl Catalog {
                 );
                 CREATE INDEX album_photos_by_photo ON album_photos(photo_id);
                 PRAGMA user_version = 7;
+                COMMIT;",
+            )?;
+        }
+        if version < 8 {
+            connection.execute_batch(
+                "BEGIN;
+                ALTER TABLE photos ADD COLUMN title TEXT;
+                ALTER TABLE photos ADD COLUMN caption TEXT;
+                PRAGMA user_version = 8;
                 COMMIT;",
             )?;
         }
@@ -626,10 +657,11 @@ impl Catalog {
             .transpose()
     }
 
-    pub fn set_description(&mut self, id: &PhotoId, description: Option<&str>) -> Result<()> {
+    /// Keeps the photo's description, title and caption together, as one save.
+    pub fn set_words(&mut self, id: &PhotoId, words: &PhotoWords) -> Result<()> {
         self.connection.execute(
-            "UPDATE photos SET description = ?2 WHERE id = ?1",
-            params![id.as_str(), description],
+            "UPDATE photos SET description = ?2, title = ?3, caption = ?4 WHERE id = ?1",
+            params![id.as_str(), words.description, words.title, words.caption],
         )?;
         Ok(())
     }
@@ -716,7 +748,7 @@ const PHOTO_SELECT: &str = "
     SELECT p.id, p.byte_size, p.width, p.height, p.imported_at,
         p.iso, p.exposure_numerator, p.exposure_denominator, p.f_number, p.focal_length_mm,
         p.camera_make, p.camera_model, p.lens, p.captured_local, p.captured_offset, p.film_simulation,
-        p.description,
+        p.description, p.title, p.caption,
         (SELECT json_group_array(t.label ORDER BY t.key)
             FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
             WHERE pt.photo_id = p.id) AS tags,
@@ -767,6 +799,8 @@ fn photo_from_row(row: &Row<'_>) -> rusqlite::Result<PhotoRecord> {
             captured_at: captured_local.and_then(|local| CaptureTime::new(local, captured_offset)),
         },
         description: row.get("description")?,
+        title: row.get("title")?,
+        caption: row.get("caption")?,
         tags: row
             .get::<_, Option<String>>("tags")?
             .and_then(|tags| serde_json::from_str(&tags).ok())

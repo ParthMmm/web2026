@@ -122,13 +122,13 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
     inspector-header	group	inspector-header	-	-	-	900,44,300,44	#00000000	-	1.00
      #0	text	-	-	Info	-	916,58.5,22,15	#00000000	#9a9a9aff	1.00
     inspector-scroll	group	inspector-scroll	-	-	-	900,88,300,708	#00000000	-	1.00
-     inspector-content	group	inspector-content	-	-	-	900,88,300,677.4	#00000000	-	1.00
+     inspector-content	group	inspector-content	-	-	-	900,88,300,821.9	#00000000	-	1.00
       inspector-preview	group	inspector-preview	-	-	-	912,100,276,184	#141414ff	-	1.00
        #0	group	-	-	-	-	912,100,276,184	#00000000	-	1.00
       #1	group	-	-	-	-	912,296,276,33.9	#00000000	-	1.00
        #0	text	-	-	DSCF4721.JPG	-	916,296,268,17.5	#00000000	#edededff	1.00
        #1	text	-	-	6240 × 4160 · 10 MB	-	916,315.5,268,14.4	#00000000	#7f7f7fff	1.00
-      cloud	group	cloud	-	-	-	912,341.9,276,137	#00000000	-	1.00
+      cloud	group	cloud	-	-	-	912,341.9,276,281.5	#00000000	-	1.00
        cloud-state	group	cloud-state	-	-	-	922,351.9,256,20	#00000000	-	1.00
         #0	icon	-	-	-	-	922,354.9,14,14	#00000000	#edededff	1.00
         #1	text	-	-	Published	-	944,351.9,134,20	#00000000	#edededff	1.00
@@ -136,57 +136,73 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
          icon	icon	icon	-	-	-	1096,354.9,14,14	#00000000	#edededff	1.00
          label	text	label	-	Unpublish	-	1116,355.9,52,12	#00000000	#edededff	1.00
        public-state	text	public-state	-	Public. Anyone can see it in the gallery.	-	922,377.9,256,12	#00000000	#9a9a9aff	1.00
-       description-section	group	description-section	-	-	-	922,395.9,256,73	#00000000	-	1.00
-        #0	group	-	-	-	-	922,401.9,256,12	#00000000	-	1.00
-         #0	text	-	-	Description	-	922,401.9,212,12	#00000000	#9a9a9aff	1.00
-         description-count	text	description-count	-	43 / 300	-	1134,401.9,44,12	#00000000	#7f7f7fff	1.00
-        description	textbox	description	-	-	-	922,417.9,256,51	#060606ff	-	1.00
-         scroll	group	scroll	-	-	-	930,425.9,240,35	#00000000	-	1.00
-          input	textbox	input	Description	A fisherman's boat pulled up on the shingle	-	930,425.9,240,35	#00000000	#edededff	1.00
-      photo-tags	group	photo-tags	-	-	-	912,490.9,276,48	#00000000	-	1.00
-       #0	text	-	-	Tags	-	916,490.9,268,12	#00000000	#9a9a9aff	1.00
-       tag-input	textbox	tag-input	-	-	-	916,510.9,268,28	#060606ff	-	1.00
-        value	group	value	-	-	-	916,510.9,260,28	#00000000	-	1.00
-         leading	group	leading	-	-	-	916,516.9,24,16	#00000000	-	1.00
-          #0	icon	-	-	-	-	924,516.9,16,16	#00000000	#9a9a9aff	1.00
-         input	textbox	input	Add a tag		-	946,516.9,230,16	#00000000	#edededff	1.00
-      exposure-readout	group	exposure-readout	Exposure	-	-	912,550.9,276,45.5	#161616ff	-	1.00
-       #0	group	-	-	-	-	912,550.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	f/8	-	935,558.9,23,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	APERTURE	-	923.5,576.5,46,11.9	#00000000	#9a9a9aff	1.00
-       #1	group	-	-	-	-	981,550.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	1/1000 s	-	985.5,558.9,60,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	SHUTTER	-	995.5,576.5,40,11.9	#00000000	#9a9a9aff	1.00
-       #2	group	-	-	-	-	1050,550.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	3200	-	1069.5,558.9,30,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	ISO	-	1075.5,576.5,18,11.9	#00000000	#9a9a9aff	1.00
-       #3	group	-	-	-	-	1119,550.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	56 mm	-	1134.5,558.9,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	FOCAL	-	1139,576.5,29,11.9	#00000000	#9a9a9aff	1.00
-      details	group	details	-	-	-	912,608.4,276,145	#00000000	-	1.00
-       #0	group	-	-	-	-	912,608.4,276,145	#00000000	-	1.00
-        #0	group	-	-	-	-	912,608.4,276,30	#00000000	-	1.00
-         #0	text	-	-	Film	-	912,613.4,72,20	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,613.4,192,20	#00000000	-	1.00
-          #0	group	-	-	-	-	996,613.4,192,20	#00000000	-	1.00
-           film-chip	group	film-chip	-	-	-	996,613.4,122,20	#00000000	-	1.00
-            #0	group	-	-	-	-	1003,620.4,6,6	#9a9a9aff	-	1.00
-            #1	text	-	-	CLASSIC NEGATIVE	-	1015,617.1,96,12.5	#00000000	#edededff	1.00
-        #1	group	-	-	-	-	912,638.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Camera	-	912,643.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,643.4,192,15	#00000000	-	1.00
-          #0	text	-	-	FUJIFILM X-T5	-	996,643.4,192,15	#00000000	#edededff	1.00
-        #2	group	-	-	-	-	912,663.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Lens	-	912,668.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,668.4,192,15	#00000000	-	1.00
-          #0	text	-	-	XF56mmF1.2 R WR	-	996,668.4,192,15	#00000000	#edededff	1.00
-        #3	group	-	-	-	-	912,688.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Taken	-	912,693.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,693.4,192,15	#00000000	-	1.00
-          #0	text	-	-	2026-08-13 13:23 (UTC+01:00)	-	996,693.4,192,15	#00000000	#edededff	1.00
-        #4	group	-	-	-	-	912,713.4,276,40	#00000000	-	1.00
-         #0	text	-	-	Original	-	912,718.4,72,30	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,718.4,192,30	#00000000	-	1.00
-          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4721.JPG	-	996,718.4,192,30	#00000000	#9a9a9aff	1.00
+       words-section	group	words-section	-	-	-	922,395.9,256,217.5	#00000000	-	1.00
+        #0	group	-	-	-	-	922,401.9,256,44	#00000000	-	1.00
+         #0	group	-	-	-	-	922,401.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Title	-	922,401.9,218,12	#00000000	#9a9a9aff	1.00
+          photo-title-count	text	photo-title-count	-	0 / 120	-	1140,401.9,38,12	#00000000	#7f7f7fff	1.00
+         photo-title	textbox	photo-title	-	-	-	922,417.9,256,28	#060606ff	-	1.00
+          value	group	value	-	-	-	922,417.9,248,28	#00000000	-	1.00
+           #0	group	-	-	-	-	922,431.9,2,0	#00000000	-	1.00
+           input	textbox	input	Title		-	930,423.9,240,16	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	922,453.9,256,67	#00000000	-	1.00
+         #0	group	-	-	-	-	922,453.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Description	-	922,453.9,212,12	#00000000	#9a9a9aff	1.00
+          description-count	text	description-count	-	43 / 300	-	1134,453.9,44,12	#00000000	#7f7f7fff	1.00
+         description	textbox	description	-	-	-	922,469.9,256,51	#060606ff	-	1.00
+          scroll	group	scroll	-	-	-	930,477.9,240,35	#00000000	-	1.00
+           input	textbox	input	Description	A fisherman's boat pulled up on the shingle	-	930,477.9,240,35	#00000000	#edededff	1.00
+        #2	group	-	-	-	-	922,528.9,256,84.5	#00000000	-	1.00
+         #0	group	-	-	-	-	922,528.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Caption	-	922,528.9,212,12	#00000000	#9a9a9aff	1.00
+          photo-caption-count	text	photo-caption-count	-	0 / 1000	-	1134,528.9,44,12	#00000000	#7f7f7fff	1.00
+         photo-caption	textbox	photo-caption	-	-	-	922,544.9,256,68.5	#060606ff	-	1.00
+          scroll	group	scroll	-	-	-	930,552.9,240,52.5	#00000000	-	1.00
+           input	textbox	input	Caption		-	930,552.9,240,17.5	#00000000	#edededff	1.00
+      photo-tags	group	photo-tags	-	-	-	912,635.4,276,48	#00000000	-	1.00
+       #0	text	-	-	Tags	-	916,635.4,268,12	#00000000	#9a9a9aff	1.00
+       tag-input	textbox	tag-input	-	-	-	916,655.4,268,28	#060606ff	-	1.00
+        value	group	value	-	-	-	916,655.4,260,28	#00000000	-	1.00
+         leading	group	leading	-	-	-	916,661.4,24,16	#00000000	-	1.00
+          #0	icon	-	-	-	-	924,661.4,16,16	#00000000	#9a9a9aff	1.00
+         input	textbox	input	Add a tag		-	946,661.4,230,16	#00000000	#edededff	1.00
+      exposure-readout	group	exposure-readout	Exposure	-	-	912,695.4,276,45.5	#161616ff	-	1.00
+       #0	group	-	-	-	-	912,695.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	f/8	-	935,703.4,23,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	APERTURE	-	923.5,721,46,11.9	#00000000	#9a9a9aff	1.00
+       #1	group	-	-	-	-	981,695.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	1/1000 s	-	985.5,703.4,60,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	SHUTTER	-	995.5,721,40,11.9	#00000000	#9a9a9aff	1.00
+       #2	group	-	-	-	-	1050,695.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	3200	-	1069.5,703.4,30,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	ISO	-	1075.5,721,18,11.9	#00000000	#9a9a9aff	1.00
+       #3	group	-	-	-	-	1119,695.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	56 mm	-	1134.5,703.4,38,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	FOCAL	-	1139,721,29,11.9	#00000000	#9a9a9aff	1.00
+      details	group	details	-	-	-	912,752.9,276,145	#00000000	-	1.00
+       #0	group	-	-	-	-	912,752.9,276,145	#00000000	-	1.00
+        #0	group	-	-	-	-	912,752.9,276,30	#00000000	-	1.00
+         #0	text	-	-	Film	-	912,757.9,72,20	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,757.9,192,20	#00000000	-	1.00
+          #0	group	-	-	-	-	996,757.9,192,20	#00000000	-	1.00
+           film-chip	group	film-chip	-	-	-	996,757.9,122,20	#00000000	-	1.00
+            #0	group	-	-	-	-	1003,764.9,6,6	#9a9a9aff	-	1.00
+            #1	text	-	-	CLASSIC NEGATIVE	-	1015,761.6,96,12.5	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	912,782.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Camera	-	912,787.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,787.9,192,15	#00000000	-	1.00
+          #0	text	-	-	FUJIFILM X-T5	-	996,787.9,192,15	#00000000	#edededff	1.00
+        #2	group	-	-	-	-	912,807.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Lens	-	912,812.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,812.9,192,15	#00000000	-	1.00
+          #0	text	-	-	XF56mmF1.2 R WR	-	996,812.9,192,15	#00000000	#edededff	1.00
+        #3	group	-	-	-	-	912,832.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Taken	-	912,837.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,837.9,192,15	#00000000	-	1.00
+          #0	text	-	-	2026-08-13 13:23 (UTC+01:00)	-	996,837.9,192,15	#00000000	#edededff	1.00
+        #4	group	-	-	-	-	912,857.9,276,40	#00000000	-	1.00
+         #0	text	-	-	Original	-	912,862.9,72,30	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,862.9,192,30	#00000000	-	1.00
+          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4721.JPG	-	996,862.9,192,30	#00000000	#9a9a9aff	1.00
   status-bar	group	status-bar	-	-	-	0,796,1200,24	#0d0d0dff	-	1.00
    status	text	status	-	3 photos · 1 selected	-	14,800.8,1172,14.4	#00000000	#9a9a9aff	1.00

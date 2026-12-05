@@ -170,13 +170,13 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
     inspector-header	group	inspector-header	-	-	-	900,44,300,44	#00000000	-	1.00
      #0	text	-	-	Info	-	916,58.5,22,15	#00000000	#9a9a9aff	1.00
     inspector-scroll	group	inspector-scroll	-	-	-	900,88,300,708	#00000000	-	1.00
-     inspector-content	group	inspector-content	-	-	-	900,88,300,691.4	#00000000	-	1.00
+     inspector-content	group	inspector-content	-	-	-	900,88,300,835.9	#00000000	-	1.00
       inspector-preview	group	inspector-preview	-	-	-	912,100,276,184	#141414ff	-	1.00
        #0	group	-	-	-	-	912,100,276,184	#00000000	-	1.00
       #1	group	-	-	-	-	912,296,276,33.9	#00000000	-	1.00
        #0	text	-	-	DSCF4700.JPG	-	916,296,268,17.5	#00000000	#edededff	1.00
        #1	text	-	-	6240 × 4160 · 12 MB	-	916,315.5,268,14.4	#00000000	#7f7f7fff	1.00
-      cloud	group	cloud	-	-	-	912,341.9,276,151	#00000000	-	1.00
+      cloud	group	cloud	-	-	-	912,341.9,276,295.5	#00000000	-	1.00
        cloud-state	group	cloud-state	-	-	-	922,351.9,256,20	#00000000	-	1.00
         #0	icon	-	-	-	-	922,354.9,14,14	#00000000	#9a9a9aff	1.00
         #1	text	-	-	Publishing…	-	944,351.9,234,20	#00000000	#edededff	1.00
@@ -184,58 +184,74 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
        photo-cloud-progress	progressbar	photo-cloud-progress	-	-	-	922,395.9,256,8	#00000000	-	1.00
         track	group	track	-	-	-	922,395.9,256,8	#191919ff	-	1.00
          fill	group	fill	-	-	-	1123.7,395.9,64,8	#e5483aff	-	1.00
-       description-section	group	description-section	-	-	-	922,409.9,256,73	#00000000	-	1.00
-        #0	group	-	-	-	-	922,415.9,256,12	#00000000	-	1.00
-         #0	text	-	-	Description	-	922,415.9,218,12	#00000000	#9a9a9aff	1.00
-         description-count	text	description-count	-	0 / 300	-	1140,415.9,38,12	#00000000	#7f7f7fff	1.00
-        description	textbox	description	-	-	-	922,431.9,256,51	#060606ff	-	1.00
-         scroll	group	scroll	-	-	-	930,439.9,240,35	#00000000	-	1.00
-          input	textbox	input	Description		-	930,439.9,240,17.5	#00000000	#edededff	1.00
-      photo-tags	group	photo-tags	-	-	-	912,504.9,276,48	#00000000	-	1.00
-       #0	text	-	-	Tags	-	916,504.9,268,12	#00000000	#9a9a9aff	1.00
-       tag-input	textbox	tag-input	-	-	-	916,524.9,268,28	#060606ff	-	1.00
-        value	group	value	-	-	-	916,524.9,260,28	#00000000	-	1.00
-         leading	group	leading	-	-	-	916,530.9,24,16	#00000000	-	1.00
-          #0	icon	-	-	-	-	924,530.9,16,16	#00000000	#9a9a9aff	1.00
-         input	textbox	input	Add a tag		-	946,530.9,230,16	#00000000	#edededff	1.00
-      exposure-readout	group	exposure-readout	Exposure	-	-	912,564.9,276,45.5	#161616ff	-	1.00
-       #0	group	-	-	-	-	912,564.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	f/2	-	935,572.9,23,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	APERTURE	-	923.5,590.5,46,11.9	#00000000	#9a9a9aff	1.00
-       #1	group	-	-	-	-	981,564.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	1/250 s	-	989,572.9,53,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	SHUTTER	-	995.5,590.5,40,11.9	#00000000	#9a9a9aff	1.00
-       #2	group	-	-	-	-	1050,564.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	160	-	1073,572.9,23,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	ISO	-	1075.5,590.5,18,11.9	#00000000	#9a9a9aff	1.00
-       #3	group	-	-	-	-	1119,564.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	56 mm	-	1134.5,572.9,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	FOCAL	-	1139,590.5,29,11.9	#00000000	#9a9a9aff	1.00
-      details	group	details	-	-	-	912,622.4,276,145	#00000000	-	1.00
-       #0	group	-	-	-	-	912,622.4,276,145	#00000000	-	1.00
-        #0	group	-	-	-	-	912,622.4,276,30	#00000000	-	1.00
-         #0	text	-	-	Film	-	912,627.4,72,20	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,627.4,192,20	#00000000	-	1.00
-          #0	group	-	-	-	-	996,627.4,192,20	#00000000	-	1.00
-           film-chip	group	film-chip	-	-	-	996,627.4,122,20	#00000000	-	1.00
-            #0	group	-	-	-	-	1003,634.4,6,6	#9a9a9aff	-	1.00
-            #1	text	-	-	CLASSIC NEGATIVE	-	1015,631.1,96,12.5	#00000000	#edededff	1.00
-        #1	group	-	-	-	-	912,652.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Camera	-	912,657.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,657.4,192,15	#00000000	-	1.00
-          #0	text	-	-	FUJIFILM X-T5	-	996,657.4,192,15	#00000000	#edededff	1.00
-        #2	group	-	-	-	-	912,677.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Lens	-	912,682.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,682.4,192,15	#00000000	-	1.00
-          #0	text	-	-	XF56mmF1.2 R WR	-	996,682.4,192,15	#00000000	#edededff	1.00
-        #3	group	-	-	-	-	912,702.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Taken	-	912,707.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,707.4,192,15	#00000000	-	1.00
-          #0	text	-	-	2026-08-10 10:20 (UTC+01:00)	-	996,707.4,192,15	#00000000	#edededff	1.00
-        #4	group	-	-	-	-	912,727.4,276,40	#00000000	-	1.00
-         #0	text	-	-	Original	-	912,732.4,72,30	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,732.4,192,30	#00000000	-	1.00
-          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4700.JPG	-	996,732.4,192,30	#00000000	#9a9a9aff	1.00
+       words-section	group	words-section	-	-	-	922,409.9,256,217.5	#00000000	-	1.00
+        #0	group	-	-	-	-	922,415.9,256,44	#00000000	-	1.00
+         #0	group	-	-	-	-	922,415.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Title	-	922,415.9,218,12	#00000000	#9a9a9aff	1.00
+          photo-title-count	text	photo-title-count	-	0 / 120	-	1140,415.9,38,12	#00000000	#7f7f7fff	1.00
+         photo-title	textbox	photo-title	-	-	-	922,431.9,256,28	#060606ff	-	1.00
+          value	group	value	-	-	-	922,431.9,248,28	#00000000	-	1.00
+           #0	group	-	-	-	-	922,445.9,2,0	#00000000	-	1.00
+           input	textbox	input	Title		-	930,437.9,240,16	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	922,467.9,256,67	#00000000	-	1.00
+         #0	group	-	-	-	-	922,467.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Description	-	922,467.9,218,12	#00000000	#9a9a9aff	1.00
+          description-count	text	description-count	-	0 / 300	-	1140,467.9,38,12	#00000000	#7f7f7fff	1.00
+         description	textbox	description	-	-	-	922,483.9,256,51	#060606ff	-	1.00
+          scroll	group	scroll	-	-	-	930,491.9,240,35	#00000000	-	1.00
+           input	textbox	input	Description		-	930,491.9,240,17.5	#00000000	#edededff	1.00
+        #2	group	-	-	-	-	922,542.9,256,84.5	#00000000	-	1.00
+         #0	group	-	-	-	-	922,542.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Caption	-	922,542.9,212,12	#00000000	#9a9a9aff	1.00
+          photo-caption-count	text	photo-caption-count	-	0 / 1000	-	1134,542.9,44,12	#00000000	#7f7f7fff	1.00
+         photo-caption	textbox	photo-caption	-	-	-	922,558.9,256,68.5	#060606ff	-	1.00
+          scroll	group	scroll	-	-	-	930,566.9,240,52.5	#00000000	-	1.00
+           input	textbox	input	Caption		-	930,566.9,240,17.5	#00000000	#edededff	1.00
+      photo-tags	group	photo-tags	-	-	-	912,649.4,276,48	#00000000	-	1.00
+       #0	text	-	-	Tags	-	916,649.4,268,12	#00000000	#9a9a9aff	1.00
+       tag-input	textbox	tag-input	-	-	-	916,669.4,268,28	#060606ff	-	1.00
+        value	group	value	-	-	-	916,669.4,260,28	#00000000	-	1.00
+         leading	group	leading	-	-	-	916,675.4,24,16	#00000000	-	1.00
+          #0	icon	-	-	-	-	924,675.4,16,16	#00000000	#9a9a9aff	1.00
+         input	textbox	input	Add a tag		-	946,675.4,230,16	#00000000	#edededff	1.00
+      exposure-readout	group	exposure-readout	Exposure	-	-	912,709.4,276,45.5	#161616ff	-	1.00
+       #0	group	-	-	-	-	912,709.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	f/2	-	935,717.4,23,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	APERTURE	-	923.5,735,46,11.9	#00000000	#9a9a9aff	1.00
+       #1	group	-	-	-	-	981,709.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	1/250 s	-	989,717.4,53,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	SHUTTER	-	995.5,735,40,11.9	#00000000	#9a9a9aff	1.00
+       #2	group	-	-	-	-	1050,709.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	160	-	1073,717.4,23,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	ISO	-	1075.5,735,18,11.9	#00000000	#9a9a9aff	1.00
+       #3	group	-	-	-	-	1119,709.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	56 mm	-	1134.5,717.4,38,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	FOCAL	-	1139,735,29,11.9	#00000000	#9a9a9aff	1.00
+      details	group	details	-	-	-	912,766.9,276,145	#00000000	-	1.00
+       #0	group	-	-	-	-	912,766.9,276,145	#00000000	-	1.00
+        #0	group	-	-	-	-	912,766.9,276,30	#00000000	-	1.00
+         #0	text	-	-	Film	-	912,771.9,72,20	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,771.9,192,20	#00000000	-	1.00
+          #0	group	-	-	-	-	996,771.9,192,20	#00000000	-	1.00
+           film-chip	group	film-chip	-	-	-	996,771.9,122,20	#00000000	-	1.00
+            #0	group	-	-	-	-	1003,778.9,6,6	#9a9a9aff	-	1.00
+            #1	text	-	-	CLASSIC NEGATIVE	-	1015,775.6,96,12.5	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	912,796.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Camera	-	912,801.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,801.9,192,15	#00000000	-	1.00
+          #0	text	-	-	FUJIFILM X-T5	-	996,801.9,192,15	#00000000	#edededff	1.00
+        #2	group	-	-	-	-	912,821.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Lens	-	912,826.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,826.9,192,15	#00000000	-	1.00
+          #0	text	-	-	XF56mmF1.2 R WR	-	996,826.9,192,15	#00000000	#edededff	1.00
+        #3	group	-	-	-	-	912,846.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Taken	-	912,851.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,851.9,192,15	#00000000	-	1.00
+          #0	text	-	-	2026-08-10 10:20 (UTC+01:00)	-	996,851.9,192,15	#00000000	#edededff	1.00
+        #4	group	-	-	-	-	912,871.9,276,40	#00000000	-	1.00
+         #0	text	-	-	Original	-	912,876.9,72,30	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,876.9,192,30	#00000000	-	1.00
+          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4700.JPG	-	996,876.9,192,30	#00000000	#9a9a9aff	1.00
   status-bar	group	status-bar	-	-	-	0,796,1200,24	#0d0d0dff	-	1.00
    status	text	status	-	24 photos · 1 selected	-	14,800.8,935,14.4	#00000000	#9a9a9aff	1.00
    publish-status	text	publish-status	-	Publishing 1 photo… · Unpublishing 1 photo…	-	959,800.8,227,14.4	#00000000	#9a9a9aff	1.00

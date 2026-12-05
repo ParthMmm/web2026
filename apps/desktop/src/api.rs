@@ -12,8 +12,8 @@ use std::{
 };
 
 pub use photo_upload_client::{
-    DETAIL_TEXT_LIMIT, Derivative, Exposure, Kind as ObjectKind, Manifest, Original,
-    PhotoDetails as Details, PhotoView,
+    CAPTION_LIMIT, DETAIL_TEXT_LIMIT, Derivative, Exposure, Kind as ObjectKind, Manifest, Original,
+    PhotoDetails as Details, PhotoView, TITLE_LIMIT,
 };
 
 /// The most photos one page of the list holds; the API's own limit.

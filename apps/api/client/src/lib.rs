@@ -65,10 +65,12 @@ pub struct BeginRequest {
     pub photo_id: String,
 }
 
-/// What a visitor sees beside a published photo. `captured_at` is the camera's local date-time as
-/// text, with no zone. The rest of the shooting details come from EXIF. The API limits `alt` to
-/// 300 characters, `captured_at` to 40, `film` to 64, and `camera` and `lens` to 100 (UTF-16
-/// units, see [`DETAIL_TEXT_LIMIT`]). It drops any other key.
+/// What a visitor sees beside a published photo. `title` and `caption` are the owner's words, at
+/// most [`TITLE_LIMIT`] and [`CAPTION_LIMIT`] UTF-16 units; send `None` for an empty one, never an
+/// empty string. `captured_at` is the camera's local date-time as text, with no zone. The rest of
+/// the shooting details come from EXIF. The API limits `alt` to 300 characters, `captured_at` to
+/// 40, `film` to 64, and `camera` and `lens` to 100 (UTF-16 units, see [`DETAIL_TEXT_LIMIT`]). It
+/// drops any other key.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PhotoDetails {
@@ -79,6 +81,9 @@ pub struct PhotoDetails {
     pub camera: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captured_at: Option<String>,
+    /// The owner's words shown below the larger view, line breaks kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exposure: Option<Exposure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,10 +96,19 @@ pub struct PhotoDetails {
     pub iso: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lens: Option<String>,
+    /// The owner's name for the photo, shown above the larger view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// The longest `camera` or `lens` the API takes, in UTF-16 units.
 pub const DETAIL_TEXT_LIMIT: usize = 100;
+
+/// The longest `title` the API takes, in UTF-16 units (`PHOTO_TITLE_LIMIT` in the API).
+pub const TITLE_LIMIT: usize = 120;
+
+/// The longest `caption` the API takes, in UTF-16 units (`PHOTO_CAPTION_LIMIT` in the API).
+pub const CAPTION_LIMIT: usize = 1000;
 
 /// An exposure time as the camera wrote it: `numerator / denominator` seconds, both at least 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

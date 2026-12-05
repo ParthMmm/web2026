@@ -157,6 +157,7 @@ fn main() -> anyhow::Result<()> {
     let details = PhotoDetails {
         alt: Some("Smoke test photo".to_owned()),
         camera: Some("FUJIFILM X-T5".to_owned()),
+        caption: Some("A generated photo.\nIts caption keeps this line break.".to_owned()),
         captured_at: Some("2026-10-03T07:12:00".to_owned()),
         exposure: Some(Exposure {
             denominator: 250,
@@ -167,6 +168,7 @@ fn main() -> anyhow::Result<()> {
         focal_length_mm: Some(23.0),
         iso: Some(400),
         lens: Some("XF23mmF1.4 R LM WR".to_owned()),
+        title: Some("Smoke test".to_owned()),
     };
     let published = client.publish(&photo_id, &details)?;
     anyhow::ensure!(

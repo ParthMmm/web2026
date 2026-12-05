@@ -1,21 +1,20 @@
 //! A photo's place in the cloud: the inspector's section with its action (Upload, Cancel,
-//! Publish, Unpublish or Retry), whether the public can see it, and its description; and the mark a
-//! grid tile carries. Each state has its own icon and words, so no state is told by colour
+//! Publish, Unpublish or Retry), whether the public can see it, and its title, description and
+//! caption; and the mark a grid tile carries. Each state has its own icon and words, so no state is told by colour
 //! alone.
 
 use super::super::{
     format,
-    gallery::{Gallery, GalleryPhoto, description_length, failure_of},
+    gallery::{Field, Gallery, GalleryPhoto, failure_of},
     icons,
     look::Look,
 };
 use crate::{
-    DESCRIPTION_LIMIT,
     api::Connection,
     cloud::{CloudState, CloudStep, ObjectKind},
 };
-use rune::{Color, El, Icon, TextStyle, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Progress, TextArea};
+use rune::{Color, El, Icon, TextEdit, TextStyle, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Progress, TextArea, TextInput};
 
 const MARK_SIZE: f32 = 20.0;
 const MARK_INSET: f32 = 6.0;
@@ -365,81 +364,125 @@ pub(super) fn cloud_section(s: &Gallery, photo: &GalleryPhoto, look: &Look) -> E
         .children(progress)
         .children(failure)
         .children(not_connected)
-        .child(description(s, photo, look))
+        .child(words(s, photo, look))
 }
 
-/// The description a visitor's screen reader says for the photo: a field, how much of the
-/// limit it uses, and Save while it differs from what is kept.
-fn description(s: &Gallery, photo: &GalleryPhoto, look: &Look) -> El {
-    let edit = s.description_edit(photo);
-    let length = description_length(&edit.text);
-    let too_long = length > DESCRIPTION_LIMIT;
-    let changed = s.description_changed(photo);
+/// The words a visitor reads with the photo: a title, the description their screen reader
+/// says, and a caption. Each field shows how much of its limit it uses; one Save keeps all
+/// three while any differs from what is kept.
+fn words(s: &Gallery, photo: &GalleryPhoto, look: &Look) -> El {
+    let fields: Vec<(Field, TextEdit)> = Field::ALL
+        .into_iter()
+        .map(|field| (field, s.words_edit(photo, field)))
+        .collect();
+    let too_long = fields
+        .iter()
+        .any(|(field, edit)| field.length(&edit.text) > field.limit());
     let published = matches!(photo.record.cloud, CloudState::Published { .. });
     let save_help = if published {
         "Save, and publish again with the new words (⌘↩)"
     } else {
-        "Save the description (⌘↩)"
+        "Save the title, description and caption (⌘↩)"
     };
-    let header = row()
-        .w_full()
-        .center_y()
-        .child(
-            text("Description")
-                .font(look.ty.small_medium)
-                .color(look.muted)
-                .grow(1.0),
-        )
-        .child(
-            text(format!("{length} / {DESCRIPTION_LIMIT}"))
-                .key("description-count")
-                .font(TextStyle {
-                    features: "'tnum' 1",
-                    ..look.ty.small
-                })
-                .color(if too_long { look.warning } else { look.faint }),
-        );
-    let field = TextArea::new(&edit)
-        .label("Description")
-        .placeholder("What a visitor who can't see the photo should hear")
-        .width(None)
-        .auto_grow(2, 6)
-        .invalid(too_long)
-        .on_edit(|s: &mut Gallery| s.description_mut())
-        .on_submit(|s: &mut Gallery, _| s.save_description())
-        .build(look)
-        .key("description");
-    let note = too_long.then(|| {
-        text(format!(
-            "The public gallery takes up to {DESCRIPTION_LIMIT} characters."
-        ))
-        .key("description-too-long")
-        .role("alert")
-        .font(look.ty.small)
-        .color(look.muted)
-        .wrap()
-    });
-    let save = changed.then(|| {
+    let save = s.words_changed(photo).then(|| {
         row().w_full().justify_end().child(
             Button::new("Save")
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
                 .disabled(too_long)
                 .help(save_help)
-                .on_press(|s: &mut Gallery| s.save_description())
+                .on_press(|s: &mut Gallery| s.save_words())
                 .build(look)
-                .key("save-description"),
+                .key("save-words"),
         )
     });
     col()
-        .key("description-section")
+        .key("words-section")
+        .w_full()
+        .gap(8.0)
+        .pt(6.0)
+        .children(
+            fields
+                .into_iter()
+                .map(|(field, edit)| word_field(field, &edit, look)),
+        )
+        .children(save)
+}
+
+/// One field: its name, how much of its limit it uses, the field, and a note when it is over.
+fn word_field(field: Field, edit: &TextEdit, look: &Look) -> El {
+    let (name, key, placeholder) = match field {
+        Field::Title => ("Title", "photo-title", "Shown above the photo"),
+        Field::Description => (
+            "Description",
+            "description",
+            "What a visitor who can't see the photo should hear",
+        ),
+        Field::Caption => ("Caption", "photo-caption", "Shown below the photo"),
+    };
+    let length = field.length(&edit.text);
+    let limit = field.limit();
+    let too_long = length > limit;
+    let header = row()
+        .w_full()
+        .center_y()
+        .child(
+            text(name)
+                .font(look.ty.small_medium)
+                .color(look.muted)
+                .grow(1.0),
+        )
+        .child(
+            text(format!("{length} / {limit}"))
+                .key(format!("{key}-count"))
+                .font(TextStyle {
+                    features: "'tnum' 1",
+                    ..look.ty.small
+                })
+                .color(if too_long { look.warning } else { look.faint }),
+        );
+    let input = match field {
+        Field::Title => TextInput::new(edit)
+            .label(name)
+            .placeholder(placeholder)
+            .width(None)
+            .invalid(too_long)
+            .on_edit(|s: &mut Gallery| s.words_mut(Field::Title))
+            .on_submit(|s: &mut Gallery, _| s.save_words())
+            .build(look),
+        Field::Description | Field::Caption => {
+            let (rows, most) = if field == Field::Caption {
+                (3, 10)
+            } else {
+                (2, 6)
+            };
+            TextArea::new(edit)
+                .label(name)
+                .placeholder(placeholder)
+                .width(None)
+                .auto_grow(rows, most)
+                .invalid(too_long)
+                .on_edit(move |s: &mut Gallery| s.words_mut(field))
+                .on_submit(|s: &mut Gallery, _| s.save_words())
+                .build(look)
+        }
+    };
+    let note = too_long.then(|| {
+        text(format!(
+            "The public gallery takes up to {limit} characters."
+        ))
+        .key(format!("{key}-too-long"))
+        .role("alert")
+        .font(look.ty.small)
+        .color(look.muted)
+        .wrap()
+    });
+    col()
         .w_full()
         .gap(4.0)
-        .pt(6.0)
         .child(header)
-        .child(field)
+        .child(input.key(key))
         .children(note)
-        .children(save)
 }
 
 /// The kit fills a progress bar with its active border; the design fills it with the accent.

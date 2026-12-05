@@ -6,7 +6,7 @@
         "pageCount": 1,
         "pageSize": 48,
         "pages": [
-          "v2/all/page-1-38d130f6d681d5e42fdfe3510ac01def01370b19b86325622b03ca5aed123caf.json"
+          "v2/all/page-1-f622a244652240ca6305a07fe1ba2a26a850d8470b75fb67ae7d0524c047129f.json"
         ],
         "photoCount": 2
       },
@@ -42,6 +42,7 @@
         "alt": "Fog over the bay at dawn",
         "camera": "FUJIFILM X-T5",
         "capturedAt": "2026-10-03T07:12:00",
+        "caption": "Fog over the bay at dawn, from the pier.\nThe ferry was late.",
         "exposure": {
           "denominator": 250,
           "numerator": 1
@@ -52,6 +53,7 @@
         "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "iso": 400,
         "lens": "XF16-55mmF2.8 R LM WR",
+        "title": "Bay at dawn",
         "publishedAt": "2026-11-11T09:30:00.000Z",
         "sizes": {
           "w480": {

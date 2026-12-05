@@ -170,13 +170,13 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
     inspector-header	group	inspector-header	-	-	-	900,44,300,44	#00000000	-	1.00
      #0	text	-	-	Info	-	916,58.5,22,15	#00000000	#9a9a9aff	1.00
     inspector-scroll	group	inspector-scroll	-	-	-	900,88,300,708	#00000000	-	1.00
-     inspector-content	group	inspector-content	-	-	-	900,88,300,787.4	#00000000	-	1.00
+     inspector-content	group	inspector-content	-	-	-	900,88,300,935.9	#00000000	-	1.00
       inspector-preview	group	inspector-preview	-	-	-	912,100,276,184	#141414ff	-	1.00
        #0	group	-	-	-	-	912,100,276,184	#00000000	-	1.00
       #1	group	-	-	-	-	912,296,276,33.9	#00000000	-	1.00
        #0	text	-	-	DSCF4707.JPG	-	916,296,268,17.5	#00000000	#edededff	1.00
        #1	text	-	-	6240 × 4160 · 9.8 MB	-	916,315.5,268,14.4	#00000000	#7f7f7fff	1.00
-      cloud	group	cloud	-	-	-	912,341.9,276,247	#00000000	-	1.00
+      cloud	group	cloud	-	-	-	912,341.9,276,395.5	#00000000	-	1.00
        cloud-state	group	cloud-state	-	-	-	922,351.9,256,20	#00000000	-	1.00
         #0	icon	-	-	-	-	922,354.9,14,14	#00000000	#edededff	1.00
         #1	text	-	-	Published	-	944,351.9,134,20	#00000000	#edededff	1.00
@@ -184,61 +184,77 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
          icon	icon	icon	-	-	-	1096,354.9,14,14	#00000000	#edededff	1.00
          label	text	label	-	Unpublish	-	1116,355.9,52,12	#00000000	#edededff	1.00
        public-state	text	public-state	-	Public. Anyone can see it in the gallery.	-	922,377.9,256,12	#00000000	#9a9a9aff	1.00
-       description-section	group	description-section	-	-	-	922,395.9,256,183	#00000000	-	1.00
-        #0	group	-	-	-	-	922,401.9,256,12	#00000000	-	1.00
-         #0	text	-	-	Description	-	922,401.9,205,12	#00000000	#9a9a9aff	1.00
-         description-count	text	description-count	-	387 / 300	-	1127,401.9,51,12	#00000000	#d9a441ff	1.00
-        description	textbox	description	-	-	-	922,417.9,256,121	#060606ff	-	1.00
-         scroll	group	scroll	-	-	-	930,425.9,240,105	#00000000	-	1.00
-          input	textbox	input	Description	Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. 	-	930,425.9,240,192.5	#00000000	#edededff	1.00
-        description-too-long	alert	description-too-long	-	The public gallery takes up to 300 characters.	-	922,542.9,256,12	#00000000	#9a9a9aff	1.00
-        #3	group	-	-	-	-	922,558.9,256,20	#00000000	-	1.00
-         save-description	button	save-description	Save	-	Save, and publish again with the new words (⌘↩)	1132,558.9,46,20	#00000000	-	1.00
-          label	text	label	-	Save	-	1142,562.9,26,12	#00000000	#edededff	1.00
-      photo-tags	group	photo-tags	-	-	-	912,600.9,276,48	#00000000	-	1.00
-       #0	text	-	-	Tags	-	916,600.9,268,12	#00000000	#9a9a9aff	1.00
-       tag-input	textbox	tag-input	-	-	-	916,620.9,268,28	#060606ff	-	1.00
-        value	group	value	-	-	-	916,620.9,260,28	#00000000	-	1.00
-         leading	group	leading	-	-	-	916,626.9,24,16	#00000000	-	1.00
-          #0	icon	-	-	-	-	924,626.9,16,16	#00000000	#9a9a9aff	1.00
-         input	textbox	input	Add a tag		-	946,626.9,230,16	#00000000	#edededff	1.00
-      exposure-readout	group	exposure-readout	Exposure	-	-	912,660.9,276,45.5	#161616ff	-	1.00
-       #0	group	-	-	-	-	912,660.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	f/2.8	-	927.5,668.9,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	APERTURE	-	923.5,686.5,46,11.9	#00000000	#9a9a9aff	1.00
-       #1	group	-	-	-	-	981,660.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	1/125 s	-	989,668.9,53,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	SHUTTER	-	995.5,686.5,40,11.9	#00000000	#9a9a9aff	1.00
-       #2	group	-	-	-	-	1050,660.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	400	-	1073,668.9,23,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	ISO	-	1075.5,686.5,18,11.9	#00000000	#9a9a9aff	1.00
-       #3	group	-	-	-	-	1119,660.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	56 mm	-	1134.5,668.9,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	FOCAL	-	1139,686.5,29,11.9	#00000000	#9a9a9aff	1.00
-      details	group	details	-	-	-	912,718.4,276,145	#00000000	-	1.00
-       #0	group	-	-	-	-	912,718.4,276,145	#00000000	-	1.00
-        #0	group	-	-	-	-	912,718.4,276,30	#00000000	-	1.00
-         #0	text	-	-	Film	-	912,723.4,72,20	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,723.4,192,20	#00000000	-	1.00
-          #0	group	-	-	-	-	996,723.4,192,20	#00000000	-	1.00
-           film-chip	group	film-chip	-	-	-	996,723.4,122,20	#00000000	-	1.00
-            #0	group	-	-	-	-	1003,730.4,6,6	#9a9a9aff	-	1.00
-            #1	text	-	-	CLASSIC NEGATIVE	-	1015,727.1,96,12.5	#00000000	#edededff	1.00
-        #1	group	-	-	-	-	912,748.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Camera	-	912,753.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,753.4,192,15	#00000000	-	1.00
-          #0	text	-	-	FUJIFILM X-T5	-	996,753.4,192,15	#00000000	#edededff	1.00
-        #2	group	-	-	-	-	912,773.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Lens	-	912,778.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,778.4,192,15	#00000000	-	1.00
-          #0	text	-	-	XF56mmF1.2 R WR	-	996,778.4,192,15	#00000000	#edededff	1.00
-        #3	group	-	-	-	-	912,798.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Taken	-	912,803.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,803.4,192,15	#00000000	-	1.00
-          #0	text	-	-	2026-08-11 11:21 (UTC+01:00)	-	996,803.4,192,15	#00000000	#edededff	1.00
-        #4	group	-	-	-	-	912,823.4,276,40	#00000000	-	1.00
-         #0	text	-	-	Original	-	912,828.4,72,30	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,828.4,192,30	#00000000	-	1.00
-          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4707.JPG	-	996,828.4,192,30	#00000000	#9a9a9aff	1.00
+       words-section	group	words-section	-	-	-	922,395.9,256,331.5	#00000000	-	1.00
+        #0	group	-	-	-	-	922,401.9,256,44	#00000000	-	1.00
+         #0	group	-	-	-	-	922,401.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Title	-	922,401.9,218,12	#00000000	#9a9a9aff	1.00
+          photo-title-count	text	photo-title-count	-	0 / 120	-	1140,401.9,38,12	#00000000	#7f7f7fff	1.00
+         photo-title	textbox	photo-title	-	-	-	922,417.9,256,28	#060606ff	-	1.00
+          value	group	value	-	-	-	922,417.9,248,28	#00000000	-	1.00
+           #0	group	-	-	-	-	922,431.9,2,0	#00000000	-	1.00
+           input	textbox	input	Title		-	930,423.9,240,16	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	922,453.9,256,153	#00000000	-	1.00
+         #0	group	-	-	-	-	922,453.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Description	-	922,453.9,205,12	#00000000	#9a9a9aff	1.00
+          description-count	text	description-count	-	387 / 300	-	1127,453.9,51,12	#00000000	#d9a441ff	1.00
+         description	textbox	description	-	-	-	922,469.9,256,121	#060606ff	-	1.00
+          scroll	group	scroll	-	-	-	930,477.9,240,105	#00000000	-	1.00
+           input	textbox	input	Description	Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. 	-	930,477.9,240,192.5	#00000000	#edededff	1.00
+         description-too-long	alert	description-too-long	-	The public gallery takes up to 300 characters.	-	922,594.9,256,12	#00000000	#9a9a9aff	1.00
+        #2	group	-	-	-	-	922,614.9,256,84.5	#00000000	-	1.00
+         #0	group	-	-	-	-	922,614.9,256,12	#00000000	-	1.00
+          #0	text	-	-	Caption	-	922,614.9,212,12	#00000000	#9a9a9aff	1.00
+          photo-caption-count	text	photo-caption-count	-	0 / 1000	-	1134,614.9,44,12	#00000000	#7f7f7fff	1.00
+         photo-caption	textbox	photo-caption	-	-	-	922,630.9,256,68.5	#060606ff	-	1.00
+          scroll	group	scroll	-	-	-	930,638.9,240,52.5	#00000000	-	1.00
+           input	textbox	input	Caption		-	930,638.9,240,17.5	#00000000	#edededff	1.00
+        #3	group	-	-	-	-	922,707.4,256,20	#00000000	-	1.00
+         save-words	button	save-words	Save	-	Save, and publish again with the new words (⌘↩)	1132,707.4,46,20	#00000000	-	1.00
+          label	text	label	-	Save	-	1142,711.4,26,12	#00000000	#edededff	1.00
+      photo-tags	group	photo-tags	-	-	-	912,749.4,276,48	#00000000	-	1.00
+       #0	text	-	-	Tags	-	916,749.4,268,12	#00000000	#9a9a9aff	1.00
+       tag-input	textbox	tag-input	-	-	-	916,769.4,268,28	#060606ff	-	1.00
+        value	group	value	-	-	-	916,769.4,260,28	#00000000	-	1.00
+         leading	group	leading	-	-	-	916,775.4,24,16	#00000000	-	1.00
+          #0	icon	-	-	-	-	924,775.4,16,16	#00000000	#9a9a9aff	1.00
+         input	textbox	input	Add a tag		-	946,775.4,230,16	#00000000	#edededff	1.00
+      exposure-readout	group	exposure-readout	Exposure	-	-	912,809.4,276,45.5	#161616ff	-	1.00
+       #0	group	-	-	-	-	912,809.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	f/2.8	-	927.5,817.4,38,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	APERTURE	-	923.5,835,46,11.9	#00000000	#9a9a9aff	1.00
+       #1	group	-	-	-	-	981,809.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	1/125 s	-	989,817.4,53,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	SHUTTER	-	995.5,835,40,11.9	#00000000	#9a9a9aff	1.00
+       #2	group	-	-	-	-	1050,809.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	400	-	1073,817.4,23,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	ISO	-	1075.5,835,18,11.9	#00000000	#9a9a9aff	1.00
+       #3	group	-	-	-	-	1119,809.4,69,45.5	#00000000	-	1.00
+        #0	text	-	-	56 mm	-	1134.5,817.4,38,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	FOCAL	-	1139,835,29,11.9	#00000000	#9a9a9aff	1.00
+      details	group	details	-	-	-	912,866.9,276,145	#00000000	-	1.00
+       #0	group	-	-	-	-	912,866.9,276,145	#00000000	-	1.00
+        #0	group	-	-	-	-	912,866.9,276,30	#00000000	-	1.00
+         #0	text	-	-	Film	-	912,871.9,72,20	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,871.9,192,20	#00000000	-	1.00
+          #0	group	-	-	-	-	996,871.9,192,20	#00000000	-	1.00
+           film-chip	group	film-chip	-	-	-	996,871.9,122,20	#00000000	-	1.00
+            #0	group	-	-	-	-	1003,878.9,6,6	#9a9a9aff	-	1.00
+            #1	text	-	-	CLASSIC NEGATIVE	-	1015,875.6,96,12.5	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	912,896.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Camera	-	912,901.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,901.9,192,15	#00000000	-	1.00
+          #0	text	-	-	FUJIFILM X-T5	-	996,901.9,192,15	#00000000	#edededff	1.00
+        #2	group	-	-	-	-	912,921.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Lens	-	912,926.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,926.9,192,15	#00000000	-	1.00
+          #0	text	-	-	XF56mmF1.2 R WR	-	996,926.9,192,15	#00000000	#edededff	1.00
+        #3	group	-	-	-	-	912,946.9,276,25	#00000000	-	1.00
+         #0	text	-	-	Taken	-	912,951.9,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,951.9,192,15	#00000000	-	1.00
+          #0	text	-	-	2026-08-11 11:21 (UTC+01:00)	-	996,951.9,192,15	#00000000	#edededff	1.00
+        #4	group	-	-	-	-	912,971.9,276,40	#00000000	-	1.00
+         #0	text	-	-	Original	-	912,976.9,72,30	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,976.9,192,30	#00000000	-	1.00
+          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4707.JPG	-	996,976.9,192,30	#00000000	#9a9a9aff	1.00
   status-bar	group	status-bar	-	-	-	0,796,1200,24	#0d0d0dff	-	1.00
    status	text	status	-	24 photos · 1 selected	-	14,800.8,1172,14.4	#00000000	#9a9a9aff	1.00

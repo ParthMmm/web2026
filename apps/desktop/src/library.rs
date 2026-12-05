@@ -19,7 +19,10 @@ use crate::{
     metadata::{SourceExif, read_source_exif_reader},
 };
 use anyhow::{Context, Result};
-pub use publish::{DESCRIPTION_LIMIT, clean_description, single_line};
+pub use publish::{
+    CAPTION_LIMIT, DESCRIPTION_LIMIT, NewWords, TITLE_LIMIT, caption_text, clean_caption,
+    clean_description, clean_title, single_line, utf16_length,
+};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     fs,
@@ -272,7 +275,7 @@ struct Queue {
     cancelled: HashMap<PhotoId, u64>,
     /// The API refused the owner token: no lane takes a transfer until a Retry finds a new one.
     paused: bool,
-    /// New descriptions and tag changes, not yet in the catalog.
+    /// New words and tag changes, not yet in the catalog.
     edits: VecDeque<(PhotoId, publish::Edit)>,
     /// Album changes, not yet in the catalog.
     album_edits: VecDeque<albums::AlbumEdit>,
@@ -627,7 +630,20 @@ impl Library {
     /// Keeps the photo's description, the alt text a publish sends. A published photo is
     /// published again with it. See [`clean_description`] for what is kept.
     pub fn describe(&self, id: PhotoId, description: String) {
-        self.edit(id, publish::Edit::Describe(description));
+        self.keep_words(
+            id,
+            NewWords {
+                description: Some(description),
+                ..NewWords::default()
+            },
+        );
+    }
+
+    /// Keeps the words given in one catalog write; a published photo whose words changed is
+    /// published again, with all of them in one call. See [`clean_description`],
+    /// [`clean_title`] and [`clean_caption`] for what is kept.
+    pub fn keep_words(&self, id: PhotoId, words: NewWords) {
+        self.edit(id, publish::Edit::Words(words));
     }
 
     /// Gives the photo the tag `label` names, made when no tag has that label in any spelling.

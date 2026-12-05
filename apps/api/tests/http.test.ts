@@ -7,7 +7,11 @@ import type { BeginRequest } from "../src/http/contract.ts";
 import { photosApp } from "../src/http/handlers.ts";
 import { Albums } from "../src/photos/albums.ts";
 import { makeMemoryBlobs } from "../src/photos/blobs-memory.ts";
-import { variantKinds } from "../src/photos/domain.ts";
+import {
+  PHOTO_CAPTION_LIMIT,
+  PHOTO_TITLE_LIMIT,
+  variantKinds,
+} from "../src/photos/domain.ts";
 import type { PhotoDetails } from "../src/photos/domain.ts";
 import { Photos } from "../src/photos/photos.ts";
 import { PublicGallery } from "../src/photos/public-gallery.ts";
@@ -418,6 +422,65 @@ it("publishes every shooting detail to the gallery, drops keys outside the allow
     })
   );
   expect(wrong).toEqual(wrong.map(() => 400));
+});
+
+it("publishes a title and caption to the gallery as given, takes them away on unpublish, and refuses one over its limit", async () => {
+  const { call, jsonOf } = serve();
+  const { photoId } = await uploadDraft(call);
+  const words = {
+    caption: `<script>alert("tide")</script>\nThe harbour wall at low tide.`,
+    title: "Low tide, Alfama",
+  };
+  const longest = {
+    caption: "c".repeat(PHOTO_CAPTION_LIMIT),
+    title: "t".repeat(PHOTO_TITLE_LIMIT),
+  };
+  const listedPhotos = async () => {
+    const index = await jsonOf("/gallery/v2/index.json", {}, null);
+    const pages = await Promise.all(
+      index.lists.all.pages.map((page: string) =>
+        jsonOf(`/gallery/${page}`, {}, null)
+      )
+    );
+    return pages.flatMap((page) => page.photos);
+  };
+
+  const atLimit = await call(`/v1/photos/${photoId}/publish`, post(longest));
+  expect(atLimit.status).toBe(200);
+  const published = await call(`/v1/photos/${photoId}/publish`, post(words));
+  expect(published.status).toBe(200);
+  const view = await published.json();
+  expect(view.details).toEqual(words);
+  const [listed] = await listedPhotos();
+  expect(listed).toMatchObject({ ...words, id: photoId });
+
+  const refused = await Promise.all(
+    [
+      { title: "t".repeat(PHOTO_TITLE_LIMIT + 1) },
+      { caption: "c".repeat(PHOTO_CAPTION_LIMIT + 1) },
+      // Each emoji is two UTF-16 units, as JavaScript and the Rust client count them.
+      { title: "📷".repeat(PHOTO_TITLE_LIMIT / 2 + 1) },
+      { title: 7 },
+      { caption: ["a"] },
+    ].map(async (body) => {
+      const response = await call(`/v1/photos/${photoId}/publish`, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      return response.status;
+    })
+  );
+  expect(refused).toEqual(refused.map(() => 400));
+  const [unchanged] = await listedPhotos();
+  expect(unchanged).toMatchObject(words);
+
+  await call(`/v1/photos/${photoId}/unpublish`, post());
+  expect(await listedPhotos()).toEqual([]);
+  const views = await jsonOf("/v1/photos");
+  expect(views.photos).toEqual([
+    expect.not.objectContaining({ details: expect.anything() }),
+  ]);
 });
 
 it("lists photos one page at a time and refuses a limit outside 1 to 200", async () => {

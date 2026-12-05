@@ -79,40 +79,41 @@ const isExposure = (value: unknown): value is Exposure =>
 
 type Details = Omit<Photo, "id" | "publishedAt" | "sizes">;
 
+/** The details a photo carries as text. */
+const TEXT_DETAILS = [
+  "alt",
+  "camera",
+  "capturedAt",
+  "caption",
+  "film",
+  "lens",
+  "title",
+] as const;
+
 /** The details a photo carries, or `null` when one has the wrong type. Only
     these keys are copied, whatever else the photo holds. */
 const parseDetails = (value: Record<string, unknown>): Details | null => {
-  const alt = optionalText(value.alt);
-  const camera = optionalText(value.camera);
-  const capturedAt = optionalText(value.capturedAt);
+  const details: Details = {};
+  for (const key of TEXT_DETAILS) {
+    const text = optionalText(value[key]);
+    if (text === null) {
+      return null;
+    }
+    if (text !== undefined) {
+      details[key] = text;
+    }
+  }
   const exposure = optional(value.exposure, isExposure);
   const fNumber = optional(value.fNumber, isPositiveNumber);
-  const film = optionalText(value.film);
   const focalLengthMm = optional(value.focalLengthMm, isPositiveNumber);
   const iso = optional(value.iso, isPositiveInteger);
-  const lens = optionalText(value.lens);
   if (
-    alt === null ||
-    camera === null ||
-    capturedAt === null ||
     exposure === null ||
     fNumber === null ||
-    film === null ||
     focalLengthMm === null ||
-    iso === null ||
-    lens === null
+    iso === null
   ) {
     return null;
-  }
-  const details: Details = {};
-  if (alt !== undefined) {
-    details.alt = alt;
-  }
-  if (camera !== undefined) {
-    details.camera = camera;
-  }
-  if (capturedAt !== undefined) {
-    details.capturedAt = capturedAt;
   }
   if (exposure !== undefined) {
     const { denominator, numerator } = exposure;
@@ -121,17 +122,11 @@ const parseDetails = (value: Record<string, unknown>): Details | null => {
   if (fNumber !== undefined) {
     details.fNumber = fNumber;
   }
-  if (film !== undefined) {
-    details.film = film;
-  }
   if (focalLengthMm !== undefined) {
     details.focalLengthMm = focalLengthMm;
   }
   if (iso !== undefined) {
     details.iso = iso;
-  }
-  if (lens !== undefined) {
-    details.lens = lens;
   }
   return details;
 };
