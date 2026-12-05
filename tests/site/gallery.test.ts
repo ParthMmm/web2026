@@ -32,7 +32,24 @@ interface WireFields {
   alt?: string | number;
   capturedAt?: string;
   film?: string;
+  iso?: unknown;
+  exposure?: unknown;
+  fNumber?: unknown;
+  focalLengthMm?: unknown;
+  camera?: unknown;
+  lens?: unknown;
+  gps?: unknown;
 }
+
+/** Every shooting detail the desktop app reads, as the gallery carries them. */
+const SHOOTING = {
+  camera: "FUJIFILM X-T5",
+  exposure: { denominator: 250, numerator: 1 },
+  fNumber: 2.8,
+  focalLengthMm: 85,
+  iso: 400,
+  lens: "XF56mmF1.2 R WR",
+};
 
 const rawPhoto = (extra: WireFields = {}) => ({
   id: ID,
@@ -215,6 +232,22 @@ test("a page that does not follow the contract is a failed load", () => {
       ]),
     ],
     ["an alt that is not text", manifest([rawPhoto({ alt: 4 })])],
+    ["an ISO that is text", manifest([rawPhoto({ iso: "400" })])],
+    ["an ISO that is not whole", manifest([rawPhoto({ iso: 400.5 })])],
+    ["a zero ISO", manifest([rawPhoto({ iso: 0 })])],
+    ["an exposure as text", manifest([rawPhoto({ exposure: "1/250" })])],
+    [
+      "an exposure over zero",
+      manifest([rawPhoto({ exposure: { denominator: 0, numerator: 1 } })]),
+    ],
+    [
+      "an exposure that is not whole",
+      manifest([rawPhoto({ exposure: { denominator: 2.5, numerator: 1 } })]),
+    ],
+    ["a negative f-number", manifest([rawPhoto({ fNumber: -2.8 })])],
+    ["a focal length as text", manifest([rawPhoto({ focalLengthMm: "85" })])],
+    ["a camera that is not text", manifest([rawPhoto({ camera: 5 })])],
+    ["a lens that is not text", manifest([rawPhoto({ lens: null })])],
     ["a duplicate id", manifest([rawPhoto(), rawPhoto()])],
   ];
 
@@ -284,6 +317,58 @@ test("the caption names the date and film when the photo has them", () => {
     caption(photo({ capturedAt: "2024:05:03 14:22:01", film: "Portra 400" }))
   ).toBe("3 May 2024 · Portra 400");
   expect(caption(photo())).toBe("");
+});
+
+test("the caption reads a full set of shooting details as the desktop inspector does, then camera and lens", () => {
+  expect(
+    caption(
+      photo({
+        capturedAt: "2024:05:03 14:22:01",
+        film: "Classic Chrome",
+        ...SHOOTING,
+      })
+    )
+  ).toBe(
+    "3 May 2024 · Classic Chrome · ISO 400 · 1/250 s · f/2.8 · 85 mm · FUJIFILM X-T5 · XF56mmF1.2 R WR"
+  );
+});
+
+test("the caption leaves out each absent detail, with no placeholder or stray separator", () => {
+  expect(caption(photo({ fNumber: 8, iso: 200 }))).toBe("ISO 200 · f/8");
+  expect(caption(photo({ lens: "XF23mmF1.4 R LM WR" }))).toBe(
+    "XF23mmF1.4 R LM WR"
+  );
+  expect(caption(photo({ camera: "  ", lens: "" }))).toBe("");
+  expect(caption(photo({}))).toBe("");
+});
+
+const exposure = (numerator: number, denominator: number) =>
+  caption(photo({ exposure: { denominator, numerator } }));
+
+test("an exposure reads as the camera's fraction, or in seconds once it is long, as in metadata.rs", () => {
+  expect(exposure(1, 250)).toBe("1/250 s");
+  expect(exposure(10, 4000)).toBe("1/400 s");
+  expect(exposure(1, 4)).toBe("1/4 s");
+  expect(exposure(3, 10)).toBe("0.3 s");
+  expect(exposure(5, 2)).toBe("2.5 s");
+  expect(exposure(30, 1)).toBe("30 s");
+});
+
+const settings = (fNumber: number, focalLengthMm: number) =>
+  caption(photo({ fNumber, focalLengthMm }));
+
+test("apertures and focal lengths trim zeros and round an exact tie to even, as Rust's format! does", () => {
+  expect(settings(2, 23)).toBe("f/2 · 23 mm");
+  expect(settings(1.4, 4.5)).toBe("f/1.4 · 4.5 mm");
+  expect(settings(2.25, 12.5)).toBe("f/2.2 · 12 mm");
+  expect(settings(2.75, 13.5)).toBe("f/2.8 · 14 mm");
+  expect(settings(5.6, 35.6)).toBe("f/5.6 · 36 mm");
+});
+
+test("a page copies only the allowlisted details, whatever else a photo holds", () => {
+  const parsed = photo({ ...SHOOTING, gps: { latitude: 37.8 } });
+  expect(parsed).toMatchObject(SHOOTING);
+  expect(parsed).not.toHaveProperty("gps");
 });
 
 test("next and previous stop at the ends instead of wrapping, and Home and End go to them", () => {

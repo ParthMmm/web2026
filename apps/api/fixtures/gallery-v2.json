@@ -6,7 +6,7 @@
         "pageCount": 1,
         "pageSize": 48,
         "pages": [
-          "v2/all/page-1-97b3ebc7a6ce9e444d5a69a605ce846f0f2cdddc6fa5da2ba68a3560e693d5bf.json"
+          "v2/all/page-1-38d130f6d681d5e42fdfe3510ac01def01370b19b86325622b03ca5aed123caf.json"
         ],
         "photoCount": 2
       }
@@ -17,9 +17,18 @@
     "photos": [
       {
         "alt": "Fog over the bay at dawn",
+        "camera": "FUJIFILM X-T5",
         "capturedAt": "2026-10-03T07:12:00",
+        "exposure": {
+          "denominator": 250,
+          "numerator": 1
+        },
+        "fNumber": 2.8,
         "film": "Portra 400",
+        "focalLengthMm": 35.6,
         "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "iso": 400,
+        "lens": "XF16-55mmF2.8 R LM WR",
         "publishedAt": "2026-11-11T09:30:00.000Z",
         "sizes": {
           "w480": {

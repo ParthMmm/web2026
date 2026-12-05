@@ -180,7 +180,8 @@
                         "missing",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Uploading"
                     },
                     {
                       "type": "object",
@@ -329,7 +330,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Draft"
                     },
                     {
                       "type": "object",
@@ -347,13 +349,54 @@
                               "type": "string",
                               "maxLength": 300
                             },
+                            "camera": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
                             },
+                            "exposure": {
+                              "type": "object",
+                              "properties": {
+                                "denominator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                },
+                                "numerator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                }
+                              },
+                              "required": [
+                                "denominator",
+                                "numerator"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "fNumber": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
                             "film": {
                               "type": "string",
                               "maxLength": 64
+                            },
+                            "focalLengthMm": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "iso": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            },
+                            "lens": {
+                              "type": "string",
+                              "maxLength": 100
                             }
                           },
                           "additionalProperties": false
@@ -501,7 +544,8 @@
                         "photoId",
                         "publishedAt"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Published"
                     },
                     {
                       "type": "object",
@@ -519,13 +563,54 @@
                               "type": "string",
                               "maxLength": 300
                             },
+                            "camera": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
                             },
+                            "exposure": {
+                              "type": "object",
+                              "properties": {
+                                "denominator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                },
+                                "numerator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                }
+                              },
+                              "required": [
+                                "denominator",
+                                "numerator"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "fNumber": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
                             "film": {
                               "type": "string",
                               "maxLength": 64
+                            },
+                            "focalLengthMm": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "iso": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            },
+                            "lens": {
+                              "type": "string",
+                              "maxLength": 100
                             }
                           },
                           "additionalProperties": false
@@ -669,7 +754,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Unpublishing"
                     }
                   ]
                 }
@@ -1061,7 +1147,8 @@
                               "missing",
                               "photoId"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "title": "Uploading"
                           },
                           {
                             "type": "object",
@@ -1210,7 +1297,8 @@
                               "manifest",
                               "photoId"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "title": "Draft"
                           },
                           {
                             "type": "object",
@@ -1228,13 +1316,54 @@
                                     "type": "string",
                                     "maxLength": 300
                                   },
+                                  "camera": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
                                   "capturedAt": {
                                     "type": "string",
                                     "maxLength": 40
                                   },
+                                  "exposure": {
+                                    "type": "object",
+                                    "properties": {
+                                      "denominator": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 4294967295
+                                      },
+                                      "numerator": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 4294967295
+                                      }
+                                    },
+                                    "required": [
+                                      "denominator",
+                                      "numerator"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "fNumber": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
                                   "film": {
                                     "type": "string",
                                     "maxLength": 64
+                                  },
+                                  "focalLengthMm": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "iso": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4294967295
+                                  },
+                                  "lens": {
+                                    "type": "string",
+                                    "maxLength": 100
                                   }
                                 },
                                 "additionalProperties": false
@@ -1382,7 +1511,8 @@
                               "photoId",
                               "publishedAt"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "title": "Published"
                           },
                           {
                             "type": "object",
@@ -1400,13 +1530,54 @@
                                     "type": "string",
                                     "maxLength": 300
                                   },
+                                  "camera": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
                                   "capturedAt": {
                                     "type": "string",
                                     "maxLength": 40
                                   },
+                                  "exposure": {
+                                    "type": "object",
+                                    "properties": {
+                                      "denominator": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 4294967295
+                                      },
+                                      "numerator": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 4294967295
+                                      }
+                                    },
+                                    "required": [
+                                      "denominator",
+                                      "numerator"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "fNumber": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
                                   "film": {
                                     "type": "string",
                                     "maxLength": 64
+                                  },
+                                  "focalLengthMm": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "iso": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4294967295
+                                  },
+                                  "lens": {
+                                    "type": "string",
+                                    "maxLength": 100
                                   }
                                 },
                                 "additionalProperties": false
@@ -1550,7 +1721,8 @@
                               "manifest",
                               "photoId"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "title": "Unpublishing"
                           }
                         ]
                       }
@@ -1773,7 +1945,8 @@
                         "missing",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Uploading"
                     },
                     {
                       "type": "object",
@@ -1922,7 +2095,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Draft"
                     },
                     {
                       "type": "object",
@@ -1940,13 +2114,54 @@
                               "type": "string",
                               "maxLength": 300
                             },
+                            "camera": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
                             },
+                            "exposure": {
+                              "type": "object",
+                              "properties": {
+                                "denominator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                },
+                                "numerator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                }
+                              },
+                              "required": [
+                                "denominator",
+                                "numerator"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "fNumber": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
                             "film": {
                               "type": "string",
                               "maxLength": 64
+                            },
+                            "focalLengthMm": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "iso": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            },
+                            "lens": {
+                              "type": "string",
+                              "maxLength": 100
                             }
                           },
                           "additionalProperties": false
@@ -2094,7 +2309,8 @@
                         "photoId",
                         "publishedAt"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Published"
                     },
                     {
                       "type": "object",
@@ -2112,13 +2328,54 @@
                               "type": "string",
                               "maxLength": 300
                             },
+                            "camera": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
                             },
+                            "exposure": {
+                              "type": "object",
+                              "properties": {
+                                "denominator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                },
+                                "numerator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                }
+                              },
+                              "required": [
+                                "denominator",
+                                "numerator"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "fNumber": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
                             "film": {
                               "type": "string",
                               "maxLength": 64
+                            },
+                            "focalLengthMm": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "iso": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            },
+                            "lens": {
+                              "type": "string",
+                              "maxLength": 100
                             }
                           },
                           "additionalProperties": false
@@ -2262,7 +2519,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Unpublishing"
                     }
                   ]
                 }
@@ -2712,7 +2970,8 @@
                         "missing",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Uploading"
                     },
                     {
                       "type": "object",
@@ -2861,7 +3120,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Draft"
                     },
                     {
                       "type": "object",
@@ -2879,13 +3139,54 @@
                               "type": "string",
                               "maxLength": 300
                             },
+                            "camera": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
                             },
+                            "exposure": {
+                              "type": "object",
+                              "properties": {
+                                "denominator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                },
+                                "numerator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                }
+                              },
+                              "required": [
+                                "denominator",
+                                "numerator"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "fNumber": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
                             "film": {
                               "type": "string",
                               "maxLength": 64
+                            },
+                            "focalLengthMm": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "iso": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            },
+                            "lens": {
+                              "type": "string",
+                              "maxLength": 100
                             }
                           },
                           "additionalProperties": false
@@ -3033,7 +3334,8 @@
                         "photoId",
                         "publishedAt"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Published"
                     },
                     {
                       "type": "object",
@@ -3051,13 +3353,54 @@
                               "type": "string",
                               "maxLength": 300
                             },
+                            "camera": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
                             },
+                            "exposure": {
+                              "type": "object",
+                              "properties": {
+                                "denominator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                },
+                                "numerator": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 4294967295
+                                }
+                              },
+                              "required": [
+                                "denominator",
+                                "numerator"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "fNumber": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
                             "film": {
                               "type": "string",
                               "maxLength": 64
+                            },
+                            "focalLengthMm": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "iso": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            },
+                            "lens": {
+                              "type": "string",
+                              "maxLength": 100
                             }
                           },
                           "additionalProperties": false
@@ -3201,7 +3544,8 @@
                         "manifest",
                         "photoId"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "title": "Unpublishing"
                     }
                   ]
                 }
@@ -3304,13 +3648,54 @@
                           "type": "string",
                           "maxLength": 300
                         },
+                        "camera": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
                         "capturedAt": {
                           "type": "string",
                           "maxLength": 40
                         },
+                        "exposure": {
+                          "type": "object",
+                          "properties": {
+                            "denominator": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            },
+                            "numerator": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            }
+                          },
+                          "required": [
+                            "denominator",
+                            "numerator"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "fNumber": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
                         "film": {
                           "type": "string",
                           "maxLength": 64
+                        },
+                        "focalLengthMm": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "iso": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 4294967295
+                        },
+                        "lens": {
+                          "type": "string",
+                          "maxLength": 100
                         }
                       },
                       "additionalProperties": false
@@ -3458,7 +3843,8 @@
                     "photoId",
                     "publishedAt"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "title": "Published"
                 }
               }
             }
@@ -3514,13 +3900,54 @@
                     "type": "string",
                     "maxLength": 300
                   },
+                  "camera": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
                   "capturedAt": {
                     "type": "string",
                     "maxLength": 40
                   },
+                  "exposure": {
+                    "type": "object",
+                    "properties": {
+                      "denominator": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4294967295
+                      },
+                      "numerator": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4294967295
+                      }
+                    },
+                    "required": [
+                      "denominator",
+                      "numerator"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "fNumber": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
                   "film": {
                     "type": "string",
                     "maxLength": 64
+                  },
+                  "focalLengthMm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "iso": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4294967295
+                  },
+                  "lens": {
+                    "type": "string",
+                    "maxLength": 100
                   }
                 },
                 "additionalProperties": false
@@ -3705,7 +4132,8 @@
                     "manifest",
                     "photoId"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "title": "Draft"
                 }
               }
             }

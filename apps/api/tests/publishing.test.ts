@@ -209,8 +209,14 @@ const allowUpdates = SqlClient.SqlClient.use((sql) =>
 
 const details: PhotoDetails = {
   alt: "Fog over the bay",
+  camera: "FUJIFILM X-T5",
   capturedAt: "2026-10-03T07:12:00",
+  exposure: { denominator: 250, numerator: 1 },
+  fNumber: 2.8,
   film: "Portra 400",
+  focalLengthMm: 85,
+  iso: 400,
+  lens: "XF56mmF1.2 R WR",
 };
 
 it.effect(
@@ -270,6 +276,25 @@ it.effect(
     }).pipe(Effect.provide(layer));
   }
 );
+
+it.effect("a photo published with no details lists none in the gallery", () => {
+  const { layer, publicBlobs } = harness();
+  return Effect.gen(function* run() {
+    const { photoId } = yield* draft(1);
+    const published = yield* Publishing.use((publishing) =>
+      publishing.publish(photoId, {})
+    );
+    expect(published.details).toEqual({});
+    const { photos } = yield* gallery;
+    expect(photos).toHaveLength(1);
+    expect(Object.keys(photos[0] ?? {}).toSorted()).toEqual([
+      "id",
+      "publishedAt",
+      "sizes",
+    ]);
+    yield* expectGalleryMatchesD1(publicBlobs.objects);
+  }).pipe(Effect.provide(layer));
+});
 
 it.effect(
   "publishing again replaces the details, keeps the first publish time, and copies nothing twice",

@@ -1,5 +1,5 @@
 use photo_upload_client::{
-    ApiError, BeginRequest, GalleryIndex, GalleryPage, PhotoDetails, PhotoPage, PhotoView,
+    ApiError, BeginRequest, Exposure, GalleryIndex, GalleryPage, PhotoDetails, PhotoPage, PhotoView,
 };
 use serde_json::{Value, from_value, json, to_value};
 
@@ -47,6 +47,32 @@ fn installed_clients_read_an_index_with_lists_they_do_not_know() {
 #[test]
 fn empty_details_send_an_empty_object() {
     assert_eq!(to_value(PhotoDetails::default()).unwrap(), json!({}));
+}
+
+#[test]
+fn shooting_details_read_whole_numbers_and_skip_keys_outside_the_allowlist() {
+    let details: PhotoDetails = from_value(json!({
+        "exposure": {"denominator": 1, "numerator": 30},
+        "fNumber": 8,
+        "focalLengthMm": 85,
+        "gps": {"latitude": 1.0},
+        "iso": 3200
+    }))
+    .unwrap();
+    assert_eq!(
+        details,
+        PhotoDetails {
+            exposure: Some(Exposure {
+                denominator: 1,
+                numerator: 30
+            }),
+            f_number: Some(8.0),
+            focal_length_mm: Some(85.0),
+            iso: Some(3200),
+            ..PhotoDetails::default()
+        }
+    );
+    assert!(to_value(&details).unwrap().get("gps").is_none());
 }
 
 #[test]

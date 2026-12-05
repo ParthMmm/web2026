@@ -13,6 +13,12 @@ export interface Size {
   path: string;
 }
 
+/** An exposure time as the camera wrote it: `numerator / denominator` s. */
+export interface Exposure {
+  numerator: number;
+  denominator: number;
+}
+
 export interface Photo {
   id: string;
   publishedAt: string;
@@ -20,6 +26,13 @@ export interface Photo {
   capturedAt?: string;
   alt?: string;
   film?: string;
+  iso?: number;
+  exposure?: Exposure;
+  fNumber?: number;
+  focalLengthMm?: number;
+  /** Make and model as one name, such as "FUJIFILM X-T5". */
+  camera?: string;
+  lens?: string;
   sizes: Record<SizeKey, Size>;
 }
 
@@ -33,6 +46,7 @@ export interface GalleryIndex {
 }
 
 export const HEX_64 = /^[0-9a-f]{64}$/u;
+const TRAILING_ZEROS = /\.?0+$/u;
 const CALENDAR_DATE = /^(?<year>\d{4})[-:](?<month>\d{2})[-:](?<day>\d{2})/u;
 const MONTHS = [
   "January",
@@ -214,9 +228,68 @@ export const altText = (photo: Photo): string => {
   return published === null ? "Photo" : `Photo published ${published}`;
 };
 
-/** The larger view's caption: capture date and film, or empty. */
+/** `value` to `places` decimals without trailing zeros. An exact tie rounds
+    to even, as Rust's `format!` does, so the site reads as the desktop app's
+    inspector (`trim_decimal` in apps/desktop/src/metadata.rs). */
+const trimDecimal = (value: number, places: number): string => {
+  const scale = 10 ** places;
+  const doubled = value * 2 ** (places + 1);
+  const tie = Number.isInteger(doubled) && doubled % 2 === 1;
+  let text = value.toFixed(places);
+  if (tie) {
+    const lower = Math.floor(value * scale);
+    text = ((lower % 2 === 0 ? lower : lower + 1) / scale).toFixed(places);
+  }
+  return text.includes(".") ? text.replace(TRAILING_ZEROS, "") : text;
+};
+
+/** Exposures this long or longer read in seconds; shorter ones as 1/n s. */
+const LONG_EXPOSURE_SECONDS = 0.3;
+
+/** As `ExposureTime`'s `Display` in apps/desktop/src/metadata.rs: `1/250 s`,
+    or `2.5 s` for a long one. */
+export const exposureText = ({ numerator, denominator }: Exposure): string => {
+  const seconds = numerator / denominator;
+  if (seconds >= LONG_EXPOSURE_SECONDS) {
+    return `${trimDecimal(seconds, 1)} s`;
+  }
+  if (numerator === 1) {
+    return `1/${denominator} s`;
+  }
+  return `1/${Math.round(1 / seconds)} s`;
+};
+
+const SHORT_FOCAL_MM = 10;
+
+/** As `exposure_summary` in apps/desktop/src/metadata.rs, such as
+    `ISO 400 · 1/250 s · f/2.8 · 85 mm`, leaving out absent parts. */
+const settings = (photo: Photo): (string | null)[] => {
+  const { exposure, fNumber, focalLengthMm, iso } = photo;
+  return [
+    iso === undefined ? null : `ISO ${iso}`,
+    exposure === undefined ? null : exposureText(exposure),
+    fNumber === undefined ? null : `f/${trimDecimal(fNumber, 1)}`,
+    focalLengthMm === undefined
+      ? null
+      : `${trimDecimal(focalLengthMm, focalLengthMm < SHORT_FOCAL_MM ? 1 : 0)} mm`,
+  ];
+};
+
+const text = (value: string | undefined): string | null => {
+  const trimmed = value?.trim() ?? "";
+  return trimmed === "" ? null : trimmed;
+};
+
+/** The larger view's caption: capture date and film, the camera settings,
+    then camera and lens. Absent parts are left out; with none, it is empty. */
 export const caption = (photo: Photo): string =>
-  [calendarDate(photo.capturedAt), film(photo)]
+  [
+    calendarDate(photo.capturedAt),
+    film(photo),
+    ...settings(photo),
+    text(photo.camera),
+    text(photo.lens),
+  ]
     .filter((part) => part !== null)
     .join(" · ");
 

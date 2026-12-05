@@ -355,6 +355,64 @@ it("guards publish and unpublish with the owner token, the photo's state and the
   expect(unpublishedDraft.status).toBe(401);
 });
 
+it("publishes every shooting detail to the gallery, drops keys outside the allowlist, and refuses a wrong type", async () => {
+  const { call, jsonOf } = serve();
+  const { photoId } = await uploadDraft(call);
+  const shooting = {
+    camera: "FUJIFILM X-T5",
+    exposure: { denominator: 250, numerator: 1 },
+    fNumber: 2.8,
+    focalLengthMm: 85,
+    iso: 400,
+    lens: "XF56mmF1.2 R WR",
+  };
+  const published = await call(`/v1/photos/${photoId}/publish`, {
+    body: JSON.stringify({
+      ...shooting,
+      gps: { latitude: 37.8, longitude: -122.4 },
+      serialNumber: "5CA12345",
+    }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+  expect(published.status).toBe(200);
+  const view = await published.json();
+  expect(view.details).toEqual(shooting);
+
+  const index = await jsonOf("/gallery/v2/index.json", {}, null);
+  const [pagePath] = index.lists.all.pages;
+  const page = await call(`/gallery/${pagePath}`, {}, null);
+  const text = await page.text();
+  const [listed] = JSON.parse(text).photos;
+  expect(Object.keys(listed).toSorted()).toEqual(
+    [...Object.keys(shooting), "id", "publishedAt", "sizes"].toSorted()
+  );
+  expect(listed).toMatchObject(shooting);
+  expect(text).not.toMatch(/gps|latitude|serial/iu);
+
+  const wrong = await Promise.all(
+    [
+      { iso: "400" },
+      { iso: 0 },
+      { iso: 1.5 },
+      { exposure: "1/250" },
+      { exposure: { denominator: 0, numerator: 1 } },
+      { fNumber: -2.8 },
+      { focalLengthMm: "85 mm" },
+      { camera: "c".repeat(101) },
+      { lens: 35 },
+    ].map(async (body) => {
+      const response = await call(`/v1/photos/${photoId}/publish`, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      return response.status;
+    })
+  );
+  expect(wrong).toEqual(wrong.map(() => 400));
+});
+
 it("lists photos one page at a time and refuses a limit outside 1 to 200", async () => {
   const { call, jsonOf, statusOf } = serve();
   const ids = [];

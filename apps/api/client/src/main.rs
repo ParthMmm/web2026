@@ -3,7 +3,8 @@ use std::{collections::HashMap, path::Path};
 use bytes::Bytes;
 
 use photo_upload_client::{
-    ApiError, Client, ClientError, Gallery, Kind, Manifest, PhotoDetails, PhotoView, Problem,
+    ApiError, Client, ClientError, Exposure, Gallery, Kind, Manifest, PhotoDetails, PhotoView,
+    Problem,
 };
 
 fn main() -> anyhow::Result<()> {
@@ -155,8 +156,17 @@ fn main() -> anyhow::Result<()> {
 
     let details = PhotoDetails {
         alt: Some("Smoke test photo".to_owned()),
+        camera: Some("FUJIFILM X-T5".to_owned()),
         captured_at: Some("2026-10-03T07:12:00".to_owned()),
+        exposure: Some(Exposure {
+            denominator: 250,
+            numerator: 1,
+        }),
+        f_number: Some(2.8),
         film: Some("Portra 400".to_owned()),
+        focal_length_mm: Some(23.0),
+        iso: Some(400),
+        lens: Some("XF23mmF1.4 R LM WR".to_owned()),
     };
     let published = client.publish(&photo_id, &details)?;
     anyhow::ensure!(
@@ -179,7 +189,7 @@ fn main() -> anyhow::Result<()> {
         other => anyhow::bail!("Expected the gallery to list only the photo, got {other:?}"),
     };
     anyhow::ensure!(
-        entry.sizes.w480.path == w480_path && entry.alt == details.alt,
+        entry.sizes.w480.path == w480_path && entry.details == details,
         "Unexpected gallery entry {entry:?}"
     );
     for size in [&entry.sizes.w480, &entry.sizes.w1200, &entry.sizes.w2400] {

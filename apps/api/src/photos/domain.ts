@@ -65,27 +65,51 @@ export const derivativeKinds = variantKinds.filter(isDerivativeKind);
 export const photoIdOf = (manifest: Manifest): PhotoId =>
   PhotoId.make(manifest.original.sha256);
 
+// Each view's `title` is its tag: oasdiff pairs the views in the OpenAPI `anyOf` by title, so a
+// view that gains an optional field reads as changed, not as removed and added.
 const Uploading = Schema.TaggedStruct("Uploading", {
   manifest: Manifest,
   missing: Schema.Array(VariantKindSchema),
   photoId: PhotoId,
-});
+}).annotate({ title: "Uploading" });
 
 export const Draft = Schema.TaggedStruct("Draft", {
   finalizedAt: Schema.DateTimeUtcFromString,
   manifest: Manifest,
   photoId: PhotoId,
-});
+}).annotate({ title: "Draft" });
 export type DraftView = typeof Draft.Type;
 
 const boundedText = (maxLength: number) =>
   Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxLength)));
 
-/** What a visitor sees beside a published photo. `capturedAt` is the camera's local date-time as text, with no zone. */
+/** The largest value an EXIF SHORT, LONG or RATIONAL part holds. */
+const EXIF_UINT_MAX = 4_294_967_295;
+
+const ExifCount = Schema.Int.check(
+  Schema.isBetween({ maximum: EXIF_UINT_MAX, minimum: 1 })
+);
+
+const PositiveFinite = Schema.Finite.check(Schema.isGreaterThan(0));
+
+/**
+ * What a visitor sees beside a published photo. `capturedAt` is the camera's local date-time as
+ * text, with no zone. The shooting details are an allowlist read from EXIF: `exposure` is the
+ * camera's own fraction of a second, and `camera` is make and model as one name. Unknown keys
+ * are dropped, so nothing outside this list reaches the gallery.
+ */
 export const PhotoDetails = Schema.Struct({
   alt: boundedText(300),
+  camera: boundedText(100),
   capturedAt: boundedText(40),
+  exposure: Schema.optionalKey(
+    Schema.Struct({ denominator: ExifCount, numerator: ExifCount })
+  ),
+  fNumber: Schema.optionalKey(PositiveFinite),
   film: boundedText(64),
+  focalLengthMm: Schema.optionalKey(PositiveFinite),
+  iso: Schema.optionalKey(ExifCount),
+  lens: boundedText(100),
 });
 export type PhotoDetails = typeof PhotoDetails.Type;
 
@@ -95,7 +119,7 @@ export const Published = Schema.TaggedStruct("Published", {
   manifest: Manifest,
   photoId: PhotoId,
   publishedAt: Schema.DateTimeUtcFromString,
-});
+}).annotate({ title: "Published" });
 export type PublishedView = typeof Published.Type;
 
 /** Public removal has started and has not finished. Another unpublish finishes it. */
@@ -104,7 +128,7 @@ const Unpublishing = Schema.TaggedStruct("Unpublishing", {
   finalizedAt: Schema.DateTimeUtcFromString,
   manifest: Manifest,
   photoId: PhotoId,
-});
+}).annotate({ title: "Unpublishing" });
 type UnpublishingView = typeof Unpublishing.Type;
 
 export type SettledView = DraftView | PublishedView | UnpublishingView;

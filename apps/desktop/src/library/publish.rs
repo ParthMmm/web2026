@@ -7,7 +7,7 @@ use super::{
     transfer::{CHANGING_ANSWER, Claim, Transfer},
 };
 use crate::{
-    api::{Api, CallError, Details},
+    api::{Api, CallError, DETAIL_TEXT_LIMIT, Details, Exposure},
     catalog::{Catalog, PhotoId},
     cloud::{CloudFailure, CloudId, CloudState},
 };
@@ -79,23 +79,43 @@ fn not_in_cloud(error: CallError) -> CallError {
     }
 }
 
-/// What a visitor sees beside the photo: its description as alt text, and the capture time and
-/// film simulation the catalog read from EXIF. Nothing else from EXIF leaves the library.
+/// What a visitor sees beside the photo: its description as alt text, and the allowlisted
+/// shooting details the catalog read from EXIF. Nothing else from EXIF leaves the library.
 fn details(catalog: &Catalog, id: &PhotoId) -> Details {
     let Ok(Some(photo)) = catalog.photo(id) else {
         return Details::default();
     };
+    let metadata = photo.metadata;
     Details {
         alt: photo.description,
-        captured_at: photo
-            .metadata
+        camera: metadata.camera().map(|camera| detail_text(&camera)),
+        captured_at: metadata
             .captured_at
             .map(|captured| captured.local().to_owned()),
-        film: photo
-            .metadata
+        exposure: metadata.exposure_time.map(|time| Exposure {
+            denominator: time.denominator(),
+            numerator: time.numerator(),
+        }),
+        f_number: metadata.f_number,
+        film: metadata
             .film_simulation
             .map(|film| film.as_str().to_owned()),
+        focal_length_mm: metadata.focal_length_mm,
+        iso: metadata.iso,
+        lens: metadata.lens.as_deref().map(detail_text),
     }
+}
+
+/// `text` cut to the API's limit for a camera or lens, which counts UTF-16 units, so a long
+/// EXIF string never fails a publish.
+fn detail_text(text: &str) -> String {
+    let mut units = 0;
+    text.chars()
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= DETAIL_TEXT_LIMIT
+        })
+        .collect()
 }
 
 /// The words of `text` on one line, single-spaced: what a description keeps and counts.
@@ -238,5 +258,16 @@ mod tests {
             clean_description(&long).unwrap().chars().count(),
             DESCRIPTION_LIMIT
         );
+    }
+
+    #[test]
+    fn a_camera_or_lens_name_is_cut_to_the_api_limit_in_utf16_units() {
+        assert_eq!(detail_text("XF23mmF1.4 R LM WR"), "XF23mmF1.4 R LM WR");
+        assert_eq!(
+            detail_text(&"a".repeat(DETAIL_TEXT_LIMIT + 5)).len(),
+            DETAIL_TEXT_LIMIT
+        );
+        let astral = detail_text(&"📷".repeat(DETAIL_TEXT_LIMIT));
+        assert_eq!(astral.encode_utf16().count(), DETAIL_TEXT_LIMIT);
     }
 }

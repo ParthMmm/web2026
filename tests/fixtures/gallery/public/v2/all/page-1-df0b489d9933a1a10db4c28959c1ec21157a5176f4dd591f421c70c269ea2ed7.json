@@ -4,6 +4,15 @@
       "alt": "A low orange sun over a green field",
       "capturedAt": "2026:10:03 07:41:12",
       "film": "Portra 400",
+      "camera": "FUJIFILM X-T5",
+      "exposure": {
+        "denominator": 250,
+        "numerator": 1
+      },
+      "fNumber": 2.8,
+      "focalLengthMm": 35.6,
+      "iso": 400,
+      "lens": "XF16-55mmF2.8 R LM WR",
       "id": "e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977",
       "publishedAt": "2026-11-10T18:04:00.000Z",
       "sizes": {
@@ -27,6 +36,11 @@
     {
       "capturedAt": "2026:09:21 18:02:45",
       "film": "HP5 Plus",
+      "exposure": {
+        "denominator": 2,
+        "numerator": 5
+      },
+      "fNumber": 8,
       "id": "85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099",
       "publishedAt": "2026-11-09T09:30:00.000Z",
       "sizes": {
