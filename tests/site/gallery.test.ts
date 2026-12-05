@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { Photo } from "../../src/lib/gallery";
 import {
   altText,
-  caption,
+  metaLine,
   firstRowCount,
   galleryBase,
   idFromHash,
@@ -38,6 +38,8 @@ interface WireFields {
   focalLengthMm?: unknown;
   camera?: unknown;
   lens?: unknown;
+  title?: unknown;
+  caption?: unknown;
   gps?: unknown;
 }
 
@@ -248,6 +250,8 @@ test("a page that does not follow the contract is a failed load", () => {
     ["a focal length as text", manifest([rawPhoto({ focalLengthMm: "85" })])],
     ["a camera that is not text", manifest([rawPhoto({ camera: 5 })])],
     ["a lens that is not text", manifest([rawPhoto({ lens: null })])],
+    ["a title that is not text", manifest([rawPhoto({ title: 7 })])],
+    ["a caption that is not text", manifest([rawPhoto({ caption: ["a"] })])],
     ["a duplicate id", manifest([rawPhoto(), rawPhoto()])],
   ];
 
@@ -312,16 +316,16 @@ test("without a description, alt text comes from the capture date and film, neve
   expect(cases.join(" ")).not.toContain(ID.slice(0, 8));
 });
 
-test("the caption names the date and film when the photo has them", () => {
+test("the details line names the date and film when the photo has them", () => {
   expect(
-    caption(photo({ capturedAt: "2024:05:03 14:22:01", film: "Portra 400" }))
+    metaLine(photo({ capturedAt: "2024:05:03 14:22:01", film: "Portra 400" }))
   ).toBe("3 May 2024 · Portra 400");
-  expect(caption(photo())).toBe("");
+  expect(metaLine(photo())).toBe("");
 });
 
-test("the caption reads a full set of shooting details as the desktop inspector does, then camera and lens", () => {
+test("the details line reads a full set of shooting details as the desktop inspector does, then camera and lens", () => {
   expect(
-    caption(
+    metaLine(
       photo({
         capturedAt: "2024:05:03 14:22:01",
         film: "Classic Chrome",
@@ -333,17 +337,17 @@ test("the caption reads a full set of shooting details as the desktop inspector 
   );
 });
 
-test("the caption leaves out each absent detail, with no placeholder or stray separator", () => {
-  expect(caption(photo({ fNumber: 8, iso: 200 }))).toBe("ISO 200 · f/8");
-  expect(caption(photo({ lens: "XF23mmF1.4 R LM WR" }))).toBe(
+test("the details line leaves out each absent detail, with no placeholder or stray separator", () => {
+  expect(metaLine(photo({ fNumber: 8, iso: 200 }))).toBe("ISO 200 · f/8");
+  expect(metaLine(photo({ lens: "XF23mmF1.4 R LM WR" }))).toBe(
     "XF23mmF1.4 R LM WR"
   );
-  expect(caption(photo({ camera: "  ", lens: "" }))).toBe("");
-  expect(caption(photo({}))).toBe("");
+  expect(metaLine(photo({ camera: "  ", lens: "" }))).toBe("");
+  expect(metaLine(photo({}))).toBe("");
 });
 
 const exposure = (numerator: number, denominator: number) =>
-  caption(photo({ exposure: { denominator, numerator } }));
+  metaLine(photo({ exposure: { denominator, numerator } }));
 
 test("an exposure reads as the camera's fraction, or in seconds once it is long, as in metadata.rs", () => {
   expect(exposure(1, 250)).toBe("1/250 s");
@@ -355,7 +359,7 @@ test("an exposure reads as the camera's fraction, or in seconds once it is long,
 });
 
 const settings = (fNumber: number, focalLengthMm: number) =>
-  caption(photo({ fNumber, focalLengthMm }));
+  metaLine(photo({ fNumber, focalLengthMm }));
 
 test("apertures and focal lengths trim zeros and round an exact tie to even, as Rust's format! does", () => {
   expect(settings(2, 23)).toBe("f/2 · 23 mm");
@@ -369,6 +373,13 @@ test("a page copies only the allowlisted details, whatever else a photo holds", 
   const parsed = photo({ ...SHOOTING, gps: { latitude: 37.8 } });
   expect(parsed).toMatchObject(SHOOTING);
   expect(parsed).not.toHaveProperty("gps");
+});
+
+test("a page keeps the owner's title and caption as given, line breaks included", () => {
+  const words = { caption: "Low tide.\nThe ferry was late.", title: "Alfama" };
+  expect(photo(words)).toMatchObject(words);
+  expect(photo({})).not.toHaveProperty("title");
+  expect(photo({})).not.toHaveProperty("caption");
 });
 
 test("next and previous stop at the ends instead of wrapping, and Home and End go to them", () => {

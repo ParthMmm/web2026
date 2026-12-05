@@ -37,9 +37,11 @@ const { base } = Astro.props;
       </div>
 
       <dialog class="viewer" aria-label="Photo">
+        <h2 class="photo-title" hidden />
         <figure class="stage">
           <img class="large" alt="" />
         </figure>
+        <p class="photo-caption" hidden />
         <div class="bar">
           <p class="caption">
             <span class="count" />
@@ -344,12 +346,40 @@ const { base } = Astro.props;
   }
 
   /* Fixed tracks, so the photo's width cap resolves against the screen and
-     not against the photo, and a tall one cannot push the bar off it. */
+     not against the photo, and a tall one cannot push the bar off it. Each
+     part names its area, so a photo with no title or caption leaves that
+     row empty, and the parts' margins space the rows. */
   .viewer[open] {
     display: grid;
+    grid-template-areas: "title" "stage" "words" "bar";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    gap: 1rem;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+
+  /* The owner's words are plain text: the script sets textContent. */
+  .photo-title {
+    grid-area: title;
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--color-ink-1);
+    overflow-wrap: anywhere;
+  }
+
+  /* The caption keeps the owner's line breaks, and a long one scrolls
+     rather than squeezing the photo. */
+  .photo-caption {
+    grid-area: words;
+    max-width: 65ch;
+    max-height: 7lh;
+    margin: 0.75rem 0 0;
+    overflow-y: auto;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--color-ink-2);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
 
   .viewer::backdrop {
@@ -375,6 +405,7 @@ const { base } = Astro.props;
   /* A horizontal drag is a swipe the script handles; the browser keeps
      vertical scroll and pinch zoom. */
   .stage {
+    grid-area: stage;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     place-items: center;
@@ -398,6 +429,8 @@ const { base } = Astro.props;
   }
 
   .bar {
+    grid-area: bar;
+    margin-top: 1rem;
     display: flex;
     align-items: center;
     justify-content: space-between;

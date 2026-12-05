@@ -11,10 +11,11 @@ import type { Photo } from "../lib/gallery";
 import {
   altText,
   aspectRatio,
-  caption,
   firstRowCount,
   idFromHash,
   imageUrl,
+  metaLine,
+  showWords,
   sizesFor,
   srcset,
   step,
@@ -184,6 +185,8 @@ export const mountGallery = (root: HTMLElement): void => {
   const viewer = part<HTMLDialogElement>(root, ".viewer");
   const stage = part<HTMLElement>(viewer, ".stage");
   const large = part<HTMLImageElement>(viewer, ".large");
+  const title = part<HTMLElement>(viewer, ".photo-title");
+  const words = part<HTMLElement>(viewer, ".photo-caption");
   const count = part<HTMLElement>(viewer, ".count");
   const meta = part<HTMLElement>(viewer, ".meta");
   const previous = part<HTMLButtonElement>(viewer, ".previous");
@@ -296,7 +299,9 @@ export const mountGallery = (root: HTMLElement): void => {
     large.srcset = srcset(base, photo, LARGE_SIZES);
     large.src = imageUrl(base, photo.sizes.w1200);
     count.textContent = `${index + 1} of ${feed.photoCount}`;
-    meta.textContent = caption(photo);
+    showWords(title, photo.title);
+    showWords(words, photo.caption);
+    meta.textContent = metaLine(photo);
     previous.ariaDisabled = String(index === 0);
     next.ariaDisabled = String(index >= feed.photoCount - 1);
     history.replaceState(null, "", `#${photo.id}`);

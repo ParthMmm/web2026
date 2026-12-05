@@ -2,6 +2,7 @@
   "photos": [
     {
       "alt": "A low orange sun over a green field",
+      "caption": "The field behind the old mill, ten minutes after sunrise.\n\nThe <b>frost</b> was gone by eight.",
       "capturedAt": "2026:10:03 07:41:12",
       "film": "Portra 400",
       "camera": "FUJIFILM X-T5",
@@ -31,7 +32,8 @@
           "path": "photos/e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977/w480-c5c1ae0961e8701ddba93b00327ca860dd4a575d551fd86ba03e5f8060d141e8.webp",
           "width": 480
         }
-      }
+      },
+      "title": "First light"
     },
     {
       "capturedAt": "2026:09:21 18:02:45",
@@ -81,7 +83,8 @@
           "path": "photos/fcccd91fa34415d7835391a3e035f82082ac70150dd620e1601d80f5beaaa631/w480-b641f5d0299de4f654a6d41204d30ba61aa550caa19ab42a08f494c164249595.webp",
           "width": 480
         }
-      }
+      },
+      "title": "Hill, square"
     }
   ]
 }

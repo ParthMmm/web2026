@@ -25,6 +25,11 @@ export interface Photo {
   /** Camera local date-time text, such as EXIF's "2024:05:03 14:22:01". */
   capturedAt?: string;
   alt?: string;
+  /** The owner's name for the photo, shown above the larger view. */
+  title?: string;
+  /** The owner's words, shown below the larger view as plain text with
+      their line breaks. */
+  caption?: string;
   film?: string;
   iso?: number;
   exposure?: Exposure;
@@ -280,9 +285,10 @@ const text = (value: string | undefined): string | null => {
   return trimmed === "" ? null : trimmed;
 };
 
-/** The larger view's caption: capture date and film, the camera settings,
-    then camera and lens. Absent parts are left out; with none, it is empty. */
-export const caption = (photo: Photo): string =>
+/** The larger view's details line, beside the count: capture date and film,
+    the camera settings, then camera and lens. Absent parts are left out; with
+    none, it is empty. */
+export const metaLine = (photo: Photo): string =>
   [
     calendarDate(photo.capturedAt),
     film(photo),
@@ -292,6 +298,21 @@ export const caption = (photo: Photo): string =>
   ]
     .filter((part) => part !== null)
     .join(" · ");
+
+/** The part of an element `showWords` writes: a DOM element has both.
+    `hidden` also takes "until-found" in the DOM, which this never sets. */
+export interface TextSlot {
+  hidden: boolean | string;
+  textContent: string | null;
+}
+
+/** Shows the owner's `words` in `element` as plain text, never as markup, and
+    hides the element when there are none. */
+export const showWords = (element: TextSlot, words?: string): void => {
+  const shown = words?.trim() ?? "";
+  element.textContent = shown;
+  element.hidden = shown === "";
+};
 
 /** The index after moving `delta` from `index`. Stops at the ends. */
 export const step = (index: number, delta: number, length: number): number =>
