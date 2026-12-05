@@ -1,6 +1,8 @@
 /* Writes a seeded public gallery for the /photos/ smoke check: drawn WebP
-   images at the three published sizes and the v1.json manifest that lists
-   them. No real photos. Run from the repo root:
+   images at the three published sizes, the pages that list them, and the
+   v2/index.json that names the pages. Pages hold 3 photos, so the seven
+   photos fill three pages and the page loads more than one. No real photos.
+   Run from the repo root:
 
      bun tests/fixtures/gallery/generate.ts
 
@@ -14,6 +16,8 @@ import sharp from "sharp";
 
 const OUT = path.join(import.meta.dir, "public");
 const WIDTHS = { w1200: 1200, w2400: 2400, w480: 480 } as const;
+const PAGE_SIZE = 3;
+const GENERATED_AT = "2026-11-10T18:05:00.000Z";
 
 interface Seed {
   /** Size of the drawn "original". */
@@ -139,10 +143,36 @@ const photos = await Promise.all(
   })
 );
 
+mkdirSync(path.join(OUT, "v2", "all"), { recursive: true });
+const pages = Array.from(
+  { length: Math.ceil(photos.length / PAGE_SIZE) },
+  (_, index) => {
+    const body = `${JSON.stringify(
+      { photos: photos.slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE) },
+      null,
+      2
+    )}\n`;
+    const page = `v2/all/page-${index + 1}-${sha256(body)}.json`;
+    writeFileSync(path.join(OUT, page), body);
+    return page;
+  }
+);
+
 writeFileSync(
-  path.join(OUT, "v1.json"),
+  path.join(OUT, "v2", "index.json"),
   `${JSON.stringify(
-    { generatedAt: "2026-11-10T18:05:00.000Z", photos, version: 1 },
+    {
+      generatedAt: GENERATED_AT,
+      lists: {
+        all: {
+          pageCount: pages.length,
+          pageSize: PAGE_SIZE,
+          pages,
+          photoCount: photos.length,
+        },
+      },
+      version: 2,
+    },
     null,
     2
   )}\n`

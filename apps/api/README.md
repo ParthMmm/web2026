@@ -35,16 +35,19 @@ Anyone can read these routes. They need no token, and they read only the public 
 
 | Route | Result |
 | --- | --- |
-| `GET /gallery/v1.json` | The gallery manifest. `Cache-Control: public, max-age=60`. Before the first publish it is an empty gallery, not a 404 |
+| `GET /gallery/v2/index.json` | The gallery index. `Cache-Control: public, max-age=60`. Before the first publish it is an index with no pages, not a 404 |
+| `GET /gallery/v2/all/page-{n}-{sha256}.json` | Page `n` of the gallery, counted from 1. `Cache-Control: public, max-age=31536000, immutable` |
 | `GET /gallery/photos/{photoId}/{kind}-{sha256}.webp` | One derivative. `Content-Type: image/webp`, `Cache-Control: public, max-age=31536000, immutable` |
 
-Both send `Access-Control-Allow-Origin: *`. Any other path under `/gallery/`, an original, or a draft's derivative answers 404 with `Cache-Control: no-store`.
+All three send `Access-Control-Allow-Origin: *`. Any other path under `/gallery/`, an original, or a draft's derivative answers 404 with `Cache-Control: no-store`.
 
-The manifest is `{ version: 1, generatedAt, photos }`. Each photo has `id`, `publishedAt`, the optional `alt`, `capturedAt` and `film`, and `sizes.w480`, `sizes.w1200` and `sizes.w2400`, each `{ width, height, path }`. `path` is relative to the gallery base, so the site fetches `<base>/gallery/<path>`. Photos with a `capturedAt` come first, newest first by that text, then the rest; ties go newest `publishedAt` first, then by `id`. The manifest holds no original, no private key and no EXIF beyond these fields. `id` is the photo ID, which is the original's SHA-256: it names the photo but cannot recover it.
+The index is `{ version: 2, generatedAt, lists: { all } }`. A list is `{ photoCount, pageSize, pageCount, pages }`; `pages` holds each page's path, and a page is `{ photos }` with up to `pageSize` photos. The writer uses 48 photos a page. Each photo has `id`, `publishedAt`, the optional `alt`, `capturedAt` and `film`, and `sizes.w480`, `sizes.w1200` and `sizes.w2400`, each `{ width, height, path }`. `path` is relative to the gallery base, so the site fetches `<base>/gallery/<path>`. The pages list photos with a `capturedAt` first, newest first by that text, then the rest; ties go newest `publishedAt` first, then by `id`. The gallery holds no original, no private key and no EXIF beyond these fields. `id` is the photo ID, which is the original's SHA-256: it names the photo but cannot recover it.
 
-`GalleryManifest` in `src/photos/gallery-manifest.ts` is the schema. `fixtures/gallery-v1.json` is a shared example that the tests decode.
+A page's path holds the SHA-256 of its bytes, so a path never serves other bytes. Each publish and unpublish puts only the pages whose bytes changed, then the index, then deletes the pages the index no longer names. A reader whose cached index names a deleted page gets a 404; the `/photos/` page then reads the index again. Readers ignore lists they do not know, so a later version can add lists for tags or albums.
 
-A browser or proxy that already holds an image or a manifest keeps it until its cache expires: a minute for the manifest, a year for an image. Unpublishing cannot recall a copy that someone downloaded or that a cache kept.
+`GalleryIndex` and `GalleryPage` in `src/photos/gallery-manifest.ts` are the schemas. `fixtures/gallery-v2.json` is a shared example of an index and its page that the tests decode.
+
+A browser or proxy that already holds an image or the index keeps it until its cache expires: a minute for the index, a year for a page or an image. Unpublishing cannot recall a copy that someone downloaded or that a cache kept.
 
 ## State model
 
@@ -57,30 +60,30 @@ One D1 row per photo. Its state follows from its columns, so there is no state c
 | `Published` | set | `'Published'` | set |
 | `Unpublishing` | set | `'Unpublishing'` | set |
 
-Migration `0002_publication.sql` adds checks that refuse any other combination. Every transition is one `UPDATE`, because D1 has no transactions and R2 shares none with it. The gallery manifest is derived: every `publish` and `unpublish` rewrites it from the `Published` rows. Migration `0003_gallery_version.sql` adds a one-row `gallery` table whose `version` a trigger raises whenever a photo's `publication` or `details` changes. A manifest writer reads the version before it reads the rows and again after its put, and writes again until the two match. So when two writes overlap, the last put lists the current rows.
+Migration `0002_publication.sql` adds checks that refuse any other combination. Every transition is one `UPDATE`, because D1 has no transactions and R2 shares none with it. The gallery is derived: every `publish` and `unpublish` rewrites its index, and the pages that changed, from the `Published` rows. Migration `0003_gallery_version.sql` adds a one-row `gallery` table whose `version` a trigger raises whenever a photo's `publication` or `details` changes. A gallery writer reads the version before it reads the rows and again after its writes, and writes again until the two match. So when two writes overlap, the last index put lists the current rows.
 
 `publish` runs these steps, and each step only does what is still missing:
 
 1. Copy the three derivatives from `photos/` in the private bucket to the public bucket, each verified against its hash. Copies already there are skipped. The original is never copied.
 2. Mark the row `Published` with the details, only if it still holds the manifest that was copied.
 3. Check the three public copies again, and copy any that an overlapping `unpublish` deleted while the row was still `Draft`.
-4. Rewrite the manifest.
+4. Rewrite the gallery.
 
 `unpublish` runs these steps:
 
 1. Mark a `Published` row `Unpublishing`.
-2. Rewrite the manifest, which now leaves the photo out.
+2. Rewrite the gallery, which now leaves the photo out.
 3. Delete every public object under `photos/<photoId>/`.
 4. Mark an `Unpublishing` row `Draft`.
 
-A failure at any step leaves a state that is safe for visitors, and the same call repeated finishes the work. A visitor never sees a listed photo whose copies are missing: copies exist before the mark, and the manifest drops the photo before the delete. The API never reports `Draft` while public copies remain. A failed publish can leave unlisted copies of a draft; `unpublish` of a `Draft` deletes them too. Concurrent `publish` and `unpublish` of the same photo end in the state of the call that marks the row last. The other call still answers with its own view, and either call repeated converges.
+A failure at any step leaves a state that is safe for visitors, and the same call repeated finishes the work. A visitor never sees a listed photo whose copies are missing: copies exist before the mark, and the gallery drops the photo before the delete. The API never reports `Draft` while public copies remain. A failed publish can leave unlisted copies of a draft; `unpublish` of a `Draft` deletes them too. Concurrent `publish` and `unpublish` of the same photo end in the state of the call that marks the row last. The other call still answers with its own view, and either call repeated converges.
 
 ## Layout
 
 - `src/photos/photos.ts`: the `Photos` module, with `begin`, `list`, `get`, `store` and `finalize`.
 - `src/photos/publishing.ts`: the `Publishing` module, with `publish` and `unpublish`.
-- `src/photos/public-gallery.ts`: the `PublicGallery` module, which reads the manifest and the derivatives. Its layer needs only the public bucket.
-- `src/photos/gallery-manifest.ts`: the `GalleryManifest` schema and the function that builds it.
+- `src/photos/public-gallery.ts`: the `PublicGallery` module, which reads the index, its pages and the derivatives. Its layer needs only the public bucket.
+- `src/photos/gallery-manifest.ts`: the `GalleryIndex` and `GalleryPage` schemas and the functions that build them.
 - `src/photos/upload-urls.ts`: the `UploadUrls` port, which signs the original's presigned PUT with the private bucket's S3 credentials (Alchemy's `R2.S3Credentials`).
 - `src/photos/blobs.ts`: the blob port, under two tags: `Blobs` for the private bucket and `PublicBlobs` for the public one. `blobs-r2.ts` is the Worker adapter. `blobs-memory.ts` is the test adapter.
 - `src/photos/internal/`: object keys, the D1 ledger and the WebP header reader. Only `src/photos` may import it.
@@ -105,7 +108,7 @@ bun run smoke
 
 - `test` runs on Node. It covers `Photos` and `Publishing` on in-memory blobs and the real migrations on SQLite, with faults injected between every step of publish and unpublish. It also covers the HTTP routes, including the public ones without a token, the OpenAPI export, the shared fixtures, the stack's removal policies and the import boundaries.
 - `test:workerd` runs in workerd through Miniflare. It runs the same blob contract on the R2 adapter with a real R2 binding, and upload, publish, unpublish and list on real R2 and D1. It also bundles the Worker the way Alchemy does, checks that runtime init answers with 401, not a crash, and reads the public gallery from the bundled Worker.
-- `smoke` bundles the Worker into workerd with local R2 and D1, then runs the Rust client over HTTP. The original is 100 MiB plus one byte, larger than the Worker takes. `scripts/local-s3.ts` stands in for R2's S3 endpoint: it checks each presigned PUT's signature and expiry and refuses bytes that do not match the signed SHA-256 with `BadDigest`, as R2 does, then writes them into the local bucket. Alchemy's own local S3 endpoint ignores `x-amz-checksum-sha256`, so it cannot show that refusal. The client sends a wrong-hash upload, a short upload, a wrong-hash original to storage, all four objects with the original straight to storage, and two finalize calls. It then publishes twice, lists, reads the manifest and all three derivatives without a token, checks that the draft's derivatives and the original were never public, unpublishes twice, and checks that the public copies are gone.
+- `smoke` bundles the Worker into workerd with local R2 and D1, then runs the Rust client over HTTP. The original is 100 MiB plus one byte, larger than the Worker takes. `scripts/local-s3.ts` stands in for R2's S3 endpoint: it checks each presigned PUT's signature and expiry and refuses bytes that do not match the signed SHA-256 with `BadDigest`, as R2 does, then writes them into the local bucket. Alchemy's own local S3 endpoint ignores `x-amz-checksum-sha256`, so it cannot show that refusal. The client sends a wrong-hash upload, a short upload, a wrong-hash original to storage, all four objects with the original straight to storage, and two finalize calls. It then publishes twice, lists, reads the gallery index, its page and all three derivatives without a token, checks that the draft's derivatives and the original were never public, unpublishes twice, and checks that the public copies are gone.
 - `bun run dev` serves the same local Worker, with the local S3 stand-in. Set `OWNER_TOKEN` first.
 
 No check deploys or needs Cloudflare credentials.
@@ -132,9 +135,9 @@ Last run on 2026-11-06 against real R2 and D1: the full Rust client flow passed,
 
 Counted from the code, one upload costs about 7 R2 writes, about 15 R2 reads and about 10 D1 statements. At list price that is a small fraction of a cent, and it fits inside the R2 and D1 free tiers. Storage costs most: about $0.015 per GB-month after the 10 GB free tier. Staged copies live until `finalize` deletes them, or at most 7 days. The original is written to its final key, not to `staging/`, because R2 checks it as it arrives. If its upload never finishes, the original stays there; the `staging/` rule does not remove it.
 
-One first publish costs 4 R2 Class A operations (3 copies and the manifest), 9 Class B operations (6 checks in the public bucket and 3 reads in the private one) and 5 D1 statements. One statement reads every published row to rebuild the manifest, and two read the gallery version around the put. Publishing again with copies in place costs 1 Class A, 6 Class B and 5 D1 statements. One unpublish costs 2 Class A operations (the manifest and the list; deletes are free) and 6 D1 statements. A manifest write that overlaps another change repeats its put and its three statements. Published derivatives are stored twice, once in each bucket.
+One first publish costs 5 + k R2 Class A operations (3 copies, the list of pages, the index, and the k pages from the photo's position to the end), 9 Class B operations (6 checks in the public bucket and 3 reads in the private one) and 5 D1 statements. One statement reads every published row to rebuild the pages, and two read the gallery version around the writes. Publishing again with copies in place costs 2 + k Class A, 6 Class B and 5 D1 statements, where k is 1 when only the details change. One unpublish costs 3 + k Class A operations (the list of pages, the index, the k changed pages and the list of copies; deletes are free) and 6 D1 statements. A gallery write that overlaps another change repeats its writes and its three statements. Published derivatives are stored twice, once in each bucket.
 
-Each public read is one Worker request and one Class B operation, because the Worker does not cache. Browsers keep images for a year and the manifest for a minute, which limits repeat reads from one visitor. At list price ($4.50 per million Class A, $0.36 per million Class B), a gallery of a few hundred photos stays inside the free tiers.
+Each public read is one Worker request and one Class B operation, because the Worker does not cache. Browsers keep images and pages for a year and the index for a minute, which limits repeat reads from one visitor. At list price ($4.50 per million Class A, $0.36 per million Class B), a gallery of a few hundred photos stays inside the free tiers.
 
 ## Contract drift
 

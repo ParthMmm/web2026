@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { Exit, Schema } from "effect";
 
 import fixtures from "../fixtures/contract.json" with { type: "json" };
-import gallery from "../fixtures/gallery-v1.json" with { type: "json" };
+import gallery from "../fixtures/gallery-v2.json" with { type: "json" };
 import { BeginRequest, Unauthorized } from "../src/http/contract.ts";
 import {
   FinalizeRejected,
@@ -17,7 +17,7 @@ import {
   PhotoView,
   StorageUnavailable,
 } from "../src/photos/domain.ts";
-import { GalleryManifest } from "../src/photos/gallery-manifest.ts";
+import { GalleryIndex, GalleryPage } from "../src/photos/gallery-manifest.ts";
 
 const errors = [
   Unauthorized,
@@ -38,7 +38,8 @@ type FixtureDocument =
   | (typeof fixtures)["errors"][number]["body"]
   | (typeof fixtures)["publish"]
   | (typeof fixtures)["page"]
-  | typeof gallery;
+  | (typeof gallery)["index"]
+  | (typeof gallery)["page"];
 
 const roundTrip = <S extends Schema.Codec<unknown, unknown>>(
   schema: S,
@@ -78,18 +79,34 @@ it("every invalid begin fixture fails the request schema", () => {
   }
 });
 
-it("the shared gallery manifest fixture decodes and re-encodes to the same JSON", () => {
-  expect(roundTrip(GalleryManifest, gallery)).toEqual(gallery);
+it("the shared gallery index and page fixtures decode and re-encode to the same JSON", () => {
+  expect(roundTrip(GalleryIndex, gallery.index)).toEqual(gallery.index);
+  expect(roundTrip(GalleryPage, gallery.page)).toEqual(gallery.page);
 });
 
-it("the gallery manifest schema refuses another version and a photo without its sizes", () => {
-  const [photo] = gallery.photos;
+it("the gallery index schema refuses another version, a page count that does not match, and a page path outside the scheme", () => {
+  const { index } = gallery;
+  const { all } = index.lists;
   for (const invalid of [
-    { ...gallery, version: 2 },
-    { ...gallery, photos: [{ ...photo, sizes: undefined }] },
+    { ...index, version: 1 },
+    { ...index, lists: { all: { ...all, pageCount: 2 } } },
+    { ...index, lists: { all: { ...all, photoCount: 49 } } },
+    { ...index, lists: { all: { ...all, pages: ["v2/all/page-1.json"] } } },
+    { ...index, lists: { all: { ...all, pages: ["photos/x/original.json"] } } },
   ]) {
     expect(
-      Exit.isFailure(Schema.decodeUnknownExit(GalleryManifest)(invalid))
+      Exit.isFailure(Schema.decodeUnknownExit(GalleryIndex)(invalid))
     ).toBe(true);
   }
+});
+
+it("the gallery page schema refuses a photo without its sizes", () => {
+  const [photo] = gallery.page.photos;
+  expect(
+    Exit.isFailure(
+      Schema.decodeUnknownExit(GalleryPage)({
+        photos: [{ ...photo, sizes: undefined }],
+      })
+    )
+  ).toBe(true);
 });

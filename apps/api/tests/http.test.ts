@@ -206,20 +206,23 @@ it("logs one request line per call with the operation and outcome, and never the
   expect(lines.join("\n")).not.toContain(TOKEN);
 });
 
-it("serves an empty gallery to anyone before the first publish", async () => {
+it("serves an index with no pages to anyone before the first publish, not a 404", async () => {
   const { call } = serve();
-  const response = await call("/gallery/v1.json", {}, null);
+  const response = await call("/gallery/v2/index.json", {}, null);
   expect(response.status).toBe(200);
   expect(publicHeaders(response)).toEqual({
     cacheControl: "public, max-age=60",
     cors: "*",
     type: "application/json",
   });
-  expect(await response.json()).toMatchObject({ photos: [], version: 1 });
+  expect(await response.json()).toMatchObject({
+    lists: { all: { pageCount: 0, pages: [], photoCount: 0 } },
+    version: 2,
+  });
 });
 
-it("publishes a draft, serves its manifest and derivatives without a token, and unpublishes it", async () => {
-  const { call, jsonOf } = serve();
+it("publishes a draft, serves the gallery index, its page and the derivatives without a token, and unpublishes it", async () => {
+  const { call, jsonOf, statusOf } = serve();
   const { bodies, manifest, photoId } = await uploadDraft(call);
   const details = {
     alt: "Fog",
@@ -234,8 +237,17 @@ it("publishes a draft, serves its manifest and derivatives without a token, and 
   const again = await call(`/v1/photos/${photoId}/publish`, post(details));
   expect(await again.json()).toEqual(view);
 
-  const gallery = await call("/gallery/v1.json", {}, null);
-  const listed = await gallery.json();
+  const index = await jsonOf("/gallery/v2/index.json", {}, null);
+  expect(index.lists.all).toMatchObject({ pageCount: 1, photoCount: 1 });
+  const [pagePath] = index.lists.all.pages;
+  const page = await call(`/gallery/${pagePath}`, {}, null);
+  expect(page.status).toBe(200);
+  expect(publicHeaders(page)).toEqual({
+    cacheControl: "public, max-age=31536000, immutable",
+    cors: "*",
+    type: "application/json",
+  });
+  const listed = await page.json();
   expect(listed.photos).toHaveLength(1);
   const { path } = listed.photos[0].sizes.w480;
   expect(path).toBe(`photos/${photoId}/w480-${manifest.w480.sha256}.webp`);
@@ -252,9 +264,11 @@ it("publishes a draft, serves its manifest and derivatives without a token, and 
   const unpublished = await call(`/v1/photos/${photoId}/unpublish`, post());
   expect(unpublished.status).toBe(200);
   expect(await unpublished.json()).toMatchObject({ _tag: "Draft", photoId });
-  expect(await jsonOf("/gallery/v1.json", {}, null)).toMatchObject({
-    photos: [],
+  expect(await jsonOf("/gallery/v2/index.json", {}, null)).toMatchObject({
+    lists: { all: { pages: [], photoCount: 0 } },
   });
+  // The page path names its bytes, so once the gallery changes it is gone, never different.
+  expect(await statusOf(`/gallery/${pagePath}`, {}, null)).toBe(404);
   const gone = await call(`/gallery/${path}`, {}, null);
   expect(gone.status).toBe(404);
   expect(gone.headers.get("cache-control")).toBe("no-store");
@@ -273,6 +287,10 @@ it("never serves an original, a draft's derivative, or a path outside the deriva
     `/gallery/photos/${shown.photoId}/w480-${shown.manifest.w480.sha256}`,
     `/gallery/photos/${shown.photoId}/w480-${shown.manifest.w1200.sha256}.webp`,
     "/gallery/photos/not-a-photo/w480-x.webp",
+    "/gallery/v1.json",
+    `/gallery/v2/all/page-0-${"a".repeat(64)}.json`,
+    `/gallery/v2/all/page-1-${"a".repeat(64)}.json`,
+    "/gallery/v2/all/page-1-x.json",
   ];
   const statuses = await Promise.all(
     paths.map((path) => statusOf(path, {}, null))

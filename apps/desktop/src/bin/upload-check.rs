@@ -1,8 +1,8 @@
 //! Imports JPEGs into a library, uploads every photo through the app's upload path, then asks
 //! the photo API itself, with its own client, whether each one is a draft of the declared
-//! files. Then it publishes every photo through the app, reads the public gallery manifest with
-//! no token and finds each one there (the first with the description the app gave it),
-//! unpublishes them all, and reads the manifest again to find none. Reads PHOTO_API_URL and
+//! files. Then it publishes every photo through the app, reads the public gallery index and its
+//! pages with no token and finds each one there (the first with the description the app gave it),
+//! unpublishes them all, and reads the gallery again to find none. Reads PHOTO_API_URL and
 //! PHOTO_API_TOKEN (or the Keychain item). Never point it at production.
 
 use anyhow::{Context, Result};
@@ -116,13 +116,12 @@ fn main() -> Result<()> {
         "{}/gallery/",
         config.address.trim_end_matches('/')
     ))?;
-    let published = gallery.manifest()?;
+    let published = gallery.photos()?;
     for (index, photo) in photos.iter().enumerate() {
         let cloud_id = states[&photo.id]
             .cloud_id()
             .context("a published photo has an id")?;
         let listed = published
-            .photos
             .iter()
             .find(|listed| listed.id == cloud_id.as_str())
             .with_context(|| format!("{} isn't in the public gallery", photo.file_name()))?;
@@ -141,16 +140,13 @@ fn main() -> Result<()> {
         matches!(state, CloudState::Draft { .. })
     })?;
     let unpublish_seconds = unpublish_start.elapsed().as_secs_f64();
-    let after = gallery.manifest()?;
+    let after = gallery.photos()?;
     let still_public = photos
         .iter()
         .filter(|photo| {
-            states[&photo.id].cloud_id().is_some_and(|cloud_id| {
-                after
-                    .photos
-                    .iter()
-                    .any(|listed| listed.id == cloud_id.as_str())
-            })
+            states[&photo.id]
+                .cloud_id()
+                .is_some_and(|cloud_id| after.iter().any(|listed| listed.id == cloud_id.as_str()))
         })
         .count();
     println!(
@@ -159,9 +155,9 @@ fn main() -> Result<()> {
             "photos": photos.len(),
             "worker_drafts": drafts,
             "catalog_drafts_after_reopen": persisted,
-            "gallery_after_publish": published.photos.len(),
+            "gallery_after_publish": published.len(),
             "alt_in_gallery": DESCRIPTION,
-            "gallery_after_unpublish": after.photos.len(),
+            "gallery_after_unpublish": after.len(),
             "state_changes": transitions,
             "upload_seconds": upload_seconds,
             "publish_seconds": publish_seconds,

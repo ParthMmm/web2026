@@ -1,0 +1,25 @@
+{
+  "photos": [
+    {
+      "id": "03381fc1063b5ea4ed0bba9a690fec69efa7349ef6b778f6e0eb4b9784b3ad48",
+      "publishedAt": "2026-11-04T10:10:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 800,
+          "path": "photos/03381fc1063b5ea4ed0bba9a690fec69efa7349ef6b778f6e0eb4b9784b3ad48/w1200-4da6aab6eb15ef2b43cdc1cf5d436d709e2cee578b4b805baaf8065d273e778c.webp",
+          "width": 1200
+        },
+        "w2400": {
+          "height": 1600,
+          "path": "photos/03381fc1063b5ea4ed0bba9a690fec69efa7349ef6b778f6e0eb4b9784b3ad48/w2400-1b5054b9f6b32458b727eaa4f1c32c416f0b57ff7484ac80a5f481f4a4abf556.webp",
+          "width": 2400
+        },
+        "w480": {
+          "height": 320,
+          "path": "photos/03381fc1063b5ea4ed0bba9a690fec69efa7349ef6b778f6e0eb4b9784b3ad48/w480-29201877dc4b8f4796620b07a0f2f9a346d6e252a809d67b50d6f9b8f42217c1.webp",
+          "width": 480
+        }
+      }
+    }
+  ]
+}

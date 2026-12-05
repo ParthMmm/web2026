@@ -118,7 +118,7 @@ Publish tests (`tests/publish.rs`) use the same fake API. They cover publish and
 
 Window press tests (`src/ui/tests/cloud.rs`) open the real view on a library connected to the same fake API, so each press runs its call and the answer lands before the test reads the window. They press Publish, Unpublish, Retry after a publish that stopped, the description field with Save on a published photo, Publish in a tile's context menu, Upload on a selection of two local photos and a published one, Publish on two drafts at once, the **Drafts** row after a publish, and Cancel on an uploading photo and on a selection of two, and check that the File menu turns Publish and Unpublish on only for the photos they apply to.
 
-`upload-check` also publishes every photo, reads `<api>/gallery/v1.json` with no token and finds each one there (one with its description as alt text), then unpublishes them and finds none.
+`upload-check` also publishes every photo, reads `<api>/gallery/v2/index.json` and each page it names with no token and finds each one there (one with its description as alt text), then unpublishes them and finds none.
 
 Schema v5 adds a photo's description.
 

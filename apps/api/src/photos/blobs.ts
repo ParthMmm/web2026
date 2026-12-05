@@ -84,7 +84,7 @@ export class Blobs extends Context.Service<Blobs, BlobStore>()(
   "@web2026/api/Blobs"
 ) {}
 
-/** The public bucket: published derivatives and the gallery manifest, nothing else. */
+/** The public bucket: published derivatives and the gallery index and pages, nothing else. */
 export class PublicBlobs extends Context.Service<PublicBlobs, BlobStore>()(
   "@web2026/api/PublicBlobs"
 ) {}

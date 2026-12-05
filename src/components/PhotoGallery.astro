@@ -22,6 +22,10 @@ const { base } = Astro.props;
         Try again
       </button>
       <ul class="photo-grid" aria-label="Photos, newest first" hidden />
+      <div class="more-failed" role="status" hidden>
+        <p>The rest of the photos didn’t load.</p>
+        <button class="retry" type="button">Try again</button>
+      </div>
 
       <dialog class="viewer" aria-label="Photo">
         <figure class="stage">
@@ -95,6 +99,18 @@ const { base } = Astro.props;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* A later page that failed: the grid stays, and this follows it. */
+  .more-failed {
+    margin-block-start: 1.5rem;
+  }
+
+  .more-failed p {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.5rem;
+    color: var(--color-ink-3);
   }
 
   .retry {

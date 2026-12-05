@@ -7,11 +7,13 @@ import type { StorageUnavailable } from "../photos/domain.ts";
 import { PublicGallery } from "../photos/public-gallery.ts";
 
 const ANYONE = { "access-control-allow-origin": "*" };
-const MANIFEST_MAX_AGE = "public, max-age=60";
+const INDEX_MAX_AGE = "public, max-age=60";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
 const DERIVATIVE_FILE =
   /^(?<kind>w480|w1200|w2400)-(?<sha256>[0-9a-f]{64})\.webp$/u;
+const PAGE_FILE =
+  /^page-(?<number>[1-9]\d{0,8})-(?<sha256>[0-9a-f]{64})\.json$/u;
 const isPhotoId = Schema.is(PhotoId);
 const isSha256 = Schema.is(Sha256);
 const isDerivativeKind = Schema.is(Schema.Literals(["w480", "w1200", "w2400"]));
@@ -43,10 +45,23 @@ export const galleryRoutes = HttpRouter.addAll(
   Effect.gen(function* buildGalleryRoutes() {
     const gallery = yield* PublicGallery;
 
-    const manifest = gallery.manifest.pipe(
-      Effect.map((body) => found(body, "application/json", MANIFEST_MAX_AGE)),
+    const index = gallery.index.pipe(
+      Effect.map((body) => found(body, "application/json", INDEX_MAX_AGE)),
       orUnavailable
     );
+
+    // A page's path names its hash, so its bytes never change and a browser may keep it.
+    const page = Effect.gen(function* servePage() {
+      const { file } = yield* HttpRouter.params;
+      const { number, sha256 } = PAGE_FILE.exec(file ?? "")?.groups ?? {};
+      if (number === undefined || !isSha256(sha256)) {
+        return refused(404);
+      }
+      const body = yield* gallery.page(Number(number), sha256);
+      return body === null
+        ? refused(404)
+        : found(body, "application/json", IMMUTABLE);
+    }).pipe(orUnavailable);
 
     const derivative = Effect.gen(function* serveDerivative() {
       const { file, photoId } = yield* HttpRouter.params;
@@ -61,7 +76,8 @@ export const galleryRoutes = HttpRouter.addAll(
     }).pipe(orUnavailable);
 
     return [
-      HttpRouter.route("GET", "/gallery/v1.json", manifest),
+      HttpRouter.route("GET", "/gallery/v2/index.json", index),
+      HttpRouter.route("GET", "/gallery/v2/all/:file", page),
       HttpRouter.route("GET", "/gallery/photos/:photoId/:file", derivative),
     ];
   })

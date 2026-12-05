@@ -1,13 +1,15 @@
-/* The gallery manifest's boundary. The /photos/ page fetches
-   `<base>/v1.json` in the browser, so a publish shows without a rebuild, and
-   nothing from it reaches the page until it parses here. A path must be one
-   of the photo's three published WebP sizes, so the page can never request
-   an original or a private object, whatever the response holds. */
+/* The gallery's boundary. The /photos/ page fetches `<base>/v2/index.json`
+   and the pages it names in the browser, so a publish shows without a
+   rebuild, and nothing from them reaches the page until it parses here. A
+   page path must be one of the index's own pages, and a photo path one of
+   the photo's three published WebP sizes, so the page can never request an
+   original or a private object, whatever a response holds. */
 
-import type { Manifest, Photo, Size, SizeKey } from "./gallery";
+import type { GalleryIndex, Photo, Size, SizeKey } from "./gallery";
 import { HEX_64 } from "./gallery";
 
 const SIZE_FILE = /^w(?:480|1200|2400)-[0-9a-f]{64}\.webp$/u;
+const PAGE_PATH = /^v2\/all\/page-(?<number>[1-9]\d*)-[0-9a-f]{64}\.json$/u;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -85,15 +87,43 @@ const parsePhoto = (value: unknown): Photo | null => {
   return photo;
 };
 
-/** The manifest, or `null` when the value does not follow version 1 of the
-    contract. A partly valid manifest is a failed load, not a shorter one. */
-export const parseManifest = (value: unknown): Manifest | null => {
-  if (
-    !isRecord(value) ||
-    value.version !== 1 ||
-    typeof value.generatedAt !== "string" ||
-    !Array.isArray(value.photos)
-  ) {
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/** Each path is page `n` of the list, in order from 1. */
+const isPageList = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.every(
+    (path, index) =>
+      typeof path === "string" &&
+      PAGE_PATH.exec(path)?.groups?.number === String(index + 1)
+  );
+
+/** The index's `all` list, or `null` when the value does not follow version
+    2 of the contract. Lists other than `all` are ignored, so a later version
+    can add them. */
+export const parseIndex = (value: unknown): GalleryIndex | null => {
+  if (!isRecord(value) || value.version !== 2 || !isRecord(value.lists)) {
+    return null;
+  }
+  const { all } = value.lists;
+  if (!isRecord(all)) {
+    return null;
+  }
+  const { pageCount, pageSize, pages, photoCount } = all;
+  const valid =
+    isCount(photoCount) &&
+    isDimension(pageSize) &&
+    isPageList(pages) &&
+    pageCount === pages.length &&
+    pageCount === Math.ceil(photoCount / pageSize);
+  return valid ? { pageSize, pages, photoCount } : null;
+};
+
+/** A page's photos, or `null` when the value does not follow the contract.
+    A partly valid page is a failed load, not a shorter one. */
+export const parsePage = (value: unknown): Photo[] | null => {
+  if (!isRecord(value) || !Array.isArray(value.photos)) {
     return null;
   }
   const photos: Photo[] = [];
@@ -106,5 +136,26 @@ export const parseManifest = (value: unknown): Manifest | null => {
     seen.add(photo.id);
     photos.push(photo);
   }
-  return { generatedAt: value.generatedAt, photos, version: 1 };
+  return photos;
 };
+
+const parsedBody = async <T>(
+  response: Response,
+  parse: (value: unknown) => T | null
+): Promise<T | null> => {
+  try {
+    const body: unknown = await response.json();
+    return parse(body);
+  } catch {
+    return null;
+  }
+};
+
+/** The index a response holds, or `null` when its body is not JSON or does
+    not follow the contract. */
+export const indexOf = (response: Response): Promise<GalleryIndex | null> =>
+  parsedBody(response, parseIndex);
+
+/** The photos a page response holds, or `null` as for `indexOf`. */
+export const pageOf = (response: Response): Promise<Photo[] | null> =>
+  parsedBody(response, parsePage);

@@ -1,5 +1,5 @@
 use photo_upload_client::{
-    ApiError, BeginRequest, GalleryManifest, PhotoDetails, PhotoPage, PhotoView,
+    ApiError, BeginRequest, GalleryIndex, GalleryPage, PhotoDetails, PhotoPage, PhotoView,
 };
 use serde_json::{Value, from_value, json, to_value};
 
@@ -23,12 +23,25 @@ fn shared_views_and_requests_round_trip() {
 }
 
 #[test]
-fn shared_gallery_manifest_round_trips() {
+fn shared_gallery_index_and_page_round_trip() {
     let gallery: Value =
-        serde_json::from_str(include_str!("../../fixtures/gallery-v1.json")).unwrap();
-    let manifest: GalleryManifest = from_value(gallery.clone()).unwrap();
-    assert_eq!(manifest.version, 1);
-    assert_eq!(to_value(manifest).unwrap(), gallery);
+        serde_json::from_str(include_str!("../../fixtures/gallery-v2.json")).unwrap();
+    let index: GalleryIndex = from_value(gallery["index"].clone()).unwrap();
+    assert_eq!(index.version, 2);
+    assert_eq!(index.lists.all.pages.len(), 1);
+    assert_eq!(to_value(index).unwrap(), gallery["index"]);
+    let page: GalleryPage = from_value(gallery["page"].clone()).unwrap();
+    assert_eq!(to_value(page).unwrap(), gallery["page"]);
+}
+
+#[test]
+fn installed_clients_read_an_index_with_lists_they_do_not_know() {
+    let gallery: Value =
+        serde_json::from_str(include_str!("../../fixtures/gallery-v2.json")).unwrap();
+    let mut index = gallery["index"].clone();
+    index["lists"]["tags"] = json!({"film": gallery["index"]["lists"]["all"].clone()});
+    let read: GalleryIndex = from_value(index).unwrap();
+    assert_eq!(read.lists.all.photo_count, 2);
 }
 
 #[test]

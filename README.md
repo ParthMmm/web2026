@@ -47,7 +47,7 @@ State lives in `.alchemy/` (ignored). Don't delete it while the Worker is deploy
 
 ## Photos
 
-`/photos/` shows the photos published from Rune. The page is static; it fetches `<PUBLIC_GALLERY_URL>/v1.json` in the browser, so a publish or unpublish shows without a rebuild. While `PUBLIC_GALLERY_URL` is unset, the page says the gallery is not connected, carries `noindex`, stays out of the sitemap, and the masthead does not link to it.
+`/photos/` shows the photos published from Rune. The page is static; it fetches `<PUBLIC_GALLERY_URL>/v2/index.json` and the first page it names in the browser, so a publish or unpublish shows without a rebuild. It fetches the next page when the grid nears its end, and when a shared link names a photo on a later page. While `PUBLIC_GALLERY_URL` is unset, the page says the gallery is not connected, carries `noindex`, stays out of the sitemap, and the masthead does not link to it.
 
 To try it against seeded data:
 

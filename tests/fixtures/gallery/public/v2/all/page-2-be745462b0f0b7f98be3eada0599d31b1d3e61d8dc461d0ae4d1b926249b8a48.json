@@ -1,0 +1,70 @@
+{
+  "photos": [
+    {
+      "capturedAt": "2026:08:14 12:10:00",
+      "id": "871b3b8fe44ef95f9dc7754e7eb5296ea3c938e7278126074c8fecde809195c2",
+      "publishedAt": "2026-11-07T15:45:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 675,
+          "path": "photos/871b3b8fe44ef95f9dc7754e7eb5296ea3c938e7278126074c8fecde809195c2/w1200-fa3dab290c24bcbb5f08f914a116b1ebf5311928a004f3843cfc5b14a8f810d4.webp",
+          "width": 1200
+        },
+        "w2400": {
+          "height": 1350,
+          "path": "photos/871b3b8fe44ef95f9dc7754e7eb5296ea3c938e7278126074c8fecde809195c2/w2400-c8a187921269e89c219c7c4fa3fde7c79302bb542c2075ab097e261361204070.webp",
+          "width": 2400
+        },
+        "w480": {
+          "height": 270,
+          "path": "photos/871b3b8fe44ef95f9dc7754e7eb5296ea3c938e7278126074c8fecde809195c2/w480-70a46436e294375f6c44db806a56db2f50265beb3b1b4b0e3fbac198df67ab53.webp",
+          "width": 480
+        }
+      }
+    },
+    {
+      "film": "Ektar 100",
+      "id": "28b7b69f849d0609ac1b0fd7ea0789ffc01622773742fc765088c5a469216dbc",
+      "publishedAt": "2026-11-06T08:20:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 1200,
+          "path": "photos/28b7b69f849d0609ac1b0fd7ea0789ffc01622773742fc765088c5a469216dbc/w1200-8b53658ebe0369efc8bb24c8e1f20fe92adde0415702056170415551f5337fbc.webp",
+          "width": 960
+        },
+        "w2400": {
+          "height": 2400,
+          "path": "photos/28b7b69f849d0609ac1b0fd7ea0789ffc01622773742fc765088c5a469216dbc/w2400-2a5cdd545d368a442409fa2b3469082d72a506552fcb91d7532b0bd808497860.webp",
+          "width": 1920
+        },
+        "w480": {
+          "height": 480,
+          "path": "photos/28b7b69f849d0609ac1b0fd7ea0789ffc01622773742fc765088c5a469216dbc/w480-f2df665646ff808a98ac441ec52131a12d5bc675350ddc28123b0c57a87bc89e.webp",
+          "width": 384
+        }
+      }
+    },
+    {
+      "alt": "A small frame of a green door",
+      "id": "e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc",
+      "publishedAt": "2026-11-05T19:05:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 600,
+          "path": "photos/e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc/w1200-563d85f91853b92e7df2566dc81e5280e368763eeb7239d38d9a6dd79ee6d553.webp",
+          "width": 900
+        },
+        "w2400": {
+          "height": 600,
+          "path": "photos/e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc/w2400-563d85f91853b92e7df2566dc81e5280e368763eeb7239d38d9a6dd79ee6d553.webp",
+          "width": 900
+        },
+        "w480": {
+          "height": 320,
+          "path": "photos/e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc/w480-fc375e808161edc8470d6fd003b4f930bdda6bbf9481e03d53b478fbc0aa71b0.webp",
+          "width": 480
+        }
+      }
+    }
+  ]
+}
