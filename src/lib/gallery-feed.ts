@@ -2,7 +2,11 @@
    start, then one page per `more`. A page's path names its bytes, so a page
    that is gone means the index is older than the bucket: the feed reads the
    index again, once, and goes on from the photos it already has, skipping
-   any it has shown. */
+   any it has shown. A photo removed from the gallery moves every later photo
+   back, so the feed goes back from the page it expected to the last page
+   that starts with a photo it has shown, and adds the photos after the last
+   one it has shown. Until that read-back succeeds, each `more` reads the
+   index again and tries it again. */
 
 import type { GalleryIndex, Photo } from "./gallery";
 
@@ -33,6 +37,9 @@ export const createFeed = (source: GallerySource): Feed => {
   let index: GalleryIndex = { pageSize: 1, pages: [], photoCount: 0 };
   /** The next page to load, counted from 0. */
   let next = 0;
+  /** True from a page that is gone until the read-back after it succeeds;
+      `next` counts pages of an older index until then. */
+  let resuming = false;
   let loading: Promise<readonly Photo[] | null> | null = null;
   const photos: Photo[] = [];
   const seen = new Set<string>();
@@ -59,26 +66,63 @@ export const createFeed = (source: GallerySource): Feed => {
     return added;
   };
 
-  const loadNext = async (): Promise<readonly Photo[] | null> => {
-    if (next >= index.pages.length) {
+  /** Reads page `number` and, while its first photo is one not yet shown,
+      the pages before it. Photos keep their order, so a page that starts
+      with a shown photo has no unseen photo before it. Resolves the pages in
+      gallery order, or `null` when a page fails. */
+  const readBackFrom = async (number: number): Promise<Photo[][] | null> => {
+    if (number < 0) {
       return [];
     }
-    let page = await readPage(next);
+    const page = await readPage(number);
     if (page === null) {
-      if (!(await readIndex(true))) {
-        return null;
-      }
-      next = Math.floor(photos.length / index.pageSize);
+      return null;
+    }
+    const [first] = page;
+    if (first === undefined || seen.has(first.id)) {
+      return [page];
+    }
+    const before = await readBackFrom(number - 1);
+    return before === null ? null : [...before, page];
+  };
+
+  /** Adds the photos of `pages` that follow the last photo already shown,
+      so a photo published before the loaded point does not show out of
+      order. */
+  const addAfterShown = (pages: readonly Photo[][]): Photo[] => {
+    const read = pages.flat();
+    const lastShown = read.findLastIndex((photo) => seen.has(photo.id));
+    return add(read.slice(lastShown + 1));
+  };
+
+  const loadNext = async (): Promise<readonly Photo[] | null> => {
+    if (!resuming) {
       if (next >= index.pages.length) {
         return [];
       }
-      page = await readPage(next);
-      if (page === null) {
-        return null;
+      const page = await readPage(next);
+      if (page !== null) {
+        next += 1;
+        return add(page);
       }
+      resuming = true;
     }
-    next += 1;
-    return add(page);
+    if (!(await readIndex(true))) {
+      return null;
+    }
+    // A removed photo moves later ones back, so the loaded count can point
+    // past a photo not yet shown; read back from there.
+    const last = Math.min(
+      Math.floor(photos.length / index.pageSize),
+      index.pages.length - 1
+    );
+    const pages = await readBackFrom(last);
+    if (pages === null) {
+      return null;
+    }
+    resuming = false;
+    next = last + 1;
+    return addAfterShown(pages);
   };
 
   const more = (): Promise<readonly Photo[] | null> => {
@@ -94,7 +138,7 @@ export const createFeed = (source: GallerySource): Feed => {
 
   return {
     get complete() {
-      return next >= index.pages.length;
+      return !resuming && next >= index.pages.length;
     },
     more,
     get photoCount() {
