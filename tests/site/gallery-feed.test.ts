@@ -66,6 +66,111 @@ test("a page that is gone makes the feed read the index again, past the cache, a
   expect(feed.photoCount).toBe(8);
 });
 
+test("a photo removed before the loaded point moves later photos back a page, and the feed still shows each one once", async () => {
+  const { reads, source, state } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+  await feed.start();
+
+  // `b` is unpublished, so `d` moves back onto the first page.
+  state.bucket = bucketOf("acdefg");
+  const added = await feed.more();
+
+  expect(reads).toEqual([
+    "index",
+    "page-1-abc",
+    "page-2-def",
+    "index (fresh)",
+    "page-2-efg",
+    "page-1-acd",
+  ]);
+  expect(ids(added ?? [])).toBe("defg");
+  expect(ids(feed.photos)).toBe("abcdefg");
+  expect(feed.complete).toBe(true);
+  expect(await feed.more()).toEqual([]);
+});
+
+for (const missing of ["page-1-acd", "page-2-efg"]) {
+  test(`a read-back that fails on ${missing} fails the load, and the next \`more\` reads the index again and skips no photo`, async () => {
+    const { reads, source, state } = sourceOf(bucketOf("abcdefg"));
+    const feed = createFeed(source);
+    await feed.start();
+
+    const newer = bucketOf("acdefg");
+    const pages = new Map(newer.pages);
+    pages.delete(missing);
+    state.bucket = { ...newer, pages };
+
+    expect(await feed.more()).toBeNull();
+    expect(ids(feed.photos)).toBe("abc");
+    expect(feed.complete).toBe(false);
+
+    state.bucket = newer;
+    reads.length = 0;
+
+    expect(ids((await feed.more()) ?? [])).toBe("defg");
+    expect(reads[0]).toBe("index (fresh)");
+    expect(ids(feed.photos)).toBe("abcdefg");
+    expect(feed.complete).toBe(true);
+  });
+}
+
+test("a failed read-back against a smaller index leaves the feed incomplete, so the next `more` shows the photo that moved back", async () => {
+  const { source, state } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+  await feed.start();
+  await feed.more();
+
+  // `b` and `f` are unpublished: pages `acd`, `eg`. The read-back fails first.
+  const newer = bucketOf("acdeg");
+  state.bucket = { ...newer, pages: new Map() };
+
+  expect(await feed.more()).toBeNull();
+  expect(feed.complete).toBe(false);
+
+  state.bucket = newer;
+
+  expect(ids((await feed.more()) ?? [])).toBe("g");
+  expect(ids(feed.photos)).toBe("abcdefg");
+  expect(feed.complete).toBe(true);
+});
+
+test("a photo published at the front while another is removed shows after the photos already shown, not among them", async () => {
+  const { source, state } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+  await feed.start();
+
+  // `n` is published first and `b` and `c` are unpublished: pages `nad`, `efg`.
+  state.bucket = bucketOf("nadefg");
+
+  expect(ids((await feed.more()) ?? [])).toBe("defg");
+  expect(ids(feed.photos)).toBe("abcdefg");
+  expect(feed.complete).toBe(true);
+});
+
+test("an index that shrinks below the loaded point ends the feed without a photo shown twice", async () => {
+  const { source, state } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+  await feed.start();
+  await feed.more();
+
+  state.bucket = bucketOf("bd");
+
+  expect(await feed.more()).toEqual([]);
+  expect(ids(feed.photos)).toBe("abcdef");
+  expect(feed.complete).toBe(true);
+});
+
+test("an index that is empty after the reread ends the feed", async () => {
+  const { source, state } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+  await feed.start();
+
+  state.bucket = bucketOf("");
+
+  expect(await feed.more()).toEqual([]);
+  expect(feed.complete).toBe(true);
+});
+
 test("a page that still fails after a fresh index fails the load and keeps the photos already loaded", async () => {
   const { source, state } = sourceOf(bucketOf("abcdefg"));
   const feed = createFeed(source);
