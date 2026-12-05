@@ -53,7 +53,8 @@ const orderProblems = (
  * making an album whose title exists answers the existing one. Any photo the API holds can be a
  * member; only Published members reach the public gallery, in album order. A change that moves
  * a Published member, or renames an album that has one, rewrites the public gallery before the
- * call answers.
+ * call answers. Sending such a change again rewrites the gallery again, so a retry after a failed
+ * gallery write publishes the change.
  */
 export class Albums extends Context.Service<
   Albums,
@@ -135,18 +136,32 @@ export class Albums extends Context.Service<
       // D1's triggers raise the gallery version when a change touches a Published member or the
       // title of an album that has one, so a change that moved it rewrites the gallery. A
       // publish that lands between the reads only makes this write again what it would write.
+      // A change sent again after its gallery write failed moves no version, so `touchesPublic`,
+      // read after the change, also asks for a write when the change concerns a Published photo.
       const rewritingIfPublic = <A, E>(
-        change: Effect.Effect<A, E | StorageUnavailable>
+        change: Effect.Effect<A, E | StorageUnavailable>,
+        touchesPublic: Effect.Effect<boolean, StorageUnavailable>
       ) =>
         Effect.gen(function* rewriteIfPublic() {
           const before = yield* ledger.galleryVersion.pipe(storage);
           const result = yield* change;
           const after = yield* ledger.galleryVersion.pipe(storage);
-          if (after !== before) {
+          if (after !== before || (yield* touchesPublic)) {
             yield* writeGallery;
           }
           return result;
         });
+
+      const photoIsPublished = (photoId: PhotoId) =>
+        ledger
+          .find(photoId)
+          .pipe(
+            storage,
+            Effect.map(Option.exists((found) => found._tag === "Published"))
+          );
+
+      const albumHasPublished = (albumId: AlbumId) =>
+        albumLedger.hasPublished(albumId).pipe(storage);
 
       const create = (title: string) =>
         albumLedger
@@ -173,7 +188,8 @@ export class Albums extends Context.Service<
           yield* rewritingIfPublic(
             albumLedger
               .rename(albumId, normalizeTagLabel(title), key)
-              .pipe(storage)
+              .pipe(storage),
+            albumHasPublished(albumId)
           );
           return yield* requireAlbum(albumId);
         }).pipe(
@@ -181,8 +197,21 @@ export class Albums extends Context.Service<
           Effect.annotateLogs({ albumId })
         );
 
+      // Nothing is left to read after a removal, so remove reads first. An album that is gone
+      // or empty may be one an earlier call removed before its gallery write failed; only an
+      // album whose members are all drafts is known to change nothing public.
       const remove = (albumId: AlbumId) =>
-        rewritingIfPublic(albumLedger.remove(albumId).pipe(storage)).pipe(
+        Effect.gen(function* removeAlbum() {
+          const found = yield* albumLedger.find(albumId).pipe(storage);
+          const touchesPublic =
+            Option.isNone(found) ||
+            found.value.photoCount === 0 ||
+            (yield* albumHasPublished(albumId));
+          yield* rewritingIfPublic(
+            albumLedger.remove(albumId).pipe(storage),
+            Effect.succeed(touchesPublic)
+          );
+        }).pipe(
           Effect.withSpan("Albums.remove"),
           Effect.annotateLogs({ albumId })
         );
@@ -198,7 +227,8 @@ export class Albums extends Context.Service<
             return yield* new AlbumFull({ albumId, limit: ALBUM_PHOTO_LIMIT });
           }
           const added = yield* rewritingIfPublic(
-            albumLedger.add(albumId, photoId).pipe(storage)
+            albumLedger.add(albumId, photoId).pipe(storage),
+            photoIsPublished(photoId)
           );
           if (!added) {
             return yield* new AlbumPhotoAlreadyMember({ albumId, photoId });
@@ -213,7 +243,8 @@ export class Albums extends Context.Service<
         Effect.gen(function* dropAlbumPhoto() {
           yield* requireAlbum(albumId);
           yield* rewritingIfPublic(
-            albumLedger.drop(albumId, photoId).pipe(storage)
+            albumLedger.drop(albumId, photoId).pipe(storage),
+            photoIsPublished(photoId)
           );
           return yield* albumPhotos(albumId);
         }).pipe(
@@ -234,7 +265,8 @@ export class Albums extends Context.Service<
             return yield* new AlbumOrderMismatch({ albumId, ...problems });
           }
           yield* rewritingIfPublic(
-            albumLedger.order(albumId, photoIds).pipe(storage)
+            albumLedger.order(albumId, photoIds).pipe(storage),
+            albumHasPublished(albumId)
           );
           return yield* albumPhotos(albumId);
         }).pipe(
