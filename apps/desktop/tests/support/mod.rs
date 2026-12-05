@@ -1,6 +1,6 @@
 //! A small in-process photo API for upload and publish tests. It follows the Worker's contract
 //! for `begin`, `get`, `put`, `originalUpload`, `finalize`, `publish`, `unpublish`, `list`,
-//! `createTag` and `setPhotoTags` (identity by SHA-256, checked lengths and hashes, `409` on a write after upload, `finalize`
+//! `createTag`, `setPhotoTags` and the album calls (identity by SHA-256, checked lengths and hashes, `409` on a write after upload, `finalize`
 //! answering a published photo's real view, `PhotoNotDraft` for publishing an upload). It also
 //! stands in for storage: the original arrives by a presigned PUT under `/r2/`, which needs no
 //! token and refuses one, and is counted as `Route::Put(ObjectKind::Original)`. It lets a test
@@ -12,6 +12,7 @@
 pub mod flow;
 
 use photo_prototype::{
+    albums::album_key,
     api::{Manifest, ObjectKind},
     tags::tag_key,
 };
@@ -40,6 +41,26 @@ pub enum Route {
     List,
     CreateTag,
     SetTags,
+    CreateAlbum,
+    GetAlbum,
+    RenameAlbum,
+    DeleteAlbum,
+    AddAlbumPhoto,
+    RemoveAlbumPhoto,
+    OrderAlbum,
+}
+
+impl Route {
+    /// Every album call.
+    pub const ALBUM: [Route; 7] = [
+        Route::CreateAlbum,
+        Route::GetAlbum,
+        Route::RenameAlbum,
+        Route::DeleteAlbum,
+        Route::AddAlbumPhoto,
+        Route::RemoveAlbumPhoto,
+        Route::OrderAlbum,
+    ];
 }
 
 #[derive(Clone, Debug)]
@@ -92,6 +113,15 @@ struct State {
     tags: Vec<String>,
     /// Each photo's tag IDs, by photo identity.
     photo_tags: HashMap<String, Vec<u64>>,
+    /// Each album in ID order from 1; a deleted one is `None`.
+    albums: Vec<Option<Album>>,
+}
+
+/// An album on the server: its title and its photos in album order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Album {
+    pub title: String,
+    pub photos: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -259,6 +289,31 @@ impl FakeApi {
             .collect();
         labels.sort_by_key(|label| tag_key(label));
         labels
+    }
+
+    /// Every album the server holds, with its ID.
+    pub fn albums(&self) -> Vec<(u64, Album)> {
+        self.lock()
+            .albums
+            .iter()
+            .enumerate()
+            .filter_map(|(index, album)| Some((index as u64 + 1, album.clone()?)))
+            .collect()
+    }
+
+    /// Makes an album, as another client of the API would.
+    pub fn create_album_directly(&self, title: &str) {
+        self.lock().albums.push(Some(Album {
+            title: title.to_owned(),
+            photos: Vec::new(),
+        }));
+    }
+
+    /// Deletes the album, as another client of the API would.
+    pub fn delete_album_directly(&self, id: u64) {
+        if let Some(album) = self.lock().albums.get_mut(id as usize - 1) {
+            *album = None;
+        }
     }
 
     pub fn knows_any_photo(&self) -> bool {
@@ -503,6 +558,13 @@ impl FakeApi {
                 let id = index + 1;
                 (200, json!({"id": id, "label": state.tags[index]}))
             }
+            Route::CreateAlbum
+            | Route::GetAlbum
+            | Route::RenameAlbum
+            | Route::DeleteAlbum
+            | Route::AddAlbumPhoto
+            | Route::RemoveAlbumPhoto
+            | Route::OrderAlbum => album_call(&mut state, route, path, body),
             Route::SetTags => {
                 if !state.photos.contains_key(&id) {
                     return (404, json!({"_tag": "PhotoNotFound", "photoId": id}));
@@ -523,6 +585,116 @@ impl FakeApi {
                 (200, json!({"photoId": id, "tags": tags}))
             }
         }
+    }
+}
+
+/// What the Worker's album routes do. Titles match as tag labels do.
+fn album_call(state: &mut State, route: Route, path: &str, body: &[u8]) -> (u16, Value) {
+    let request: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    let title = || {
+        let title = request["title"].as_str().unwrap_or_default();
+        title.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    if route == Route::CreateAlbum {
+        let title = title();
+        let key = album_key(&title);
+        let found = state.albums.iter().position(|album| {
+            album
+                .as_ref()
+                .is_some_and(|album| album_key(&album.title) == key)
+        });
+        let index = found.unwrap_or_else(|| {
+            state.albums.push(Some(Album {
+                title,
+                photos: Vec::new(),
+            }));
+            state.albums.len() - 1
+        });
+        return (200, album_view(state, index, false));
+    }
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let id: u64 = parts.get(2).and_then(|id| id.parse().ok()).unwrap_or(0);
+    let index = (id as usize).wrapping_sub(1);
+    if route == Route::DeleteAlbum {
+        if let Some(album) = state.albums.get_mut(index) {
+            *album = None;
+        }
+        return (204, Value::Null);
+    }
+    if state.albums.get(index).and_then(Option::as_ref).is_none() {
+        return (404, json!({"_tag": "AlbumNotFound", "albumId": id}));
+    }
+    match route {
+        Route::GetAlbum => {}
+        Route::RenameAlbum => {
+            let title = title();
+            let key = album_key(&title);
+            let taken = state.albums.iter().enumerate().find_map(|(other, album)| {
+                album
+                    .as_ref()
+                    .filter(|album| other != index && album_key(&album.title) == key)
+                    .map(|_| other as u64 + 1)
+            });
+            if let Some(taken) = taken {
+                return (409, json!({"_tag": "AlbumTitleTaken", "albumId": taken}));
+            }
+            state.albums[index].as_mut().unwrap().title = title;
+        }
+        Route::AddAlbumPhoto => {
+            let photo = request["photoId"].as_str().unwrap_or_default().to_owned();
+            if !state.photos.contains_key(&photo) {
+                return (404, json!({"_tag": "PhotoNotFound", "photoId": photo}));
+            }
+            let album = state.albums[index].as_mut().unwrap();
+            if album.photos.contains(&photo) {
+                return (
+                    409,
+                    json!({"_tag": "AlbumPhotoAlreadyMember", "albumId": id, "photoId": photo}),
+                );
+            }
+            album.photos.push(photo);
+        }
+        Route::RemoveAlbumPhoto => {
+            let photo = parts.get(4).copied().unwrap_or_default();
+            state.albums[index]
+                .as_mut()
+                .unwrap()
+                .photos
+                .retain(|member| member != photo);
+        }
+        Route::OrderAlbum => {
+            let order: Vec<String> =
+                serde_json::from_value(request["photoIds"].clone()).unwrap_or_default();
+            let album = state.albums[index].as_mut().unwrap();
+            let mut sorted = order.clone();
+            sorted.sort();
+            sorted.dedup();
+            let mut held = album.photos.clone();
+            held.sort();
+            if sorted.len() != order.len() || sorted != held {
+                let missing: Vec<&String> = held.iter().filter(|id| !order.contains(id)).collect();
+                let extra: Vec<&String> = order.iter().filter(|id| !held.contains(id)).collect();
+                return (
+                    422,
+                    json!({"_tag": "AlbumOrderMismatch", "albumId": id, "duplicate": [], "extra": extra, "missing": missing}),
+                );
+            }
+            album.photos = order;
+        }
+        _ => unreachable!("an album call"),
+    }
+    let photos = !matches!(route, Route::RenameAlbum);
+    (200, album_view(state, index, photos))
+}
+
+/// An album as the API answers it: with its photos, or with their count.
+fn album_view(state: &State, index: usize, photos: bool) -> Value {
+    let album = state.albums[index].as_ref().unwrap();
+    let id = index as u64 + 1;
+    if photos {
+        json!({"id": id, "photoIds": album.photos, "title": album.title})
+    } else {
+        json!({"id": id, "photoCount": album.photos.len(), "title": album.title})
     }
 }
 
@@ -619,6 +791,13 @@ fn route(method: &str, path: &str) -> Option<Route> {
         ("GET", ["v1", "photos"]) => Route::List,
         ("POST", ["v1", "tags"]) => Route::CreateTag,
         ("PUT", ["v1", "photos", _, "tags"]) => Route::SetTags,
+        ("POST", ["v1", "albums"]) => Route::CreateAlbum,
+        ("GET", ["v1", "albums", _]) => Route::GetAlbum,
+        ("PATCH", ["v1", "albums", _]) => Route::RenameAlbum,
+        ("DELETE", ["v1", "albums", _]) => Route::DeleteAlbum,
+        ("POST", ["v1", "albums", _, "photos"]) => Route::AddAlbumPhoto,
+        ("DELETE", ["v1", "albums", _, "photos", _]) => Route::RemoveAlbumPhoto,
+        ("PUT", ["v1", "albums", _, "order"]) => Route::OrderAlbum,
         ("PUT", ["v1", "photos", _, kind]) => Route::Put(
             ObjectKind::ALL
                 .into_iter()

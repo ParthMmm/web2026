@@ -1,5 +1,6 @@
 //! The sheets that list what didn't make it, at the window's trailing edge: files that could
-//! not be imported, and photos whose upload, publish or unpublish stopped.
+//! not be imported, and photos whose upload, publish or unpublish stopped, with albums whose
+//! sync stopped.
 
 use super::super::{
     format,
@@ -40,9 +41,11 @@ pub(super) fn failures(s: &Gallery, look: &Look, layer: &mut Vec<El>) {
     sheet(look, "", "Not imported", list, actions, layer);
 }
 
-/// Each photo whose upload, publish or unpublish stopped: what stopped and why.
+/// Each photo whose upload, publish or unpublish stopped, and each album whose sync stopped:
+/// what stopped and why.
 pub(super) fn cloud_failures(s: &Gallery, look: &Look, layer: &mut Vec<El>) {
-    let retryable = s.cloud_failures().any(|(_, state)| state.retry().is_some());
+    let retryable = s.cloud_failures().any(|(_, state)| state.retry().is_some())
+        || s.failed_albums().next().is_some();
     let entries = s.cloud_failures().filter_map(|(id, state)| {
         let photo = s.photos.iter().find(|photo| &photo.record.id == id)?;
         let (failure, step) = failure_of(state)?;
@@ -53,7 +56,19 @@ pub(super) fn cloud_failures(s: &Gallery, look: &Look, layer: &mut Vec<El>) {
             None,
         ))
     });
-    let list = list(look, "Every upload and publish finished.", entries);
+    let albums = s.failed_albums().map(|(album, reason)| {
+        entry(
+            look,
+            album.title.clone(),
+            format!("Album sync failed. {reason}"),
+            None,
+        )
+    });
+    let list = list(
+        look,
+        "Every upload and publish finished.",
+        entries.chain(albums),
+    );
     let actions = vec![
         Button::new("Retry all")
             .disabled(!retryable || !s.is_connected())

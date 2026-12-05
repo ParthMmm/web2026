@@ -3,7 +3,7 @@
 //! The token never reaches the catalog, a log or an error message.
 
 use crate::cloud::{CloudFailure, CloudId};
-use photo_upload_client::{ApiError, Client, ClientError, PhotoDetails, Problem};
+use photo_upload_client::{AlbumPhotos, ApiError, Client, ClientError, PhotoDetails, Problem};
 use std::{
     fmt,
     path::Path,
@@ -227,6 +227,49 @@ impl Api {
             .map(drop)
     }
 
+    /// The server's ID for the album titled `title`, made when none has that title.
+    pub(crate) fn create_album(&self, title: &str) -> Result<u64, CallError> {
+        self.call(|client| client.create_album(title))
+            .map(|album| album.id)
+    }
+
+    pub(crate) fn album(&self, album_id: u64) -> Result<AlbumPhotos, CallError> {
+        self.call(|client| client.album(album_id))
+    }
+
+    pub(crate) fn rename_album(&self, album_id: u64, title: &str) -> Result<(), CallError> {
+        self.call(|client| client.rename_album(album_id, title))
+            .map(drop)
+    }
+
+    pub(crate) fn delete_album(&self, album_id: u64) -> Result<(), CallError> {
+        self.call(|client| client.delete_album(album_id))
+    }
+
+    /// Puts the photo last in the album. A photo already there counts as added.
+    pub(crate) fn add_album_photo(&self, album_id: u64, id: &CloudId) -> Result<(), CallError> {
+        self.call(
+            |client| match client.add_album_photo(album_id, id.as_str()) {
+                Err(ClientError::Http {
+                    status: 409,
+                    error: Some(ApiError::AlbumPhotoAlreadyMember { .. }),
+                }) => Ok(()),
+                result => result.map(drop),
+            },
+        )
+    }
+
+    pub(crate) fn remove_album_photo(&self, album_id: u64, id: &str) -> Result<(), CallError> {
+        self.call(|client| client.remove_album_photo(album_id, id))
+            .map(drop)
+    }
+
+    pub(crate) fn order_album(&self, album_id: u64, ids: &[CloudId]) -> Result<(), CallError> {
+        let ids: Vec<String> = ids.iter().map(|id| id.as_str().to_owned()).collect();
+        self.call(|client| client.order_album(album_id, &ids))
+            .map(drop)
+    }
+
     pub(crate) fn unpublish(&self, id: &CloudId) -> Result<PhotoView, CallError> {
         self.call(|client| client.unpublish(id.as_str()))
     }
@@ -274,6 +317,20 @@ fn classify(error: ClientError) -> CallError {
     };
     match (status, error) {
         (401, _) => CallError::Stop(CloudFailure::Unauthorized),
+        (_, Some(ApiError::AlbumTitleTaken { .. })) => CallError::Stop(CloudFailure::Rejected {
+            message:
+                "Another album on the photo API has this title. Rename one of them, then retry."
+                    .into(),
+        }),
+        (_, Some(ApiError::AlbumOrderMismatch { .. })) => CallError::Stop(CloudFailure::Rejected {
+            message: "The photo API's album changed while it was sent. Retry to send it again."
+                .into(),
+        }),
+        (_, Some(ApiError::AlbumFull { limit, .. })) => CallError::Stop(CloudFailure::Rejected {
+            message: format!(
+                "The photo API holds at most {limit} photos in an album. Remove some, then retry."
+            ),
+        }),
         (409, Some(ApiError::PhotoAlreadyDraft { .. })) => CallError::AlreadyDraft,
         (409, Some(ApiError::PhotoNotDraft { .. })) => CallError::Stop(CloudFailure::NotDraft),
         (409, _) => CallError::Stop(CloudFailure::Conflict),
@@ -359,6 +416,31 @@ mod tests {
             code: Some("AccessDenied".into()),
         };
         assert!(matches!(classify(expired), CallError::Transient(_)));
+    }
+
+    #[test]
+    fn a_taken_album_title_or_a_stale_order_stops_with_a_reason_a_person_can_act_on() {
+        let taken = ClientError::Http {
+            status: 409,
+            error: Some(ApiError::AlbumTitleTaken { album_id: 3 }),
+        };
+        let CallError::Stop(CloudFailure::Rejected { message }) = classify(taken) else {
+            panic!("a taken title stops");
+        };
+        assert!(message.contains("Rename"), "{message}");
+        let stale = ClientError::Http {
+            status: 422,
+            error: Some(ApiError::AlbumOrderMismatch {
+                album_id: 3,
+                duplicate: Vec::new(),
+                extra: Vec::new(),
+                missing: vec!["ab".into()],
+            }),
+        };
+        assert!(matches!(
+            classify(stale),
+            CallError::Stop(CloudFailure::Rejected { .. })
+        ));
     }
 
     #[test]

@@ -172,6 +172,9 @@ impl Gallery {
             .filter_map(|(id, state)| Some((state.retry()?, id.clone())))
             .collect();
         self.ask_each(retries);
+        if let LibraryState::Open(library) = &self.library {
+            library.retry_albums();
+        }
         self.close_overlay();
     }
 

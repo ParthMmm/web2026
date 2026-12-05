@@ -32,7 +32,7 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
    sidebar-pane	group	sidebar-pane	-	-	-	0,44,232,752	#0d0d0dff	-	1.00
     sidebar	group	sidebar	-	-	-	0,52,232,744	#00000000	-	1.00
      sidebar-scroll	group	sidebar-scroll	-	-	-	0,52,232,704	#00000000	-	1.00
-      sidebar-list	list	sidebar-list	Library	-	-	0,52,232,244	#00000000	-	1.00
+      sidebar-list	list	sidebar-list	Library	-	-	0,52,232,302	#00000000	-	1.00
        library	group	library	Library	-	-	8,52,216,118	#00000000	-	1.00
         section-header	heading	section-header	Library	-	-	8,52,216,28	#00000000	-	1.00
          section-title	group	section-title	-	-	-	16,59,40,18	#00000000	-	1.00
@@ -67,6 +67,16 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
          icon	icon	icon	-	-	-	16,266,16,16	#00000000	#9a9a9aff	1.00
          label	text	label	-	Trams	-	38,264,165,20	#00000000	#9a9a9aff	1.00
          detail	text	detail	-	2	-	209,268,7,12	#00000000	#7f7f7fff	1.00
+       albums	group	albums	Albums	-	-	8,288,216,58	#00000000	-	1.00
+        section-header	heading	section-header	Albums	-	-	8,288,216,28	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,295,43,18	#00000000	-	1.00
+          #0	text	-	-	Albums	-	16,295,43,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	59,304,157,0	#00000000	-	1.00
+        new-album	textbox	new-album	-	-	-	8,318,216,28	#060606ff	-	1.00
+         value	group	value	-	-	-	8,318,208,28	#00000000	-	1.00
+          leading	group	leading	-	-	-	8,324,24,16	#00000000	-	1.00
+           #0	icon	-	-	-	-	16,324,16,16	#00000000	#9a9a9aff	1.00
+          input	textbox	input	New album		-	38,324,178,16	#00000000	#edededff	1.00
      sidebar-footer	group	sidebar-footer	-	-	-	0,756,232,40	#00000000	-	1.00
       library-size	group	library-size	-	-	-	8,764,216,24	#00000000	-	1.00
        #0	icon	-	-	-	-	16,769,14,14	#00000000	#7f7f7fff	1.00

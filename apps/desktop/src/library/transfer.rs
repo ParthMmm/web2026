@@ -8,7 +8,11 @@
 //! and the lane's [`Claim`] on it lapses, so nothing the lane learns after is recorded. A refused
 //! owner token fails that one photo and pauses every lane until a Retry finds a new token.
 
-use super::{Event, EventSender, Queue, Shared, publish, upload};
+use super::{
+    Event, EventSender, Queue, Shared,
+    albums::{self, AlbumWork},
+    publish, upload,
+};
 use crate::{
     api::{Api, CallError},
     catalog::PhotoId,
@@ -46,7 +50,7 @@ impl Default for UploadRetry {
 }
 
 impl UploadRetry {
-    fn wait(&self, attempt: u32) -> Duration {
+    pub(super) fn wait(&self, attempt: u32) -> Duration {
         self.first_wait
             .saturating_mul(1 << attempt.min(16))
             .min(self.longest_wait)
@@ -210,7 +214,7 @@ pub(super) fn ask(shared: &Shared, mut requests: Vec<(CloudRequest, PhotoId)>) -
 
 /// Reads the owner token again. A token that differs from the one in use replaces it and
 /// resumes the queue; returns whether it did.
-fn resume(shared: &Shared) -> bool {
+pub(super) fn resume(shared: &Shared) -> bool {
     let Some(api) = &shared.api else {
         return false;
     };
@@ -230,6 +234,7 @@ enum Work {
     /// Compare the catalog with the server's list, once, before any transfer.
     Reconcile,
     Transfer(Transfer, Claim),
+    Album(AlbumWork),
 }
 
 /// One transfer lane: reconciles once if asked, then takes the next due photo, until the
@@ -248,13 +253,14 @@ pub(super) fn run_transfers(shared: &Shared, api: &Api, sender: &EventSender) {
                 }
             }
             Work::Transfer(transfer, claim) => transfer_one(shared, api, sender, transfer, &claim),
+            Work::Album(work) => albums::sync_one(shared, api, sender, work),
         }
     }
 }
 
-/// The next work, waiting until some is due. While a reconcile runs, no transfer starts, so
-/// no lane settles a photo between the server's list and the catalog's correction. While the
-/// queue is paused, none starts either.
+/// The next work, waiting until some is due. While a reconcile runs, no transfer or album
+/// sync starts, so no lane settles a photo between the server's list and the catalog's
+/// correction. While the queue is paused, none starts either. Two lanes never send one album.
 fn next_work(shared: &Shared) -> Option<Work> {
     let mut queue = shared.queue();
     loop {
@@ -266,23 +272,44 @@ fn next_work(shared: &Shared) -> Option<Work> {
             return Some(Work::Reconcile);
         }
         let now = Instant::now();
-        let next = if queue.reconciling || queue.paused {
-            None
+        let (transfer, album) = if queue.reconciling || queue.paused {
+            (None, None)
         } else {
-            queue
+            let transfer = queue
                 .transfers
                 .iter()
                 .enumerate()
                 .min_by_key(|(_, transfer)| transfer.due)
-                .map(|(index, transfer)| (index, transfer.due))
+                .map(|(index, transfer)| (index, transfer.due));
+            let album = queue
+                .album_syncs
+                .iter()
+                .enumerate()
+                .filter(|(_, work)| !queue.albums_syncing.contains(&work.album))
+                .min_by_key(|(_, work)| work.due)
+                .map(|(index, work)| (index, work.due));
+            (transfer, album)
         };
-        queue = match next {
-            Some((index, due)) if due <= now => {
+        match (transfer, album) {
+            (Some((index, due)), _) if due <= now => {
                 let transfer = queue.transfers.swap_remove(index);
                 let claim = Claim::in_queue(&queue, transfer.id.clone());
                 return Some(Work::Transfer(transfer, claim));
             }
-            Some((_, due)) => {
+            (_, Some((index, due))) if due <= now => {
+                let work = queue.album_syncs.swap_remove(index);
+                queue.albums_syncing.insert(work.album);
+                return Some(Work::Album(work));
+            }
+            _ => {}
+        }
+        let due = [transfer, album]
+            .into_iter()
+            .flatten()
+            .map(|(_, due)| due)
+            .min();
+        queue = match due {
+            Some(due) => {
                 shared
                     .wake
                     .wait_timeout(queue, due - now)
@@ -425,6 +452,10 @@ pub(super) fn record(shared: &Shared, claim: &Claim, state: CloudState) -> Optio
     }
     let _ = shared.catalog().set_cloud_state(&claim.id, &state);
     drop(queue);
+    if state.is_draft() || state.is_published() {
+        // The server now holds the photo, so each album that holds it can list it.
+        albums::queue_holding(shared, std::slice::from_ref(&claim.id));
+    }
     Some(Event::CloudChanged {
         id: claim.id.clone(),
         state,

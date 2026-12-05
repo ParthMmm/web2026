@@ -3,11 +3,13 @@
 //! worker lanes owned by [`Library`], and calls to the photo API on their own transfer lanes;
 //! callers receive [`Event`]s.
 
+mod albums;
 mod publish;
 mod transfer;
 mod upload;
 
 use crate::{
+    albums::AlbumRecord,
     api::{Api, Config, Connection, TokenSource, read_token},
     catalog::{
         Catalog, DerivativeRecord, ImportFailure, NewPhoto, PhotoId, PhotoRecord, SourceStamp,
@@ -233,6 +235,10 @@ pub enum Event {
     CloudResumed,
     /// A Retry found the same owner token, or none, so the calls still wait.
     TokenUnchanged,
+    /// An album changed, or how far the server has it: every album the window shows.
+    AlbumsChanged {
+        albums: Vec<AlbumRecord>,
+    },
 }
 
 struct PendingSource {
@@ -268,6 +274,12 @@ struct Queue {
     paused: bool,
     /// New descriptions and tag changes, not yet in the catalog.
     edits: VecDeque<(PhotoId, publish::Edit)>,
+    /// Album changes, not yet in the catalog.
+    album_edits: VecDeque<albums::AlbumEdit>,
+    /// Albums with a change to send, for the transfer lanes, each with when it may start.
+    album_syncs: Vec<albums::AlbumWork>,
+    /// Albums a transfer lane is sending now. No other lane takes one until it finishes.
+    albums_syncing: HashSet<i64>,
     /// Queued photos to hash and give their web sizes.
     prepares: VecDeque<PhotoId>,
     /// Photos with cloud work under way, for the transfer lanes, each with when it may start.
@@ -287,6 +299,7 @@ impl Queue {
             || self.retry_failures
             || !self.cloud_requests.is_empty()
             || !self.edits.is_empty()
+            || !self.album_edits.is_empty()
             || !self.prepares.is_empty()
             || !self.requests.is_empty()
             || !self.sources.is_empty()
@@ -301,6 +314,7 @@ enum Job {
     RetryFailures,
     Ask(Vec<(CloudRequest, PhotoId)>),
     Edit(PhotoId, publish::Edit),
+    Album(albums::AlbumEdit),
     PrepareUpload(PhotoId),
     Scan(ImportRequest),
     Import(PendingSource),
@@ -357,6 +371,7 @@ pub struct Library {
     connection: Connection,
     uploads_enabled: bool,
     photos: Vec<PhotoRecord>,
+    albums: Vec<AlbumRecord>,
     failures: Vec<ImportFailure>,
     receiver: Receiver<Event>,
     wake: Arc<EventWake>,
@@ -379,6 +394,8 @@ impl Library {
             }
         }
         let photos = catalog.photos()?;
+        let albums = catalog.albums()?;
+        let unsynced_albums = catalog.albums_to_sync()?;
         let failures = catalog.failures()?;
         let api = options
             .cloud
@@ -421,6 +438,11 @@ impl Library {
                         CloudState::Queued => queue.prepares.push_back(id),
                         _ => queue.transfers.push(Transfer::now(id)),
                     }
+                }
+                // Each album the server may not have as the library does, and each deleted
+                // one it may still hold. Without an API they wait.
+                for album in unsynced_albums {
+                    queue.album_syncs.push(albums::AlbumWork::now(album));
                 }
             }
             for photo in &photos {
@@ -469,6 +491,7 @@ impl Library {
             connection,
             uploads_enabled,
             photos,
+            albums,
             failures,
             receiver,
             wake,
@@ -617,6 +640,66 @@ impl Library {
     /// Takes the tag `label` names off the photo. A published photo is published again.
     pub fn remove_tag(&self, id: PhotoId, label: String) {
         self.edit(id, publish::Edit::RemoveTag(label));
+    }
+
+    /// Makes the album titled `title`, with `photos` after its own, or adds them to the album
+    /// that has the title in any spelling. See [`crate::albums::clean_album_title`] for what
+    /// is kept; a title it refuses changes nothing.
+    pub fn create_album(&self, title: String, photos: Vec<PhotoId>) {
+        self.album_edit(albums::AlbumEdit::Create { title, photos });
+    }
+
+    /// Gives the album a new title. A title another album has changes nothing.
+    pub fn rename_album(&self, album: i64, title: String) {
+        self.album_edit(albums::AlbumEdit::Rename { album, title });
+    }
+
+    /// Deletes the album, here and on the server. Its photos stay.
+    pub fn delete_album(&self, album: i64) {
+        self.album_edit(albums::AlbumEdit::Delete { album });
+    }
+
+    /// Puts each photo the album lacks last, in the given order.
+    pub fn add_to_album(&self, album: i64, photos: Vec<PhotoId>) {
+        self.album_edit(albums::AlbumEdit::Add { album, photos });
+    }
+
+    pub fn remove_from_album(&self, album: i64, photos: Vec<PhotoId>) {
+        self.album_edit(albums::AlbumEdit::Remove { album, photos });
+    }
+
+    /// Moves the photo `delta` places in the album: back when negative, never past either end.
+    pub fn move_in_album(&self, album: i64, photo: PhotoId, delta: isize) {
+        self.album_edit(albums::AlbumEdit::Move {
+            album,
+            photo,
+            delta,
+        });
+    }
+
+    /// Moves the photo to `index` in the album, or last when the album is shorter.
+    pub fn move_in_album_to(&self, album: i64, photo: PhotoId, index: usize) {
+        self.album_edit(albums::AlbumEdit::MoveTo {
+            album,
+            photo,
+            index,
+        });
+    }
+
+    /// Sends each album whose last sync failed again.
+    pub fn retry_albums(&self) {
+        self.album_edit(albums::AlbumEdit::Retry);
+    }
+
+    /// Albums present when the library was opened, by title without case. Each change since
+    /// arrives as [`Event::AlbumsChanged`].
+    pub fn albums(&self) -> &[AlbumRecord] {
+        &self.albums
+    }
+
+    fn album_edit(&self, edit: albums::AlbumEdit) {
+        self.shared.queue().album_edits.push_back(edit);
+        self.shared.wake.notify_all();
     }
 
     fn edit(&self, id: PhotoId, edit: publish::Edit) {
@@ -779,6 +862,8 @@ fn run_background(shared: &Shared, sender: &EventSender) {
                 // Before cloud requests, so a publish asked for right after a save carries the
                 // new words and tags.
                 Job::Edit(id, edit)
+            } else if let Some(edit) = queue.album_edits.pop_front() {
+                Job::Album(edit)
             } else if !queue.cloud_requests.is_empty() {
                 Job::Ask(std::mem::take(&mut queue.cloud_requests))
             } else if let Some(id) = queue.prepares.pop_front() {
@@ -824,6 +909,7 @@ fn run_background(shared: &Shared, sender: &EventSender) {
             }
             Job::Ask(requests) => transfer::ask(shared, requests),
             Job::Edit(id, edit) => publish::edit(shared, &id, edit),
+            Job::Album(edit) => albums::edit(shared, edit),
             Job::PrepareUpload(id) => upload::prepare(shared, &id),
             Job::Scan(request) => scan(shared, request),
             Job::Import(source) => import_one(shared, source),

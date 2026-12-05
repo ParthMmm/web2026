@@ -1,6 +1,7 @@
 //! The gallery's state: the library, its photos in grid order, the selection and its large
 //! preview, what covers the window, and the decoded images the view draws.
 
+mod albums;
 mod cloud;
 mod description;
 mod events;
@@ -21,6 +22,7 @@ use crate::{
     cloud::CloudStep,
     selection::Selection,
 };
+pub(super) use albums::{AlbumName, Albums, album_menu};
 pub(super) use cloud::{UploadRun, failure_of};
 pub(super) use description::{DescriptionEdit, description_length};
 use import::PendingImport;
@@ -191,6 +193,7 @@ pub struct Gallery {
     /// The focused photo's description as the inspector edits it.
     pub(super) description: DescriptionEdit,
     pub(super) tag_input: TagInput,
+    pub(super) albums: Albums,
     pub(super) status: String,
     pub(super) picking: bool,
     /// The performance panel's line while it shows.
@@ -267,6 +270,7 @@ impl Gallery {
         gallery.connection = library.connection().clone();
         let records = library.current_photos().expect("the catalog reads");
         gallery.photos = events::gallery_photos(&library, &records);
+        gallery.albums.records = library.albums().to_vec();
         gallery.resume_uploads();
         gallery.library = LibraryState::Open(library);
         if let Some(first) = gallery.photos.first() {
@@ -308,6 +312,7 @@ impl Gallery {
             cloud_paused: false,
             description: DescriptionEdit::default(),
             tag_input: TagInput::default(),
+            albums: Albums::default(),
             status: String::new(),
             picking: false,
             performance: None,
@@ -494,6 +499,8 @@ impl Gallery {
                 .iter()
                 .any(|photo| photo.record.cloud.is_pending()),
             cancel: self.selected_uploads() > 0,
+            albums: self.album_menu_state(),
+            album: self.open_album().map(|album| album.title.clone()),
             ..MenuState::default()
         };
         if !self.is_connected() {
@@ -518,10 +525,10 @@ impl Gallery {
         if state == self.menu {
             return;
         }
-        self.menu = state;
         if let Some(handle) = &self.handle {
-            let _ = handle.set_menu(super::menus(state));
+            let _ = handle.set_menu(super::menus(&state));
         }
+        self.menu = state;
     }
 
     /// Shows the focused photo's original in Finder.

@@ -1,8 +1,8 @@
 //! Which photos the grid shows and which of them are selected. The sidebar's destination
-//! filters the library, by cloud state or by tag; the selection is a set with a focused photo that the viewer, the
+//! filters the library, by cloud state, by tag or by album; the selection is a set with a focused photo that the viewer, the
 //! inspector and the description follow. Grid positions count the photos the grid shows.
 
-use super::{Gallery, GalleryPhoto, GridLayout, Overlay, row_key};
+use super::{AlbumName, Gallery, GalleryPhoto, GridLayout, Overlay, row_key};
 use crate::{
     PhotoId, PhotoRecord,
     grid::{self, Movement},
@@ -10,8 +10,8 @@ use crate::{
 };
 use rune::{Mods, Tx};
 
-/// The sidebar's destinations: the whole library, one collection the photo API keeps, or the
-/// photos with one tag.
+/// The sidebar's destinations: the whole library, one collection the photo API keeps, the
+/// photos with one tag, or one album's photos in album order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::ui) enum Destination {
     #[default]
@@ -20,6 +20,7 @@ pub(in crate::ui) enum Destination {
     Published,
     /// The photos with this tag.
     Tag(TagName),
+    Album(AlbumName),
 }
 
 /// A tag as the sidebar names it: its label, and the key every spelling of it shares. Two
@@ -61,16 +62,19 @@ impl Destination {
             Self::Drafts => "Drafts",
             Self::Published => "Published",
             Self::Tag(tag) => &tag.label,
+            Self::Album(album) => &album.title,
         }
     }
 
-    /// Whether `photo` belongs here.
-    pub(in crate::ui) fn holds(&self, photo: &PhotoRecord) -> bool {
+    /// Whether `photo` belongs here. An album's members are the gallery's to say
+    /// ([`Gallery::holds`]).
+    fn holds(&self, photo: &PhotoRecord) -> bool {
         match self {
             Self::All => true,
             Self::Drafts => photo.cloud.is_draft(),
             Self::Published => photo.cloud.is_published(),
             Self::Tag(tag) => photo.tags.iter().any(|label| tag.names(label)),
+            Self::Album(_) => false,
         }
     }
 }
@@ -108,7 +112,7 @@ impl Gallery {
             .collect()
     }
 
-    fn shown_position(&self, id: &PhotoId) -> Option<usize> {
+    pub(super) fn shown_position(&self, id: &PhotoId) -> Option<usize> {
         self.shown_photos().position(|photo| &photo.record.id == id)
     }
 
@@ -120,10 +124,37 @@ impl Gallery {
         self.drop_hidden();
     }
 
+    /// Whether the destination holds `photo`.
+    fn holds(&self, photo: &PhotoRecord) -> bool {
+        match &self.destination {
+            Destination::Album(name) => self
+                .album(name.id)
+                .is_some_and(|album| album.photos.contains(&photo.id)),
+            destination => destination.holds(photo),
+        }
+    }
+
     fn filter(&mut self) {
         let destination = &self.destination;
         self.filtered = match destination {
             Destination::All => Vec::new(),
+            Destination::Album(name) => {
+                let index: std::collections::HashMap<&PhotoId, usize> = self
+                    .photos
+                    .iter()
+                    .enumerate()
+                    .map(|(index, photo)| (&photo.record.id, index))
+                    .collect();
+                self.album(name.id)
+                    .map(|album| {
+                        album
+                            .photos
+                            .iter()
+                            .filter_map(|id| index.get(id).copied())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            }
             _ => self
                 .photos
                 .iter()
@@ -158,16 +189,13 @@ impl Gallery {
     /// grid does not show. When the focus leaves, the destination's first photo is selected
     /// alone, as on opening it, and the viewer that showed the focus closes.
     fn drop_hidden(&mut self) {
-        let destination = &self.destination;
-        if *destination == Destination::All || self.selection.is_empty() {
+        if self.destination == Destination::All || self.selection.is_empty() {
             return;
         }
         let hidden: Vec<PhotoId> = self
             .photos
             .iter()
-            .filter(|photo| {
-                self.selection.contains(&photo.record.id) && !destination.holds(&photo.record)
-            })
+            .filter(|photo| self.selection.contains(&photo.record.id) && !self.holds(&photo.record))
             .map(|photo| photo.record.id.clone())
             .collect();
         let before = self.focus().cloned();
@@ -231,7 +259,7 @@ impl Gallery {
     }
 
     /// The selected photos' identities, in grid order.
-    pub(super) fn selected_ids(&self) -> Vec<PhotoId> {
+    pub(in crate::ui) fn selected_ids(&self) -> Vec<PhotoId> {
         self.selected_photos()
             .map(|photo| photo.record.id.clone())
             .collect()

@@ -34,6 +34,7 @@ impl Gallery {
                 self.failures = library.failures().to_vec();
                 self.connection = library.connection().clone();
                 self.photos = photos;
+                self.albums.records = library.albums().to_vec();
                 self.refilter();
                 self.resume_uploads();
                 self.library = LibraryState::Open(library);
@@ -162,6 +163,7 @@ impl Gallery {
             Event::TokenUnchanged => self.token_unchanged(),
             Event::FilmMetadataFinished => {}
             Event::FailuresCleared => self.failures.clear(),
+            Event::AlbumsChanged { albums } => self.albums_changed(albums),
         }
     }
 

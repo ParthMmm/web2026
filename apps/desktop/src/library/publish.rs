@@ -229,6 +229,7 @@ pub(super) fn reconcile(shared: &Shared, api: &Api) -> Vec<Event> {
         .collect();
     let mut events = Vec::new();
     let mut busy = Vec::new();
+    let mut known = Vec::new();
     {
         let mut catalog = shared.catalog();
         let Ok(states) = catalog.cloud_states() else {
@@ -251,12 +252,16 @@ pub(super) fn reconcile(shared: &Shared, api: &Api) -> Vec<Event> {
             if corrected.is_busy() {
                 busy.push(id.clone());
             }
+            if corrected.is_draft() || corrected.is_published() {
+                known.push(id.clone());
+            }
             events.push(Event::CloudChanged {
                 id,
                 state: corrected,
             });
         }
     }
+    super::albums::queue_holding(shared, &known);
     let corrected = events.len();
     shared
         .queue()

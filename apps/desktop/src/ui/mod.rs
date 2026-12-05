@@ -77,7 +77,7 @@ pub fn run(library_root: PathBuf, inputs: Vec<PathBuf>) {
             drag_regions: true,
         })
         .on_frame_encoded(move |frame| recorder.borrow_mut().record(frame));
-    for item in menus(MenuState::default()) {
+    for item in menus(&MenuState::default()) {
         app = app.menu_item(item);
     }
     if benchmarking {
@@ -109,7 +109,7 @@ fn poll(gallery: &mut Gallery, _clock: f64, tx: &mut Tx) -> bool {
 
 /// What the menu bar shows that changes: what each View toggle will do, and which cloud
 /// commands the selection allows. The gallery rebuilds the bar when it changes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct MenuState {
     pub(super) sidebar_hidden: bool,
     pub(super) inspector_hidden: bool,
@@ -122,18 +122,23 @@ pub(super) struct MenuState {
     pub(super) cancel: bool,
     /// Any photo is queued or uploading.
     pub(super) cancel_all: bool,
+    /// The albums Add to names, in sidebar order: each title, and whether a selected photo
+    /// isn't in it yet.
+    pub(super) albums: Vec<(String, bool)>,
+    /// The open album's title, when the grid shows one.
+    pub(super) album: Option<String>,
 }
 
 /// The menu bar's own items, in the order the macOS Human Interface Guidelines
 /// give. A View toggle names what it will do and a cloud command is on when any
 /// selected photo can take it, so the bar is rebuilt when one of those changes.
-pub(super) fn menus(state: MenuState) -> Vec<MenuItem<Gallery>> {
+pub(super) fn menus(state: &MenuState) -> Vec<MenuItem<Gallery>> {
     let MenuState {
         sidebar_hidden,
         inspector_hidden,
         several,
         ..
-    } = state;
+    } = *state;
     let photos = |verb: &str| {
         if several {
             format!("{verb} Photos")
@@ -267,6 +272,9 @@ pub(super) fn menus(state: MenuState) -> Vec<MenuItem<Gallery>> {
         .menu("View")
         .key_equivalent(shortcut("cmd+alt+p")),
     ]
+    .into_iter()
+    .chain(gallery::album_menu(state))
+    .collect()
 }
 
 fn on_key(gallery: &mut Gallery, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -296,6 +304,16 @@ fn on_key(gallery: &mut Gallery, event: &KeyEvent, tx: &mut Tx) -> bool {
             // A focused field took its own Cmd-A before the window hears it.
             if event.is_command('a') && !event.mods.shift {
                 gallery.select_all();
+                return true;
+            }
+            // Move Up and Move Down, as the Album menu's equivalents, where no native menu
+            // takes them first.
+            if event.mods.cmd && event.mods.alt && gallery.open_album().is_some() {
+                match event.key {
+                    Key::Up => gallery.move_focus_in_album(-1),
+                    Key::Down => gallery.move_focus_in_album(1),
+                    _ => return false,
+                }
                 return true;
             }
             let Some(movement) = grid_movement(event) else {

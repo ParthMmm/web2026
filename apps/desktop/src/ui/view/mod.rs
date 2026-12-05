@@ -2,6 +2,7 @@
 //! it, the status bar, and what covers them (the viewer, the failures sheet, the performance
 //! panel). Each part draws the gallery's state and nothing else.
 
+mod albums;
 mod cloud;
 mod failures;
 mod grid;
@@ -74,9 +75,9 @@ pub(super) fn view(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
     rune_kit::root(body, layer)
 }
 
-/// Persistent navigation beside the grid: one destination per collection the library keeps
-/// and per tag its photos carry, with its count, and the weight of the originals in the footer. Drafts and Published show
-/// only while the photo API is connected.
+/// Persistent navigation beside the grid: one destination per collection the library keeps,
+/// per tag its photos carry and per album, with its count, and the weight of the originals in
+/// the footer. Drafts and Published show only while the photo API is connected.
 fn sidebar(s: &Gallery, look: &Look) -> El {
     let total_bytes: u64 = s.photos.iter().map(|photo| photo.record.byte_size).sum();
     let footer = row()
@@ -128,7 +129,10 @@ fn sidebar(s: &Gallery, look: &Look) -> El {
                 });
         sidebar = sidebar.section(section);
     }
-    let cloud_problems = s.cloud_failures().count();
+    if s.library.is_open() {
+        sidebar = sidebar.section(albums::albums_section(s, look));
+    }
+    let cloud_problems = s.cloud_failures().count() + s.failed_albums().count();
     if !s.failures.is_empty() || cloud_problems > 0 {
         let mut attention = SidebarSection::new("Needs attention").key("attention");
         if !s.failures.is_empty() {
@@ -171,6 +175,7 @@ fn destination_row(s: &Gallery, look: &Look, destination: Destination, count: us
         Destination::Drafts => (&icons::CLOUD_CHECK, "drafts".to_owned()),
         Destination::Published => (&icons::GLOBE, "published".to_owned()),
         Destination::Tag(tag) => (&icons::TAG, format!("sidebar-tag-{}", tag.key)),
+        Destination::Album(album) => (&icons::ALBUM, format!("sidebar-album-{}", album.id)),
     };
     SidebarRow::new(destination.title())
         .icon(icon)

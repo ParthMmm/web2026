@@ -159,7 +159,14 @@ fn tile(s: &Gallery, photo: &GalleryPhoto, look: &Look, layout: GridLayout) -> E
     let id = photo.record.id.clone();
     let open = photo.record.id.clone();
     let menu = photo.record.id.clone();
-    let hit = el()
+    let in_album = s.open_album().is_some();
+    let dragged = s
+        .albums
+        .dragging
+        .as_ref()
+        .filter(|(dragging, ..)| *dragging == photo.record.id)
+        .map(|(_, dx, dy)| (*dx, *dy));
+    let mut hit = el()
         .key("hit")
         .absolute(0.0, 0.0)
         .w_full()
@@ -197,7 +204,7 @@ fn tile(s: &Gallery, photo: &GalleryPhoto, look: &Look, layout: GridLayout) -> E
             };
             let connected = s.is_connected();
             let can = |count: usize| connected && count > 0;
-            let items = PopupMenu::new()
+            let mut items = PopupMenu::new()
                 .item(PopupItem::new("open", "Open"))
                 .item(PopupItem::new("info", info))
                 .separator()
@@ -216,6 +223,7 @@ fn tile(s: &Gallery, photo: &GalleryPhoto, look: &Look, layout: GridLayout) -> E
                         .enabled(can(s.selected_for(CloudStep::Unpublish))),
                 )
                 .item(PopupItem::new("retry", "Retry").enabled(can(s.selected_retries())));
+            items = album_items(s, items);
             tx.popup_menu(items, press, |s: &mut Gallery, picked, _| match picked {
                 Some("open") => s.open_viewer(),
                 Some("info") => s.toggle_inspector(),
@@ -224,10 +232,27 @@ fn tile(s: &Gallery, photo: &GalleryPhoto, look: &Look, layout: GridLayout) -> E
                 Some("publish") => s.publish_selected(),
                 Some("unpublish") => s.unpublish_selected(),
                 Some("retry") => s.retry_selected(),
-                _ => {}
+                Some("remove-from-album") => s.remove_selected_from_album(),
+                Some("move-up") => s.move_focus_in_album(-1),
+                Some("move-down") => s.move_focus_in_album(1),
+                Some(picked) => {
+                    if let Some(album) = picked
+                        .strip_prefix("add-to-album-")
+                        .and_then(|id| id.parse().ok())
+                    {
+                        s.add_selected_to_album(album);
+                    }
+                }
+                None => {}
             });
         });
-    el().key(photo.key.clone())
+    if in_album {
+        // A tile dragged in an album's grid moves the photo to where it drops.
+        let dragging = photo.record.id.clone();
+        hit = hit.on_drag(move |s: &mut Gallery, drag, _| s.drag_tile(&dragging, drag));
+    }
+    let tile = el()
+        .key(photo.key.clone())
         .size(layout.tile_width, layout.tile_height)
         .radius(TILE_RADIUS)
         .fill(look.plate)
@@ -235,7 +260,45 @@ fn tile(s: &Gallery, photo: &GalleryPhoto, look: &Look, layout: GridLayout) -> E
         .children(badge)
         .children(tile_mark(photo, look, layout.tile_width))
         .child(hit)
-        .children(ring)
+        .children(ring);
+    match dragged {
+        Some((dx, dy)) => {
+            tile.offset(dx, dy)
+                .opacity(0.85)
+                .shadow(4.0, 12.0, Color::BLACK.alpha(0.3))
+        }
+        None => tile,
+    }
+}
+
+/// The tile menu's album items: Add to for each album, then, in an album's grid, Remove from it
+/// and the focused photo's moves.
+fn album_items(s: &Gallery, mut items: PopupMenu) -> PopupMenu {
+    if !s.albums.records.is_empty() {
+        items = items.separator();
+    }
+    let selected = s.selected_ids();
+    for album in &s.albums.records {
+        let adds = selected.iter().any(|id| !album.photos.contains(id));
+        items = items.item(
+            PopupItem::new(
+                format!("add-to-album-{}", album.id),
+                format!("Add to {}", album.title),
+            )
+            .enabled(adds),
+        );
+    }
+    let Some(album) = s.open_album() else {
+        return items;
+    };
+    items
+        .separator()
+        .item(PopupItem::new(
+            "remove-from-album",
+            format!("Remove from {}", album.title),
+        ))
+        .item(PopupItem::new("move-up", "Move Up"))
+        .item(PopupItem::new("move-down", "Move Down"))
 }
 
 fn empty_state(s: &Gallery, look: &Look) -> El {
@@ -316,6 +379,7 @@ fn empty_destination(destination: &Destination) -> &'static str {
         Destination::Drafts => "No drafts. Upload a photo to make one.",
         Destination::Published => "Nothing is published. Publish a draft to add it.",
         Destination::Tag(_) => "No photos with this tag. Add it to a photo in the inspector.",
+        Destination::Album(_) => "No photos in this album. Add some from the Album menu.",
     }
 }
 

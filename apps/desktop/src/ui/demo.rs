@@ -2,20 +2,22 @@
 //! headless run never opens the library on disk, so a render never shows anyone's photos.
 //! Every state the window can show has a scene: full, empty, opening, failed, importing,
 //! long names, each end of the zoom, the panels hidden, each upload and publish state, several
-//! photos selected, the Drafts and Published destinations, tags and a tag's photos, a cancelled
+//! photos selected, the Drafts and Published destinations, tags and a tag's photos, albums in
+//! each sync state and an album's photos in its order, a cancelled
 //! upload, and the pause after the photo API refused the owner token.
 //! Demo uploads and publishes are made up too: the demo library makes no calls.
 
 use super::{
     format,
     gallery::{
-        DescriptionEdit, Destination, Gallery, GalleryPhoto, LibraryState, Overlay, TagInput,
-        TagName, Thumbnail, UploadRun,
+        AlbumName, DescriptionEdit, Destination, Gallery, GalleryPhoto, LibraryState, Overlay,
+        TagInput, TagName, Thumbnail, UploadRun,
     },
     images::ImageSlots,
 };
 use crate::{
     ImportFailure, PhotoId, PhotoRecord,
+    albums::{AlbumRecord, AlbumSync},
     api::Connection,
     cloud::{CloudFailure, CloudId, CloudState, CloudStep, ObjectKind},
     metadata::{CaptureTime, ExposureTime, FilmSimulation, PhotoMetadata},
@@ -232,7 +234,52 @@ pub(super) static SCENES: &[Scene] = &[
         select(s, 3);
         typing_tag(s, 3, &"Harbour walls at low tide ".repeat(3));
     }),
+    ("albums", |s| {
+        with_albums(s);
+        select(s, 1);
+    }),
+    ("album-view", |s| {
+        with_albums(s);
+        select(s, 3);
+        let coast = AlbumName::from(&s.albums.records[0]);
+        s.open_destination(Destination::Album(coast));
+    }),
+    ("album-typing", |s| {
+        with_albums(s);
+        select(s, 5);
+        add_to_selection(s, &[6]);
+        s.albums.new_title = TextEdit::new("Night walks");
+    }),
 ];
+
+/// Four albums, one in each sync state. Coast keeps its photos out of grid order.
+fn with_albums(s: &mut Gallery) {
+    in_the_gallery(s);
+    let album = |id: i64, title: &str, photos: &[usize], sync: AlbumSync| AlbumRecord {
+        id,
+        title: title.into(),
+        photos: photos
+            .iter()
+            .map(|index| s.photos[*index].record.id.clone())
+            .collect(),
+        sync,
+    };
+    s.albums.records = vec![
+        album(1, "Coast", &[8, 3, 0], AlbumSync::Synced),
+        album(2, "Lisbon trams", &[1, 2], AlbumSync::Syncing),
+        album(
+            3,
+            "Night",
+            &[4],
+            AlbumSync::Failed {
+                reason:
+                    "Another album on the photo API has this title. Rename one of them, then retry."
+                        .into(),
+            },
+        ),
+        album(4, "Portfolio", &[], AlbumSync::Waiting),
+    ];
+}
 
 /// The gallery with tags on some photos: the published tram photo carries two.
 fn tagged(s: &mut Gallery) {

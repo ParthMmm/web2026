@@ -17,6 +17,7 @@ use std::{fmt::Write as _, path::PathBuf, sync::Arc};
 const STEPS: usize = 3;
 const STEP: f64 = 0.5;
 
+mod albums;
 mod cloud;
 mod tags;
 
