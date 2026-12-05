@@ -158,6 +158,19 @@ export interface Ledger {
   readonly published: Effect.Effect<readonly Published[], LedgerUnavailable>;
   /** Rises with every change to the Published list or its details. */
   readonly galleryVersion: Effect.Effect<number, LedgerUnavailable>;
+  /** The gallery page keys among `keys` that a writer recorded for removal. */
+  readonly removedPages: (
+    keys: readonly string[]
+  ) => Effect.Effect<ReadonlySet<string>, LedgerUnavailable>;
+  /**
+   * Records `keys` for removal only while the gallery version is `version`,
+   * in one statement. Answers every key in `keys` when it did, and none when
+   * the version had moved. Only an answered key is safe to remove.
+   */
+  readonly recordRemovedPages: (
+    keys: readonly string[],
+    version: number
+  ) => Effect.Effect<ReadonlySet<string>, LedgerUnavailable>;
 }
 
 export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
@@ -221,6 +234,31 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
       Request: Schema.Null,
       Result: Schema.Struct({ version: Schema.Int }),
       execute: () => sql`SELECT version FROM gallery WHERE id = 1`,
+    });
+
+    const PageKey = Schema.Struct({ key: Schema.String });
+
+    const selectRemovedPages = SqlSchema.findAll({
+      Request: Schema.fromJsonString(Schema.Array(Schema.String)),
+      Result: PageKey,
+      execute: (keys) => sql`
+        SELECT key FROM gallery_removed_page
+        WHERE key IN (SELECT value FROM json_each(${keys}))`,
+    });
+
+    // The upsert answers keys an earlier writer recorded too, so a remove that failed after its record is retried.
+    const insertRemovedPages = SqlSchema.findAll({
+      Request: Schema.Struct({
+        keys: Schema.fromJsonString(Schema.Array(Schema.String)),
+        version: Schema.Int,
+      }),
+      Result: PageKey,
+      execute: ({ keys, version }) => sql`
+        INSERT INTO gallery_removed_page (key)
+        SELECT value FROM json_each(${keys})
+        WHERE (SELECT version FROM gallery WHERE id = 1) = ${version}
+        ON CONFLICT (key) DO UPDATE SET key = excluded.key
+        RETURNING key`,
     });
 
     const compareAndPublish = SqlSchema.findOneOption({
@@ -329,6 +367,21 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
       Effect.map(({ version }) => version)
     );
 
+    const keySet = (rows: readonly (typeof PageKey.Type)[]) =>
+      new Set(rows.map((row) => row.key));
+
+    const removedPages: Ledger["removedPages"] = (keys) =>
+      selectRemovedPages(keys).pipe(
+        attempt("ledger.removedPages"),
+        Effect.map(keySet)
+      );
+
+    const recordRemovedPages: Ledger["recordRemovedPages"] = (keys, version) =>
+      insertRemovedPages({ keys, version }).pipe(
+        attempt("ledger.recordRemovedPages"),
+        Effect.map(keySet)
+      );
+
     return {
       declare,
       find,
@@ -339,5 +392,7 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
       markUnpublishing,
       page,
       published,
+      recordRemovedPages,
+      removedPages,
     };
   });

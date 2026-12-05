@@ -73,6 +73,10 @@ type GalleryIndexValue = typeof GalleryIndex.Type;
 
 export const GalleryPage = Schema.Struct({
   photos: Schema.Array(GalleryPhoto),
+  /** Absent until a key these bytes would hash to was removed; each higher revision makes new bytes, so a removed key is never named again. Readers ignore it. */
+  revision: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+  ),
 });
 type GalleryPageValue = typeof GalleryPage.Type;
 

@@ -34,6 +34,7 @@ import {
   GalleryPageSize,
   galleryPages,
 } from "./gallery-manifest.ts";
+import type { GalleryPage } from "./gallery-manifest.ts";
 import {
   finalKey,
   GALLERY_INDEX_KEY,
@@ -47,6 +48,8 @@ import type { Published } from "./internal/ledger.ts";
 import { storage } from "./internal/storage.ts";
 import { draftView, publishedView } from "./internal/views.ts";
 
+type GalleryPageValue = typeof GalleryPage.Type;
+
 /**
  * Publishing moves a draft's three verified derivatives into the public
  * bucket and lists them in the gallery. D1 has no transactions and
@@ -54,10 +57,11 @@ import { draftView, publishedView } from "./internal/views.ts";
  * visitor never sees a photo whose copies are missing, and so that running
  * the same call again finishes whatever an earlier call left undone. The
  * gallery is derived from D1 by every call, which puts the pages the bucket
- * lacks, then the index, then, only while D1's gallery version still matches
- * the rows it read, removes pages the index no longer names; a writer repeats
- * this until the version holds still across it, so the last index put always
- * lists the current rows.
+ * lacks, then the index, then removes pages the index no longer names; a
+ * writer repeats this until D1's gallery version holds still across it, so
+ * the last index put always lists the current rows. A writer removes a page
+ * only after D1 records its key while the version still matches, and no
+ * writer names a recorded key again.
  *
  * Overlapping publish and unpublish calls on one photo end in the state of
  * whichever call marks the row last. The other caller still gets its own
@@ -158,23 +162,52 @@ export class Publishing extends Context.Service<
         readonly expected: Expected;
       }) => publicBlobs.put(file.key, Stream.make(file.bytes), file.expected);
 
-      // Another call can change D1 between this read and these writes, and its own writes can land between them; write again until no change slipped in. Pages go before the index that names them. Removal runs only when the version still matches after the index put, and another version read follows it, so a removal a newer writer did not expect is always followed by another pass.
+      const pageFile = (
+        page: GalleryPageValue,
+        number: number,
+        revision: number
+      ) =>
+        hashed(
+          encodeGalleryPage(revision === 0 ? page : { ...page, revision })
+        ).pipe(
+          Effect.map((file) => ({
+            ...file,
+            key: galleryPageKey(number, file.expected.sha256),
+            number,
+            page,
+            revision,
+          }))
+        );
+
+      // A key recorded for removal is never named again: its page takes the next revision, which changes its bytes and so its key. Writers that read one gallery version read the same records, so they name the same keys.
+      const pageFiles = Effect.fnUntraced(function* pageFiles(
+        pages: readonly GalleryPageValue[]
+      ) {
+        let files = yield* Effect.all(
+          pages.map((page, index) => pageFile(page, index + 1, 0))
+        );
+        let removed = yield* ledger.removedPages(files.map((file) => file.key));
+        while (removed.size > 0) {
+          const stale = removed;
+          const bumped = yield* Effect.forEach(
+            files.filter((file) => stale.has(file.key)),
+            (file) => pageFile(file.page, file.number, file.revision + 1)
+          );
+          const byNumber = new Map(bumped.map((file) => [file.number, file]));
+          files = files.map((file) => byNumber.get(file.number) ?? file);
+          removed = yield* ledger.removedPages(bumped.map((file) => file.key));
+        }
+        return files;
+      });
+
+      // Another call can change D1 between this read and these writes, and its own writes can land between them; write again until no change slipped in. Pages go before the index that names them. A writer removes a page only after it records the key in D1 in one statement with its version check, so a newer writer either sees the record and names other keys, or moved the version first and the record fails.
       const writeGallery = Effect.gen(function* writeGallery() {
         let written: number;
         let current: number;
         do {
           written = yield* ledger.galleryVersion;
           const entries = yield* ledger.published;
-          const pages = yield* Effect.forEach(
-            galleryPages(entries, pageSize),
-            (page, index) =>
-              hashed(encodeGalleryPage(page)).pipe(
-                Effect.map((file) => ({
-                  ...file,
-                  key: galleryPageKey(index + 1, file.expected.sha256),
-                }))
-              )
-          );
+          const pages = yield* pageFiles(galleryPages(entries, pageSize));
           const index = yield* hashed(
             encodeGalleryIndex(
               galleryIndex(
@@ -192,16 +225,19 @@ export class Publishing extends Context.Service<
             { concurrency: 3, discard: true }
           );
           yield* putFile({ ...index, key: GALLERY_INDEX_KEY });
-          current = yield* ledger.galleryVersion;
-          // A listed page this index does not name can belong to a newer writer's index, which may already be live; only remove while the rows still match this index.
-          if (current === written) {
-            const listed = new Set(pages.map((page) => page.key));
-            const unlisted = stored.filter((key) => !listed.has(key));
-            if (unlisted.length > 0) {
-              yield* publicBlobs.remove(unlisted);
-              current = yield* ledger.galleryVersion;
+          const listed = new Set(pages.map((page) => page.key));
+          const unlisted = stored.filter((key) => !listed.has(key));
+          if (unlisted.length > 0) {
+            const recorded = yield* ledger.recordRemovedPages(
+              unlisted,
+              written
+            );
+            const removable = unlisted.filter((key) => recorded.has(key));
+            if (removable.length > 0) {
+              yield* publicBlobs.remove(removable);
             }
           }
+          current = yield* ledger.galleryVersion;
         } while (current !== written);
       }).pipe(
         Effect.catchTag("BlobRejected", (cause) =>
