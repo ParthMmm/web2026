@@ -308,7 +308,8 @@ fn a_refused_token_stops_a_publish_and_says_what_to_do() {
         "not-the-owner-token-0123456789abcd",
         quick_retry(4),
     );
-    let before = api.count(Route::Publish);
+    let step_calls = |api: &FakeApi| api.count(Route::SetTags) + api.count(Route::Publish);
+    let before = step_calls(&api);
     let states = publish(&library, &id);
     let CloudState::Failed { failure, step, .. } = states.last().unwrap() else {
         panic!("expected a failure, got {states:?}");
@@ -319,9 +320,9 @@ fn a_refused_token_stops_a_publish_and_says_what_to_do() {
     );
     assert!(failure.message().contains("PHOTO_API_TOKEN"));
     assert_eq!(
-        api.count(Route::Publish) - before,
+        step_calls(&api) - before,
         1,
-        "no retry on a refused token"
+        "the step stops at its first refused call, with no retry"
     );
     assert!(api.gallery().is_empty());
 }
