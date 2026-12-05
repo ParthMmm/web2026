@@ -157,7 +157,7 @@ export class Publishing extends Context.Service<
         readonly expected: Expected;
       }) => publicBlobs.put(file.key, Stream.make(file.bytes), file.expected);
 
-      // Another call can change D1 between this read and these writes, and its own writes can land between them; write again until no change slipped in. Pages go before the index that names them, and the removal stays inside the version check, so a removal a newer writer did not expect is always followed by another pass.
+      // Another call can change D1 between this read and these writes, and its own writes can land between them; write again until no change slipped in. Pages go before the index that names them. Removal runs only when the version still matches after the index put, and another version read follows it, so a removal a newer writer did not expect is always followed by another pass.
       const writeGallery = Effect.gen(function* writeGallery() {
         let written: number;
         let current: number;
@@ -191,12 +191,16 @@ export class Publishing extends Context.Service<
             { concurrency: 3, discard: true }
           );
           yield* putFile({ ...index, key: GALLERY_INDEX_KEY });
-          const listed = new Set(pages.map((page) => page.key));
-          const unlisted = stored.filter((key) => !listed.has(key));
-          if (unlisted.length > 0) {
-            yield* publicBlobs.remove(unlisted);
-          }
           current = yield* ledger.galleryVersion;
+          // A listed page this index does not name can belong to a newer writer's index, which may already be live; only remove while the rows still match this index.
+          if (current === written) {
+            const listed = new Set(pages.map((page) => page.key));
+            const unlisted = stored.filter((key) => !listed.has(key));
+            if (unlisted.length > 0) {
+              yield* publicBlobs.remove(unlisted);
+              current = yield* ledger.galleryVersion;
+            }
+          }
         } while (current !== written);
       }).pipe(
         Effect.catchTag("BlobRejected", (cause) =>
