@@ -54,9 +54,10 @@ import { draftView, publishedView } from "./internal/views.ts";
  * visitor never sees a photo whose copies are missing, and so that running
  * the same call again finishes whatever an earlier call left undone. The
  * gallery is derived from D1 by every call, which puts the pages the bucket
- * lacks, then the index, then removes pages the index no longer names; a
- * writer repeats this until D1's gallery version holds still across it, so
- * the last index put always lists the current rows.
+ * lacks, then the index, then, only while D1's gallery version still matches
+ * the rows it read, removes pages the index no longer names; a writer repeats
+ * this until the version holds still across it, so the last index put always
+ * lists the current rows.
  *
  * Overlapping publish and unpublish calls on one photo end in the state of
  * whichever call marks the row last. The other caller still gets its own
