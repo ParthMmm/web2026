@@ -156,14 +156,16 @@ export const makeAlbumLedger: Effect.Effect<
       ORDER BY a.normalized, a.album_id, ap.position, ap.photo_id`,
   });
 
-  // Numbers the members again from 0 in their current order, with the photo ID breaking a tie.
+  /* Numbers the members again from 0 in their current order, with the photo ID breaking a tie.
+     The numbers come from a ranked snapshot: a subquery over album_photo per row would read
+     the rows this UPDATE has already renumbered and give two members one position. */
   const renumber = (albumId: AlbumId) => sql`
-    UPDATE album_photo SET position = (
-      SELECT COUNT(*) FROM album_photo b
-      WHERE b.album_id = album_photo.album_id
-      AND (b.position < album_photo.position
-        OR (b.position = album_photo.position AND b.photo_id < album_photo.photo_id))
-    ) WHERE album_id = ${albumId}`;
+    UPDATE album_photo SET position = ranked.position
+    FROM (
+      SELECT photo_id, ROW_NUMBER() OVER (ORDER BY position, photo_id) - 1 AS position
+      FROM album_photo WHERE album_id = ${albumId}
+    ) AS ranked
+    WHERE album_photo.album_id = ${albumId} AND album_photo.photo_id = ranked.photo_id`;
 
   const create: AlbumLedger["create"] = (title, key) =>
     upsert({ key, title }).pipe(

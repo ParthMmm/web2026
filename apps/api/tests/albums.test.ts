@@ -105,6 +105,36 @@ it.effect(
 );
 
 it.effect(
+  "removing a middle photo from a reversed album keeps the others in their order",
+  () =>
+    Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const album = yield* albums.create("Walks");
+      /* Members added in ID order, then reversed: each moves before the ones
+         added ahead of it, so a renumber that reads its own writes ties two of
+         them and the lower ID wins the tie. */
+      const ids = (yield* Effect.forEach([1, 2, 3, 4, 5, 6], draft)).toSorted();
+      for (const photoId of ids) {
+        yield* albums.add(album.id, photoId);
+      }
+      const reversed = ids.toReversed();
+      yield* albums.order(album.id, reversed);
+
+      const middle = reversed.at(2);
+      if (middle === undefined) {
+        return yield* Effect.die(new Error("six photos"));
+      }
+      const rest = reversed.filter((photoId) => photoId !== middle);
+      expect((yield* albums.drop(album.id, middle)).photoIds).toEqual(rest);
+      expect((yield* albums.get(album.id)).photoIds).toEqual(rest);
+      expect((yield* albums.add(album.id, middle)).photoIds).toEqual([
+        ...rest,
+        middle,
+      ]);
+    }).pipe(Effect.provide(harness().layer))
+);
+
+it.effect(
   "refuses an order that names a photo twice, leaves one out, or names one the album lacks, and changes nothing",
   () =>
     Effect.gen(function* run() {

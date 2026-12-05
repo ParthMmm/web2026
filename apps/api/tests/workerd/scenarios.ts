@@ -389,4 +389,26 @@ export const photosScenarios: readonly PhotosScenario[] = [
       strictEqual(after.lists[albumListKey(album.id)], undefined);
     }),
   },
+  {
+    name: "D1 keeps the order of a reversed album when a middle photo leaves",
+    run: Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const drafts = yield* Effect.forEach([14, 15, 16, 17, 18, 19], asDraft);
+      // Added in ID order, then reversed, so each member moves before the ones added ahead of it.
+      const ids = drafts.map(({ photoId }) => photoId).toSorted();
+      const album = yield* albums.create("Reversed");
+      for (const photoId of ids) {
+        yield* albums.add(album.id, photoId);
+      }
+      const reversed = ids.toReversed();
+      yield* albums.order(album.id, reversed);
+      const middle = reversed.at(2);
+      const rest = reversed.filter((photoId) => photoId !== middle);
+      if (middle === undefined) {
+        return yield* Effect.die(new Error("six photos"));
+      }
+      deepStrictEqual((yield* albums.drop(album.id, middle)).photoIds, rest);
+      deepStrictEqual((yield* albums.get(album.id)).photoIds, rest);
+    }),
+  },
 ];
