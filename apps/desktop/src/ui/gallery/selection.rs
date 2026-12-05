@@ -40,11 +40,9 @@ impl TagName {
         }
     }
 
-    /// Whether `tag`, a label the catalog keeps (already one line), names this tag.
+    /// Whether `tag`, a label the catalog keeps, names this tag.
     fn names(&self, tag: &str) -> bool {
-        tag.chars()
-            .flat_map(char::to_lowercase)
-            .eq(self.key.chars())
+        tag_key(tag) == self.key
     }
 }
 

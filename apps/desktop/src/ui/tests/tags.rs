@@ -113,3 +113,21 @@ fn a_tag_over_the_limit_says_so_and_is_not_added() {
     assert_eq!(tags(&rt, 3), ["Coast"]);
     assert!(shows(&rt, "tag-too-long"), "the words stay to be cut");
 }
+
+#[test]
+fn a_tag_that_ends_in_capital_sigma_filters_the_grid_to_its_photo() {
+    let mut rt = window(scene("tags"));
+    press_tile(&mut rt, 3, Mods::default());
+    press(&mut rt, "tag-input");
+    rt.paste("ΟΔΟΣ");
+    key(&mut rt, Key::Enter);
+    assert_eq!(tags(&rt, 3), ["Coast", "ΟΔΟΣ"]);
+
+    press(&mut rt, "sidebar-tag-οδος");
+    assert_eq!(text_in(&rt, "title"), "ΟΔΟΣ 1");
+    assert_eq!(rt.state.shown_len(), 1);
+    assert!(
+        shows(&rt, &rt.state.photos[3].key),
+        "the tagged photo stays in the grid"
+    );
+}
