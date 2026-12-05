@@ -1,5 +1,5 @@
 //! Publishing: the calls that put a draft in the public gallery and take it out, the
-//! description a visitor reads, and the check on open that brings the catalog in line with the
+//! description and tags a visitor sees, and the check on open that brings the catalog in line with the
 //! server. The transfer lanes run every call here (`transfer.rs`).
 
 use super::{
@@ -10,6 +10,7 @@ use crate::{
     api::{Api, CallError, DETAIL_TEXT_LIMIT, Details, Exposure},
     catalog::{Catalog, PhotoId},
     cloud::{CloudFailure, CloudId, CloudState},
+    tags::clean_tag,
 };
 use std::collections::HashMap;
 
@@ -20,28 +21,52 @@ pub const DESCRIPTION_LIMIT: usize = 300;
 /// list is compared as far as it was read, and nothing past it is taken as missing.
 const RECONCILE_PAGES: usize = 50;
 
-/// Publishes the photo with the details the catalog holds now, and returns the server's answer
-/// with the details it was sent, for [`record_published`].
+/// What a publish sends: the details a visitor reads beside the photo, and its tags by label.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Sent {
+    details: Details,
+    tags: Vec<String>,
+}
+
+/// A change the owner made to what a visitor sees of a photo, not yet in the catalog.
+pub(super) enum Edit {
+    Describe(String),
+    AddTag(String),
+    /// Takes off the tag with this label, in any spelling.
+    RemoveTag(String),
+}
+
+/// Publishes the photo with the details and tags the catalog holds now, and returns the
+/// server's answer with what it was sent, for [`record_published`]. The tags go first, each
+/// label found or made on the server, so a published photo's gallery lists follow them. The
+/// catalog keeps no server tag ID: the server returns the same tag for a label each time.
 pub(super) fn publish(
     shared: &Shared,
     api: &Api,
     id: &PhotoId,
     cloud_id: &CloudId,
-) -> Result<(CloudState, Details), CallError> {
-    let sent = details(&shared.catalog(), id);
-    let view = api.publish(cloud_id, &sent).map_err(not_in_cloud)?;
+) -> Result<(CloudState, Sent), CallError> {
+    let sent = sent(&shared.catalog(), id);
+    let tag_ids = sent
+        .tags
+        .iter()
+        .map(|label| api.create_tag(label))
+        .collect::<Result<Vec<_>, _>>()?;
+    api.set_photo_tags(cloud_id, &tag_ids)
+        .map_err(not_in_cloud)?;
+    let view = api.publish(cloud_id, &sent.details).map_err(not_in_cloud)?;
     Ok((CloudState::reported(&view), sent))
 }
 
-/// Writes a publish's answer, unless the description changed after it was sent. Then the photo
-/// stays Publishing and goes back to a lane, so the server ends with the newest words. The
-/// check and the write share one catalog lock, so a description saved at any moment is either
-/// seen here or finds the photo Published and publishes it again (`describe`).
+/// Writes a publish's answer, unless the description or tags changed after they were sent.
+/// Then the photo stays Publishing and goes back to a lane, so the server ends with the newest.
+/// The check and the write share one catalog lock, so an edit saved at any moment is either
+/// seen here or finds the photo Published and publishes it again ([`edit`]).
 pub(super) fn record_published(
     shared: &Shared,
     claim: &Claim,
     state: CloudState,
-    sent: &Details,
+    sent: &Sent,
 ) -> Option<Event> {
     let id = &claim.id;
     let mut queue = shared.queue();
@@ -49,7 +74,7 @@ pub(super) fn record_published(
         return None;
     }
     let mut catalog = shared.catalog();
-    if details(&catalog, id) != *sent {
+    if self::sent(&catalog, id) != *sent {
         drop(catalog);
         queue.transfers.push(Transfer::now(id.clone()));
         drop(queue);
@@ -79,14 +104,15 @@ fn not_in_cloud(error: CallError) -> CallError {
     }
 }
 
-/// What a visitor sees beside the photo: its description as alt text, and the allowlisted
-/// shooting details the catalog read from EXIF. Nothing else from EXIF leaves the library.
-fn details(catalog: &Catalog, id: &PhotoId) -> Details {
+/// What a visitor sees of the photo: its tags, its description as alt text, and the
+/// allowlisted shooting details the catalog read from EXIF. Nothing else from EXIF leaves the
+/// library.
+fn sent(catalog: &Catalog, id: &PhotoId) -> Sent {
     let Ok(Some(photo)) = catalog.photo(id) else {
-        return Details::default();
+        return Sent::default();
     };
     let metadata = photo.metadata;
-    Details {
+    let details = Details {
         alt: photo.description,
         camera: metadata.camera().map(|camera| detail_text(&camera)),
         captured_at: metadata
@@ -103,6 +129,10 @@ fn details(catalog: &Catalog, id: &PhotoId) -> Details {
         focal_length_mm: metadata.focal_length_mm,
         iso: metadata.iso,
         lens: metadata.lens.as_deref().map(detail_text),
+    };
+    Sent {
+        details,
+        tags: photo.tags,
     }
 }
 
@@ -131,22 +161,30 @@ pub fn clean_description(text: &str) -> Option<String> {
     (!capped.is_empty()).then_some(capped)
 }
 
-/// Keeps the photo's new description. A published photo whose description changed is published
-/// again, so the public alt text follows; the catalog says Publishing before the call.
-pub(super) fn describe(shared: &Shared, id: &PhotoId, text: &str) -> Vec<Event> {
-    let description = clean_description(text);
+/// Keeps the photo's new description or tag change. A published photo that changed is
+/// published again, so the public alt text and gallery lists follow; the catalog says
+/// Publishing before the call. A draft's tags reach the server when it is published.
+pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: Edit) -> Vec<Event> {
     let mut catalog = shared.catalog();
     let Ok(Some(before)) = catalog.photo(id) else {
         return Vec::new();
     };
-    if before.description == description {
+    let changed = match edit {
+        Edit::Describe(text) => {
+            let description = clean_description(&text);
+            before.description != description
+                && catalog.set_description(id, description.as_deref()).is_ok()
+        }
+        Edit::AddTag(label) => {
+            clean_tag(&label).is_some_and(|label| catalog.add_tag(id, &label).unwrap_or(false))
+        }
+        Edit::RemoveTag(label) => catalog.remove_tag(id, &label).unwrap_or(false),
+    };
+    if !changed {
         return Vec::new();
     }
-    if catalog.set_description(id, description.as_deref()).is_err() {
-        return Vec::new();
-    }
-    // A photo still Publishing needs nothing more: its lane sees the new words when it records
-    // the answer (`record_published`) and sends them again.
+    // A photo still Publishing needs nothing more: its lane sees the change when it records
+    // the answer (`record_published`) and sends it again.
     let mut republish = None;
     if let CloudState::Published { cloud_id } = &before.cloud {
         let publishing = CloudState::Publishing {

@@ -234,6 +234,37 @@ fn a_description_saved_on_a_published_photo_becomes_its_public_alt_text() {
 }
 
 #[test]
+fn a_tag_on_a_published_photo_that_the_api_refuses_shows_a_publish_retry() {
+    let Connected {
+        mut rt,
+        api,
+        cloud_ids,
+        ..
+    } = connected(1, 1, 4);
+    api.fault(
+        Route::SetTags,
+        Action::Status(400, serde_json::json!({"_tag": "HttpApiDecodeError"})),
+        1,
+    );
+    press(&mut rt, "tag-input");
+    rt.paste("Harbour");
+    super::key(&mut rt, rune::Key::Enter);
+    until(&mut rt, |state| matches!(state, CloudState::Failed { .. }));
+    assert_eq!(
+        rt.state.focused_photo().unwrap().record.cloud.retry(),
+        Some(CloudStep::Publish)
+    );
+    assert!(shows(&rt, "retry-publish"), "{}", text_in(&rt, "cloud"));
+    assert!(shows(&rt, "cloud-problems"), "the sidebar lists it");
+    assert!(api.tags_of(&cloud_ids[0]).is_empty());
+
+    press(&mut rt, "retry-publish");
+    until(&mut rt, flow::is_published);
+    assert_eq!(api.tags_of(&cloud_ids[0]), ["Harbour"]);
+    assert!(!shows(&rt, "cloud-problems"));
+}
+
+#[test]
 fn the_tile_menu_publishes_a_draft_and_offers_no_unpublish() {
     let Connected {
         mut rt,

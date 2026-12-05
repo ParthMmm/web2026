@@ -145,8 +145,13 @@ impl Gallery {
                 DerivativeSize::Mobile => {}
             },
             Event::MetadataUpdated { photo: record } | Event::Detached { photo: record } => {
-                if let Some(photo) = self.photo_mut(&record.id) {
-                    photo.replace_record(record);
+                let Some(photo) = self.photo_mut(&record.id) else {
+                    return;
+                };
+                let retagged = photo.record.tags != record.tags;
+                photo.replace_record(record);
+                if retagged && self.shows_a_tag() {
+                    self.refilter();
                 }
             }
             Event::CloudChanged { id, state } => self.cloud_changed(&id, state),
@@ -229,7 +234,7 @@ impl Gallery {
         self.deselect(id);
     }
 
-    fn photo_mut(&mut self, id: &PhotoId) -> Option<&mut GalleryPhoto> {
+    pub(super) fn photo_mut(&mut self, id: &PhotoId) -> Option<&mut GalleryPhoto> {
         self.photos.iter_mut().find(|photo| &photo.record.id == id)
     }
 }

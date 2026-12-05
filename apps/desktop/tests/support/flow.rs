@@ -184,6 +184,20 @@ pub fn is_published(state: &CloudState) -> bool {
     matches!(state, CloudState::Published { .. })
 }
 
+/// Whether a publish's answer landed: Published, or Failed.
+pub fn is_public(state: &CloudState) -> bool {
+    matches!(
+        state,
+        CloudState::Published { .. } | CloudState::Failed { .. }
+    )
+}
+
+pub fn published(cloud_id: &str) -> CloudState {
+    CloudState::Published {
+        cloud_id: photo_prototype::cloud::CloudId::from_hex(cloud_id),
+    }
+}
+
 pub fn is_finished(state: &CloudState) -> bool {
     is_settled(state) || is_published(state)
 }

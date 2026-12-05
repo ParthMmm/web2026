@@ -1,6 +1,6 @@
 //! A small in-process photo API for upload and publish tests. It follows the Worker's contract
-//! for `begin`, `get`, `put`, `originalUpload`, `finalize`, `publish`, `unpublish` and `list`
-//! (identity by SHA-256, checked lengths and hashes, `409` on a write after upload, `finalize`
+//! for `begin`, `get`, `put`, `originalUpload`, `finalize`, `publish`, `unpublish`, `list`,
+//! `createTag` and `setPhotoTags` (identity by SHA-256, checked lengths and hashes, `409` on a write after upload, `finalize`
 //! answering a published photo's real view, `PhotoNotDraft` for publishing an upload). It also
 //! stands in for storage: the original arrives by a presigned PUT under `/r2/`, which needs no
 //! token and refuses one, and is counted as `Route::Put(ObjectKind::Original)`. It lets a test
@@ -11,7 +11,10 @@
 
 pub mod flow;
 
-use photo_prototype::api::{Manifest, ObjectKind};
+use photo_prototype::{
+    api::{Manifest, ObjectKind},
+    tags::tag_key,
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -35,6 +38,8 @@ pub enum Route {
     Publish,
     Unpublish,
     List,
+    CreateTag,
+    SetTags,
 }
 
 #[derive(Clone, Debug)]
@@ -83,6 +88,10 @@ struct State {
     refused: usize,
     /// The owner token it accepts, when not [`TOKEN`].
     token: Option<String>,
+    /// Each tag's label, in ID order from 1, as the first `createTag` spelled it.
+    tags: Vec<String>,
+    /// Each photo's tag IDs, by photo identity.
+    photo_tags: HashMap<String, Vec<u64>>,
 }
 
 #[derive(Clone)]
@@ -240,6 +249,16 @@ impl FakeApi {
         let state = self.lock();
         let photo = state.photos.get(id)?;
         view(id, photo)["_tag"].as_str().map(str::to_owned)
+    }
+
+    /// The labels of the photo's tags on the server, in label order.
+    pub fn tags_of(&self, id: &str) -> Vec<String> {
+        let mut labels: Vec<String> = photo_tags_of(&self.lock(), id)
+            .into_iter()
+            .map(|tag| tag["label"].as_str().unwrap().to_owned())
+            .collect();
+        labels.sort_by_key(|label| tag_key(label));
+        labels
     }
 
     pub fn knows_any_photo(&self) -> bool {
@@ -470,8 +489,52 @@ impl FakeApi {
                 (200, view(&id, photo))
             }
             Route::List => list(&state.photos, path),
+            Route::CreateTag => {
+                let request: Value = serde_json::from_slice(body).unwrap();
+                let label = request["label"].as_str().unwrap().to_owned();
+                let key = tag_key(&label);
+                let index = match state.tags.iter().position(|tag| tag_key(tag) == key) {
+                    Some(index) => index,
+                    None => {
+                        state.tags.push(label);
+                        state.tags.len() - 1
+                    }
+                };
+                let id = index + 1;
+                (200, json!({"id": id, "label": state.tags[index]}))
+            }
+            Route::SetTags => {
+                if !state.photos.contains_key(&id) {
+                    return (404, json!({"_tag": "PhotoNotFound", "photoId": id}));
+                }
+                let request: Value = serde_json::from_slice(body).unwrap();
+                let tag_ids: Vec<u64> = serde_json::from_value(request["tagIds"].clone()).unwrap();
+                let known = state.tags.len() as u64;
+                let unknown: Vec<u64> = tag_ids
+                    .iter()
+                    .copied()
+                    .filter(|tag| *tag == 0 || *tag > known)
+                    .collect();
+                if !unknown.is_empty() {
+                    return (404, json!({"_tag": "TagNotFound", "tagIds": unknown}));
+                }
+                state.photo_tags.insert(id.clone(), tag_ids);
+                let tags = photo_tags_of(&state, &id);
+                (200, json!({"photoId": id, "tags": tags}))
+            }
         }
     }
+}
+
+/// The photo's tags as the API answers them.
+fn photo_tags_of(state: &State, id: &str) -> Vec<Value> {
+    state
+        .photo_tags
+        .get(id)
+        .into_iter()
+        .flatten()
+        .map(|tag| json!({"id": tag, "label": state.tags[usize::try_from(*tag).unwrap() - 1]}))
+        .collect()
 }
 
 /// The photo identity in a path such as `/v1/photos/<id>/publish`.
@@ -554,6 +617,8 @@ fn route(method: &str, path: &str) -> Option<Route> {
         ("POST", ["v1", "photos", _, "publish"]) => Route::Publish,
         ("POST", ["v1", "photos", _, "unpublish"]) => Route::Unpublish,
         ("GET", ["v1", "photos"]) => Route::List,
+        ("POST", ["v1", "tags"]) => Route::CreateTag,
+        ("PUT", ["v1", "photos", _, "tags"]) => Route::SetTags,
         ("PUT", ["v1", "photos", _, kind]) => Route::Put(
             ObjectKind::ALL
                 .into_iter()

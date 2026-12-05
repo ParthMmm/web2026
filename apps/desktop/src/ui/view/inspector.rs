@@ -1,5 +1,5 @@
-//! The inspector beside the grid: the focused photo large, its name and size, its camera
-//! settings, its details, and where its original lives. With several photos selected, how
+//! The inspector beside the grid: the focused photo large, its name and size, its tags, its
+//! camera settings, its details, and where its original lives. With several photos selected, how
 //! many and the cloud actions for them instead.
 
 use super::super::{
@@ -12,6 +12,7 @@ use super::{
     TITLE_BAR_HEIGHT,
     cloud::{cloud_section, selection_actions},
     parts::{detail, detail_text, exposure_readout, film_chip},
+    tags::tags_section,
 };
 use rune::{El, ScrollSpec, SurfaceFit, TextStyle, col, el, icon, row, text};
 
@@ -93,6 +94,7 @@ pub(super) fn inspector(s: &Gallery, look: &Look) -> El {
                 ),
         )
         .child(cloud_section(s, photo, look))
+        .child(tags_section(s, photo, look))
         .children(exposure_readout(look, &record.metadata))
         .child(details(s, photo, look));
     panel.child(

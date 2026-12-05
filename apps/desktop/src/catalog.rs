@@ -6,6 +6,7 @@ use crate::{
     cloud::CloudState,
     derivative::DerivativeSize,
     metadata::{CaptureTime, ExposureTime, FilmSimulation, PhotoMetadata},
+    tags::tag_key,
 };
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -18,7 +19,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 
 /// Content identity: the BLAKE3 hash of the original's bytes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -82,6 +83,8 @@ pub struct PhotoRecord {
     pub metadata: PhotoMetadata,
     /// Words that describe the photo for people who can't see it: the public alt text.
     pub description: Option<String>,
+    /// The tags the owner gave the photo, by label, ordered by label without case.
+    pub tags: Vec<String>,
     pub cloud: CloudState,
 }
 
@@ -233,6 +236,26 @@ impl Catalog {
                 "BEGIN;
                 ALTER TABLE photos ADD COLUMN description TEXT;
                 PRAGMA user_version = 5;
+                COMMIT;",
+            )?;
+        }
+        if version < 6 {
+            // `key` is the label lowercased with single spaces (`tags::tag_key`), so two
+            // spellings of one label are one tag, as the photo API keeps them.
+            connection.execute_batch(
+                "BEGIN;
+                CREATE TABLE tags (
+                    id INTEGER PRIMARY KEY,
+                    label TEXT NOT NULL,
+                    key TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE photo_tags (
+                    photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+                    tag_id INTEGER NOT NULL REFERENCES tags(id),
+                    PRIMARY KEY (photo_id, tag_id)
+                );
+                CREATE INDEX photo_tags_by_tag ON photo_tags(tag_id);
+                PRAGMA user_version = 6;
                 COMMIT;",
             )?;
         }
@@ -581,6 +604,44 @@ impl Catalog {
         Ok(())
     }
 
+    /// Gives the photo the tag `label` names, making the tag when no tag has that label yet.
+    /// Returns whether the photo gained it. `label` is already clean (`tags::clean_tag`).
+    pub fn add_tag(&mut self, id: &PhotoId, label: &str) -> Result<bool> {
+        let key = tag_key(label);
+        let transaction = self.connection.transaction()?;
+        transaction.execute(
+            "INSERT INTO tags (label, key) VALUES (?1, ?2) ON CONFLICT (key) DO NOTHING",
+            params![label, key],
+        )?;
+        let added = transaction.execute(
+            "INSERT INTO photo_tags (photo_id, tag_id)
+             SELECT ?1, id FROM tags WHERE key = ?2
+             ON CONFLICT (photo_id, tag_id) DO NOTHING",
+            params![id.as_str(), key],
+        )?;
+        transaction.commit()?;
+        Ok(added > 0)
+    }
+
+    /// Takes the tag whose key `label` has off the photo. Returns whether it carried it. A tag
+    /// no photo carries any more is forgotten, so the next spelling of it is the one kept.
+    pub fn remove_tag(&mut self, id: &PhotoId, label: &str) -> Result<bool> {
+        let key = tag_key(label);
+        let transaction = self.connection.transaction()?;
+        let removed = transaction.execute(
+            "DELETE FROM photo_tags
+             WHERE photo_id = ?1 AND tag_id = (SELECT id FROM tags WHERE key = ?2)",
+            params![id.as_str(), key],
+        )?;
+        transaction.execute(
+            "DELETE FROM tags
+             WHERE key = ?1 AND NOT EXISTS (SELECT 1 FROM photo_tags WHERE tag_id = tags.id)",
+            params![key],
+        )?;
+        transaction.commit()?;
+        Ok(removed > 0)
+    }
+
     /// Every photo that has been in the cloud or asked to be, with its state, in the order
     /// the states were written.
     pub fn cloud_states(&self) -> Result<Vec<(PhotoId, CloudState)>> {
@@ -626,6 +687,9 @@ const PHOTO_SELECT: &str = "
         p.iso, p.exposure_numerator, p.exposure_denominator, p.f_number, p.focal_length_mm,
         p.camera_make, p.camera_model, p.lens, p.captured_local, p.captured_offset, p.film_simulation,
         p.description,
+        (SELECT json_group_array(t.label ORDER BY t.key)
+            FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
+            WHERE pt.photo_id = p.id) AS tags,
         COALESCE(
             MIN(CAST(CAST(s.missing AS TEXT) || s.path AS BLOB)),
             CAST('1' || p.detached_source AS BLOB)
@@ -673,6 +737,10 @@ fn photo_from_row(row: &Row<'_>) -> rusqlite::Result<PhotoRecord> {
             captured_at: captured_local.and_then(|local| CaptureTime::new(local, captured_offset)),
         },
         description: row.get("description")?,
+        tags: row
+            .get::<_, Option<String>>("tags")?
+            .and_then(|tags| serde_json::from_str(&tags).ok())
+            .unwrap_or_default(),
         cloud: row
             .get::<_, Option<String>>("cloud_state")?
             .and_then(|state| serde_json::from_str(&state).ok())

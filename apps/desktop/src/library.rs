@@ -266,8 +266,8 @@ struct Queue {
     cancelled: HashMap<PhotoId, u64>,
     /// The API refused the owner token: no lane takes a transfer until a Retry finds a new one.
     paused: bool,
-    /// New descriptions, not yet in the catalog.
-    descriptions: Vec<(PhotoId, String)>,
+    /// New descriptions and tag changes, not yet in the catalog.
+    edits: VecDeque<(PhotoId, publish::Edit)>,
     /// Queued photos to hash and give their web sizes.
     prepares: VecDeque<PhotoId>,
     /// Photos with cloud work under way, for the transfer lanes, each with when it may start.
@@ -286,7 +286,7 @@ impl Queue {
         self.clear_failures
             || self.retry_failures
             || !self.cloud_requests.is_empty()
-            || !self.descriptions.is_empty()
+            || !self.edits.is_empty()
             || !self.prepares.is_empty()
             || !self.requests.is_empty()
             || !self.sources.is_empty()
@@ -300,7 +300,7 @@ enum Job {
     ClearFailures,
     RetryFailures,
     Ask(Vec<(CloudRequest, PhotoId)>),
-    Describe(PhotoId, String),
+    Edit(PhotoId, publish::Edit),
     PrepareUpload(PhotoId),
     Scan(ImportRequest),
     Import(PendingSource),
@@ -604,7 +604,23 @@ impl Library {
     /// Keeps the photo's description, the alt text a publish sends. A published photo is
     /// published again with it. See [`clean_description`] for what is kept.
     pub fn describe(&self, id: PhotoId, description: String) {
-        self.shared.queue().descriptions.push((id, description));
+        self.edit(id, publish::Edit::Describe(description));
+    }
+
+    /// Gives the photo the tag `label` names, made when no tag has that label in any spelling.
+    /// A published photo is published again with it. See [`crate::tags::clean_tag`] for what
+    /// is kept; a label it refuses changes nothing.
+    pub fn add_tag(&self, id: PhotoId, label: String) {
+        self.edit(id, publish::Edit::AddTag(label));
+    }
+
+    /// Takes the tag `label` names off the photo. A published photo is published again.
+    pub fn remove_tag(&self, id: PhotoId, label: String) {
+        self.edit(id, publish::Edit::RemoveTag(label));
+    }
+
+    fn edit(&self, id: PhotoId, edit: publish::Edit) {
+        self.shared.queue().edits.push_back((id, edit));
         self.shared.wake.notify_all();
     }
 
@@ -759,11 +775,10 @@ fn run_background(shared: &Shared, sender: &EventSender) {
                 Job::ClearFailures
             } else if std::mem::take(&mut queue.retry_failures) {
                 Job::RetryFailures
-            } else if !queue.descriptions.is_empty() {
+            } else if let Some((id, edit)) = queue.edits.pop_front() {
                 // Before cloud requests, so a publish asked for right after a save carries the
-                // new words.
-                let (id, text) = queue.descriptions.remove(0);
-                Job::Describe(id, text)
+                // new words and tags.
+                Job::Edit(id, edit)
             } else if !queue.cloud_requests.is_empty() {
                 Job::Ask(std::mem::take(&mut queue.cloud_requests))
             } else if let Some(id) = queue.prepares.pop_front() {
@@ -808,7 +823,7 @@ fn run_background(shared: &Shared, sender: &EventSender) {
                 Vec::new()
             }
             Job::Ask(requests) => transfer::ask(shared, requests),
-            Job::Describe(id, text) => publish::describe(shared, &id, &text),
+            Job::Edit(id, edit) => publish::edit(shared, &id, edit),
             Job::PrepareUpload(id) => upload::prepare(shared, &id),
             Job::Scan(request) => scan(shared, request),
             Job::Import(source) => import_one(shared, source),

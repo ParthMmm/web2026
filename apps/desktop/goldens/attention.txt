@@ -157,7 +157,7 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
     inspector-header	group	inspector-header	-	-	-	900,44,300,44	#00000000	-	1.00
      #0	text	-	-	Info	-	916,58.5,22,15	#00000000	#9a9a9aff	1.00
     inspector-scroll	group	inspector-scroll	-	-	-	900,88,300,708	#00000000	-	1.00
-     inspector-content	group	inspector-content	-	-	-	900,88,300,673.4	#00000000	-	1.00
+     inspector-content	group	inspector-content	-	-	-	900,88,300,733.4	#00000000	-	1.00
       inspector-preview	group	inspector-preview	-	-	-	912,100,276,184	#141414ff	-	1.00
        #0	group	-	-	-	-	912,100,276,184	#00000000	-	1.00
       #1	group	-	-	-	-	912,296,276,33.9	#00000000	-	1.00
@@ -177,48 +177,55 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
         description	textbox	description	-	-	-	922,399.9,256,51	#060606ff	-	1.00
          scroll	group	scroll	-	-	-	930,407.9,240,35	#00000000	-	1.00
           input	textbox	input	Description		-	930,407.9,240,17.5	#00000000	#edededff	1.00
-      exposure-readout	group	exposure-readout	Exposure	-	-	912,472.9,276,45.5	#161616ff	-	1.00
-       #0	group	-	-	-	-	912,472.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	f/5.6	-	927.5,480.9,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	APERTURE	-	923.5,498.5,46,11.9	#00000000	#9a9a9aff	1.00
-       #1	group	-	-	-	-	981,472.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	1/60 s	-	993,480.9,45,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	SHUTTER	-	995.5,498.5,40,11.9	#00000000	#9a9a9aff	1.00
-       #2	group	-	-	-	-	1050,472.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	800	-	1073,480.9,23,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	ISO	-	1075.5,498.5,18,11.9	#00000000	#9a9a9aff	1.00
-       #3	group	-	-	-	-	1119,472.9,69,45.5	#00000000	-	1.00
-        #0	text	-	-	56 mm	-	1134.5,480.9,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	FOCAL	-	1139,498.5,29,11.9	#00000000	#9a9a9aff	1.00
-      details	group	details	-	-	-	912,530.4,276,219	#00000000	-	1.00
-       source-missing	alert	source-missing	-	-	-	912,530.4,276,66	#1e1911ff	-	1.00
-        #0	group	-	-	-	-	924,542.4,252,14	#00000000	-	1.00
-         #0	icon	-	-	-	-	924,542.4,14,14	#00000000	#d9a441ff	1.00
-         #1	text	-	-	The original has moved or was deleted	-	944,543.4,200,12	#00000000	#edededff	1.00
-        #1	text	-	-	Import it from its new location to reconnect it. Its library previews are kept.	-	924,560.4,252,24	#00000000	#9a9a9aff	1.00
-       #1	group	-	-	-	-	912,604.4,276,145	#00000000	-	1.00
-        #0	group	-	-	-	-	912,604.4,276,30	#00000000	-	1.00
-         #0	text	-	-	Film	-	912,609.4,72,20	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,609.4,192,20	#00000000	-	1.00
-          #0	group	-	-	-	-	996,609.4,192,20	#00000000	-	1.00
-           film-chip	group	film-chip	-	-	-	996,609.4,122,20	#00000000	-	1.00
-            #0	group	-	-	-	-	1003,616.4,6,6	#9a9a9aff	-	1.00
-            #1	text	-	-	CLASSIC NEGATIVE	-	1015,613.1,96,12.5	#00000000	#edededff	1.00
-        #1	group	-	-	-	-	912,634.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Camera	-	912,639.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,639.4,192,15	#00000000	-	1.00
-          #0	text	-	-	FUJIFILM X-T5	-	996,639.4,192,15	#00000000	#edededff	1.00
-        #2	group	-	-	-	-	912,659.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Lens	-	912,664.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,664.4,192,15	#00000000	-	1.00
-          #0	text	-	-	XF56mmF1.2 R WR	-	996,664.4,192,15	#00000000	#edededff	1.00
-        #3	group	-	-	-	-	912,684.4,276,25	#00000000	-	1.00
-         #0	text	-	-	Taken	-	912,689.4,72,15	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,689.4,192,15	#00000000	-	1.00
-          #0	text	-	-	2026-08-12 12:22 (UTC+01:00)	-	996,689.4,192,15	#00000000	#edededff	1.00
-        #4	group	-	-	-	-	912,709.4,276,40	#00000000	-	1.00
-         #0	text	-	-	Original	-	912,714.4,72,30	#00000000	#7f7f7fff	1.00
-         #1	group	-	-	-	-	996,714.4,192,30	#00000000	-	1.00
-          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4714.JPG	-	996,714.4,192,30	#00000000	#9a9a9aff	1.00
+      photo-tags	group	photo-tags	-	-	-	912,472.9,276,48	#00000000	-	1.00
+       #0	text	-	-	Tags	-	916,472.9,268,12	#00000000	#9a9a9aff	1.00
+       tag-input	textbox	tag-input	-	-	-	916,492.9,268,28	#060606ff	-	1.00
+        value	group	value	-	-	-	916,492.9,260,28	#00000000	-	1.00
+         leading	group	leading	-	-	-	916,498.9,24,16	#00000000	-	1.00
+          #0	icon	-	-	-	-	924,498.9,16,16	#00000000	#9a9a9aff	1.00
+         input	textbox	input	Add a tag		-	946,498.9,230,16	#00000000	#edededff	1.00
+      exposure-readout	group	exposure-readout	Exposure	-	-	912,532.9,276,45.5	#161616ff	-	1.00
+       #0	group	-	-	-	-	912,532.9,69,45.5	#00000000	-	1.00
+        #0	text	-	-	f/5.6	-	927.5,540.9,38,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	APERTURE	-	923.5,558.5,46,11.9	#00000000	#9a9a9aff	1.00
+       #1	group	-	-	-	-	981,532.9,69,45.5	#00000000	-	1.00
+        #0	text	-	-	1/60 s	-	993,540.9,45,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	SHUTTER	-	995.5,558.5,40,11.9	#00000000	#9a9a9aff	1.00
+       #2	group	-	-	-	-	1050,532.9,69,45.5	#00000000	-	1.00
+        #0	text	-	-	800	-	1073,540.9,23,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	ISO	-	1075.5,558.5,18,11.9	#00000000	#9a9a9aff	1.00
+       #3	group	-	-	-	-	1119,532.9,69,45.5	#00000000	-	1.00
+        #0	text	-	-	56 mm	-	1134.5,540.9,38,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	FOCAL	-	1139,558.5,29,11.9	#00000000	#9a9a9aff	1.00
+      details	group	details	-	-	-	912,590.4,276,219	#00000000	-	1.00
+       source-missing	alert	source-missing	-	-	-	912,590.4,276,66	#1e1911ff	-	1.00
+        #0	group	-	-	-	-	924,602.4,252,14	#00000000	-	1.00
+         #0	icon	-	-	-	-	924,602.4,14,14	#00000000	#d9a441ff	1.00
+         #1	text	-	-	The original has moved or was deleted	-	944,603.4,200,12	#00000000	#edededff	1.00
+        #1	text	-	-	Import it from its new location to reconnect it. Its library previews are kept.	-	924,620.4,252,24	#00000000	#9a9a9aff	1.00
+       #1	group	-	-	-	-	912,664.4,276,145	#00000000	-	1.00
+        #0	group	-	-	-	-	912,664.4,276,30	#00000000	-	1.00
+         #0	text	-	-	Film	-	912,669.4,72,20	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,669.4,192,20	#00000000	-	1.00
+          #0	group	-	-	-	-	996,669.4,192,20	#00000000	-	1.00
+           film-chip	group	film-chip	-	-	-	996,669.4,122,20	#00000000	-	1.00
+            #0	group	-	-	-	-	1003,676.4,6,6	#9a9a9aff	-	1.00
+            #1	text	-	-	CLASSIC NEGATIVE	-	1015,673.1,96,12.5	#00000000	#edededff	1.00
+        #1	group	-	-	-	-	912,694.4,276,25	#00000000	-	1.00
+         #0	text	-	-	Camera	-	912,699.4,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,699.4,192,15	#00000000	-	1.00
+          #0	text	-	-	FUJIFILM X-T5	-	996,699.4,192,15	#00000000	#edededff	1.00
+        #2	group	-	-	-	-	912,719.4,276,25	#00000000	-	1.00
+         #0	text	-	-	Lens	-	912,724.4,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,724.4,192,15	#00000000	-	1.00
+          #0	text	-	-	XF56mmF1.2 R WR	-	996,724.4,192,15	#00000000	#edededff	1.00
+        #3	group	-	-	-	-	912,744.4,276,25	#00000000	-	1.00
+         #0	text	-	-	Taken	-	912,749.4,72,15	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,749.4,192,15	#00000000	-	1.00
+          #0	text	-	-	2026-08-12 12:22 (UTC+01:00)	-	996,749.4,192,15	#00000000	#edededff	1.00
+        #4	group	-	-	-	-	912,769.4,276,40	#00000000	-	1.00
+         #0	text	-	-	Original	-	912,774.4,72,30	#00000000	#7f7f7fff	1.00
+         #1	group	-	-	-	-	996,774.4,192,30	#00000000	-	1.00
+          #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4714.JPG	-	996,774.4,192,30	#00000000	#9a9a9aff	1.00
   status-bar	group	status-bar	-	-	-	0,796,1200,24	#0d0d0dff	-	1.00
    status	text	status	-	24 photos · 1 selected	-	14,800.8,1172,14.4	#00000000	#9a9a9aff	1.00

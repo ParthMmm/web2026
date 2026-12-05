@@ -16,6 +16,11 @@ Every owner call needs `Authorization: Bearer <OWNER_TOKEN>`. Every call is safe
 | `photos.finalize` | `POST /v1/photos/{photoId}/finalize` | `Draft` view, or the view of a photo that is already past upload |
 | `photos.publish` | `POST /v1/photos/{photoId}/publish` with `{ alt?, capturedAt?, film?, iso?, exposure?, fNumber?, focalLengthMm?, camera?, lens? }` | `Published` view |
 | `photos.unpublish` | `POST /v1/photos/{photoId}/unpublish` | `Draft` view |
+| `tags.create` | `POST /v1/tags` with `{ label }` | `{ id, label }`. A label that matches an existing tag returns that tag |
+| `tags.list` | `GET /v1/tags` | `{ tags }`, in label order without case |
+| `tags.ofPhoto` | `GET /v1/photos/{photoId}/tags` | `{ photoId, tags }` |
+| `tags.set` | `PUT /v1/photos/{photoId}/tags` with `{ tagIds }` | `{ photoId, tags }`. The photo carries exactly these tags. `TagNotFound` (404) names any unknown ID |
+| `tags.remove` | `DELETE /v1/photos/{photoId}/tags/{tagId}` | `{ photoId, tags }` |
 
 A view is one of `Uploading`, `Draft`, `Published` or `Unpublishing`. `Published` adds `publishedAt` and `details`. `Unpublishing` means public removal started and has not finished; another `unpublish` finishes it. `publish` and `unpublish` answer `PhotoNotDraft` (409) while the photo is `Uploading`.
 
@@ -27,6 +32,8 @@ A view is one of `Uploading`, `Draft`, `Published` or `Unpublishing`. `Published
 
 The Worker never trusts a declared hash. It passes the hash to R2 with each write, and R2 refuses bytes that do not match before it stores them. For the original, `originalUpload` signs the declared `content-length` and `x-amz-checksum-sha256` into a SigV4 URL for the original's final key, valid for 15 minutes. The client sends the bytes to that URL with exactly those headers. R2 refuses another length or other headers (403), and bytes whose SHA-256 differs (400 `BadDigest`), before it stores them. The original's bytes never pass through the Worker, so the Worker's 100 MB request limit and its upload speed do not apply. The URL can write only that one key, and only those bytes. The signing key comes from an API token that Alchemy mints at deploy, scoped to writing objects in the private bucket. `finalize` reads each WebP header, refuses metadata, animation and wrong dimensions, then copies the objects from `staging/` to `photos/`. R2 checks that copy too. `publish` checks each copy into the public bucket the same way.
 
+A tag label is trimmed and its runs of spaces collapse to one. It is 1 to 64 characters after that. Two labels that differ only in case are the same tag; the first spelling is kept. A tag change on a `Published` photo rewrites the gallery before the answer. A tag change on a draft rewrites nothing public. Tags have no hierarchy.
+
 Errors are tagged JSON bodies. `fixtures/contract.json` holds one of each, and the TypeScript and Rust tests both read it.
 
 ## Public gallery
@@ -37,13 +44,14 @@ Anyone can read these routes. They need no token, and they read only the public 
 | --- | --- |
 | `GET /gallery/v2/index.json` | The gallery index. `Cache-Control: public, max-age=60`. Before the first publish it is an index with no pages, not a 404 |
 | `GET /gallery/v2/all/page-{n}-{sha256}.json` | Page `n` of the gallery, counted from 1. `Cache-Control: public, max-age=31536000, immutable` |
+| `GET /gallery/v2/tags/{tagId}/page-{n}-{sha256}.json` | Page `n` of one tag's list, cached the same way |
 | `GET /gallery/photos/{photoId}/{kind}-{sha256}.webp` | One derivative. `Content-Type: image/webp`, `Cache-Control: public, max-age=31536000, immutable` |
 
 All three send `Access-Control-Allow-Origin: *`. Any other path under `/gallery/`, an original, or a draft's derivative answers 404 with `Cache-Control: no-store`.
 
-The index is `{ version: 2, generatedAt, lists: { all } }`. A list is `{ photoCount, pageSize, pageCount, pages }`; `pages` holds each page's path, and a page is `{ photos }` with up to `pageSize` photos. The writer uses 48 photos a page. Each photo has `id`, `publishedAt`, the optional details that `publish` takes, and `sizes.w480`, `sizes.w1200` and `sizes.w2400`, each `{ width, height, path }`. `path` is relative to the gallery base, so the site fetches `<base>/gallery/<path>`. The pages list photos with a `capturedAt` first, newest first by that text, then the rest; ties go newest `publishedAt` first, then by `id`. The gallery holds no original, no private key and no EXIF beyond these fields. `id` is the photo ID, which is the original's SHA-256: it names the photo but cannot recover it.
+The index is `{ version: 2, generatedAt, lists: { all, "tags/<tagId>"... } }`. Each tag that a published photo carries has a list under `tags/<tagId>`, with its `label` added. It holds only that tag's published photos, in the same order as `all`, and its `photoCount` counts only them. A tag with no published photo has no list, and a draft's tags appear in no list. A list is `{ photoCount, pageSize, pageCount, pages }`; `pages` holds each page's path, and a page is `{ photos }` with up to `pageSize` photos. The writer uses 48 photos a page. Each photo has `id`, `publishedAt`, the optional details that `publish` takes, and `sizes.w480`, `sizes.w1200` and `sizes.w2400`, each `{ width, height, path }`. `path` is relative to the gallery base, so the site fetches `<base>/gallery/<path>`. The pages list photos with a `capturedAt` first, newest first by that text, then the rest; ties go newest `publishedAt` first, then by `id`. The gallery holds no original, no private key and no EXIF beyond these fields. `id` is the photo ID, which is the original's SHA-256: it names the photo but cannot recover it.
 
-A page's path holds the SHA-256 of its bytes, so a path never serves other bytes. Each publish and unpublish puts only the pages whose bytes changed, then the index, then deletes the pages the index no longer names. It first records their keys in D1, in one statement that holds only while the gallery version has not changed since it read the rows, and deletes only recorded keys. No write names a recorded key again: a page whose bytes would hash to one carries a `revision`, which gives it a new key. A write that sees a newer change records and deletes nothing and writes again. A reader whose cached index names a deleted page gets a 404; the `/photos/` page then reads the index again. Readers ignore lists they do not know, so a later version can add lists for tags or albums.
+A page's path holds the SHA-256 of its bytes, so a path never serves other bytes. Each publish and unpublish puts only the pages whose bytes changed, then the index, then deletes the pages the index no longer names. It first records their keys in D1, in one statement that holds only while the gallery version has not changed since it read the rows, and deletes only recorded keys. No write names a recorded key again: a page whose bytes would hash to one carries a `revision`, which gives it a new key. A write that sees a newer change records and deletes nothing and writes again. A reader whose cached index names a deleted page gets a 404; the `/photos/` page then reads the index again. Readers ignore lists they do not know, so a later version can add lists for albums. A page keeps its list in its path (`all/` or `tags/<tagId>/`), so a recorded key never names a page of another list.
 
 `GalleryIndex` and `GalleryPage` in `src/photos/gallery-manifest.ts` are the schemas. `fixtures/gallery-v2.json` is a shared example of an index and its page that the tests decode.
 
@@ -60,7 +68,7 @@ One D1 row per photo. Its state follows from its columns, so there is no state c
 | `Published` | set | `'Published'` | set |
 | `Unpublishing` | set | `'Unpublishing'` | set |
 
-Migration `0002_publication.sql` adds checks that refuse any other combination. Every transition is one `UPDATE`, because D1 has no transactions and R2 shares none with it. The gallery is derived: every `publish` and `unpublish` rewrites its index, and the pages that changed, from the `Published` rows. Migration `0003_gallery_version.sql` adds a one-row `gallery` table whose `version` a trigger raises whenever a photo's `publication` or `details` changes. A gallery writer reads the version before it reads the rows and again after its writes, and writes again until the two match. So when two writes overlap, the last index put lists the current rows.
+Migration `0002_publication.sql` adds checks that refuse any other combination. Every transition is one `UPDATE`, because D1 has no transactions and R2 shares none with it. The gallery is derived: every `publish` and `unpublish` rewrites its index, and the pages that changed, from the `Published` rows. Migration `0003_gallery_version.sql` adds a one-row `gallery` table whose `version` a trigger raises whenever a photo's `publication` or `details` changes. A gallery writer reads the version before it reads the rows and again after its writes, and writes again until the two match. So when two writes overlap, the last index put lists the current rows. Migration `0005_tag.sql` adds the `tag` and `photo_tag` tables, and triggers that raise the version when a `Published` photo gains or loses a tag.
 
 `publish` runs these steps, and each step only does what is still missing:
 
@@ -82,11 +90,12 @@ A failure at any step leaves a state that is safe for visitors, and the same cal
 
 - `src/photos/photos.ts`: the `Photos` module, with `begin`, `list`, `get`, `store` and `finalize`.
 - `src/photos/publishing.ts`: the `Publishing` module, with `publish` and `unpublish`.
+- `src/photos/tags.ts`: the `Tags` module, with `create`, `list`, `ofPhoto`, `set` and `remove`. A change to a published photo's tags rewrites the gallery.
 - `src/photos/public-gallery.ts`: the `PublicGallery` module, which reads the index, its pages and the derivatives. Its layer needs only the public bucket.
 - `src/photos/gallery-manifest.ts`: the `GalleryIndex` and `GalleryPage` schemas and the functions that build them.
 - `src/photos/upload-urls.ts`: the `UploadUrls` port, which signs the original's presigned PUT with the private bucket's S3 credentials (Alchemy's `R2.S3Credentials`).
 - `src/photos/blobs.ts`: the blob port, under two tags: `Blobs` for the private bucket and `PublicBlobs` for the public one. `blobs-r2.ts` is the Worker adapter. `blobs-memory.ts` is the test adapter.
-- `src/photos/internal/`: object keys, the D1 ledger and the WebP header reader. Only `src/photos` may import it.
+- `src/photos/internal/`: object keys, the D1 ledger, the tag ledger, the gallery writer and the WebP header reader. Only `src/photos` may import it.
 - `src/photos/infra.ts`: the private R2 bucket, with a 7-day expiry on `staging/`, the public R2 bucket and the D1 database. All three are retained in the `prod` stage.
 - `src/http/`: the HttpApi contract, the handlers, owner auth, the request log and the public gallery routes.
 - `src/worker.ts` and `alchemy.run.ts`: the `PhotosApi` Worker in the `web2026-photos` stack.
@@ -106,8 +115,8 @@ cargo test --locked --manifest-path client/Cargo.toml
 bun run smoke
 ```
 
-- `test` runs on Node. It covers `Photos` and `Publishing` on in-memory blobs and the real migrations on SQLite, with faults injected between every step of publish and unpublish. It also covers the HTTP routes, including the public ones without a token, the OpenAPI export, the shared fixtures, the stack's removal policies and the import boundaries.
-- `test:workerd` runs in workerd through Miniflare. It runs the same blob contract on the R2 adapter with a real R2 binding, and upload, publish, unpublish and list on real R2 and D1. It also bundles the Worker the way Alchemy does, checks that runtime init answers with 401, not a crash, and reads the public gallery from the bundled Worker.
+- `test` runs on Node. It covers `Photos`, `Publishing` and `Tags` on in-memory blobs and the real migrations on SQLite, with faults injected between every step of publish and unpublish. It also covers the HTTP routes, including the public ones without a token, the OpenAPI export, the shared fixtures, the stack's removal policies and the import boundaries.
+- `test:workerd` runs in workerd through Miniflare. It runs the same blob contract on the R2 adapter with a real R2 binding, and upload, publish, unpublish, list and tagging a published photo on real R2 and D1. It also bundles the Worker the way Alchemy does, checks that runtime init answers with 401, not a crash, and reads the public gallery from the bundled Worker.
 - `smoke` bundles the Worker into workerd with local R2 and D1, then runs the Rust client over HTTP. The original is 100 MiB plus one byte, larger than the Worker takes. `scripts/local-s3.ts` stands in for R2's S3 endpoint: it checks each presigned PUT's signature and expiry and refuses bytes that do not match the signed SHA-256 with `BadDigest`, as R2 does, then writes them into the local bucket. Alchemy's own local S3 endpoint ignores `x-amz-checksum-sha256`, so it cannot show that refusal. The client sends a wrong-hash upload, a short upload, a wrong-hash original to storage, all four objects with the original straight to storage, and two finalize calls. It then publishes twice, lists, reads the gallery index, its page and all three derivatives without a token, checks that the draft's derivatives and the original were never public, unpublishes twice, and checks that the public copies are gone.
 - `bun run dev` serves the same local Worker, with the local S3 stand-in. Set `OWNER_TOKEN` first.
 

@@ -10,21 +10,8 @@ use photo_prototype::{
 use serde_json::json;
 use support::{Action, FakeApi, Route, TOKEN, flow::*, unavailable};
 
-fn is_public(state: &CloudState) -> bool {
-    matches!(
-        state,
-        CloudState::Published { .. } | CloudState::Failed { .. }
-    )
-}
-
 fn is_private(state: &CloudState) -> bool {
     matches!(state, CloudState::Draft { .. } | CloudState::Failed { .. })
-}
-
-fn published(cloud_id: &str) -> CloudState {
-    CloudState::Published {
-        cloud_id: CloudId::from_hex(cloud_id),
-    }
 }
 
 fn draft(cloud_id: &str) -> CloudState {

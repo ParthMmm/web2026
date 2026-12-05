@@ -214,6 +214,19 @@ impl Api {
         self.call(|client| client.publish(id.as_str(), details))
     }
 
+    /// The server's ID for the tag `label` names. The server makes the tag the first time and
+    /// returns the same one for every spelling of the label after.
+    pub(crate) fn create_tag(&self, label: &str) -> Result<u64, CallError> {
+        self.call(|client| client.create_tag(label))
+            .map(|tag| tag.id)
+    }
+
+    /// Makes the photo carry exactly the tags `tag_ids` name.
+    pub(crate) fn set_photo_tags(&self, id: &CloudId, tag_ids: &[u64]) -> Result<(), CallError> {
+        self.call(|client| client.set_photo_tags(id.as_str(), tag_ids))
+            .map(drop)
+    }
+
     pub(crate) fn unpublish(&self, id: &CloudId) -> Result<PhotoView, CallError> {
         self.call(|client| client.unpublish(id.as_str()))
     }

@@ -7,12 +7,13 @@ mod failures;
 mod grid;
 mod inspector;
 mod parts;
+mod tags;
 mod title_bar;
 mod viewer;
 
 use super::{
     format,
-    gallery::{Destination, Gallery, Overlay, SIDEBAR_WIDTH},
+    gallery::{Destination, Gallery, Overlay, SIDEBAR_WIDTH, TagName},
     icons,
     look::{Look, MONO, MONO_SMALL},
 };
@@ -73,8 +74,8 @@ pub(super) fn view(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
     rune_kit::root(body, layer)
 }
 
-/// Persistent navigation beside the grid: one destination per collection the library keeps,
-/// with its count, and the weight of the originals in the footer. Drafts and Published show
+/// Persistent navigation beside the grid: one destination per collection the library keeps
+/// and per tag its photos carry, with its count, and the weight of the originals in the footer. Drafts and Published show
 /// only while the photo API is connected.
 fn sidebar(s: &Gallery, look: &Look) -> El {
     let total_bytes: u64 = s.photos.iter().map(|photo| photo.record.byte_size).sum();
@@ -113,6 +114,20 @@ fn sidebar(s: &Gallery, look: &Look) -> El {
         .label("Library")
         .footer(footer)
         .section(library);
+    let tags = s.library_tags();
+    if !tags.is_empty() {
+        let section =
+            tags.into_iter()
+                .fold(SidebarSection::new("Tags").key("tags"), |section, tag| {
+                    section.row(destination_row(
+                        s,
+                        look,
+                        Destination::Tag(TagName::new(tag.label)),
+                        tag.count,
+                    ))
+                });
+        sidebar = sidebar.section(section);
+    }
     let cloud_problems = s.cloud_failures().count();
     if !s.failures.is_empty() || cloud_problems > 0 {
         let mut attention = SidebarSection::new("Needs attention").key("attention");
@@ -151,16 +166,17 @@ fn sidebar(s: &Gallery, look: &Look) -> El {
 
 /// A sidebar row that opens `destination`, with how many photos it holds.
 fn destination_row(s: &Gallery, look: &Look, destination: Destination, count: usize) -> El {
-    let (icon, key) = match destination {
-        Destination::All => (&icons::PHOTOS, "all-photos"),
-        Destination::Drafts => (&icons::CLOUD_CHECK, "drafts"),
-        Destination::Published => (&icons::GLOBE, "published"),
+    let (icon, key) = match &destination {
+        Destination::All => (&icons::PHOTOS, "all-photos".to_owned()),
+        Destination::Drafts => (&icons::CLOUD_CHECK, "drafts".to_owned()),
+        Destination::Published => (&icons::GLOBE, "published".to_owned()),
+        Destination::Tag(tag) => (&icons::TAG, format!("sidebar-tag-{}", tag.key)),
     };
     SidebarRow::new(destination.title())
         .icon(icon)
         .detail(format::number(count))
         .selected(s.destination == destination)
-        .on_select(move |s: &mut Gallery, _| s.open_destination(destination))
+        .on_select(move |s: &mut Gallery, _| s.open_destination(destination.clone()))
         .build(look)
         .key(key)
 }
