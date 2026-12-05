@@ -7,8 +7,7 @@ use photo_prototype::{
     Event, Library, LibraryOptions, PhotoId,
     cloud::{CloudFailure, CloudState, CloudStep},
 };
-use serde_json::json;
-use support::{Action, FakeApi, Route, flow::*};
+use support::{FakeApi, Route, TOKEN, flow::*, unavailable};
 
 /// Waits until the catalog gives the photo exactly `tags`.
 fn until_tagged(library: &Library, id: &PhotoId, tags: &[&str]) {
@@ -91,18 +90,17 @@ fn a_tag_change_republishes_a_published_photo_so_the_gallery_lists_follow() {
 }
 
 #[test]
-fn a_refused_tag_sync_fails_the_publish_and_keeps_the_tag_for_a_retry() {
+fn a_tag_sync_the_api_drops_fails_the_publish_and_a_retry_sends_the_tag() {
     let api = FakeApi::start();
     let setup = setup(1);
-    let library = open(&setup.root, &api);
-    let (id, cloud_id) = drafts(&library, &setup).remove(0);
+    let (id, cloud_id) = {
+        let library = open(&setup.root, &api);
+        drafts(&library, &setup).remove(0)
+    };
+    let library = connected(&setup.root, &api, TOKEN, quick_retry(2));
     library.add_tag(id.clone(), "Sea".into());
     until_tagged(&library, &id, &["Sea"]);
-    api.fault(
-        Route::SetTags,
-        Action::Status(400, json!({"_tag": "HttpApiDecodeError"})),
-        1,
-    );
+    api.fault(Route::SetTags, unavailable(), 2);
 
     library.publish(vec![id.clone()]);
     let states = wait_for(&library, &id, is_public);
@@ -111,7 +109,7 @@ fn a_refused_tag_sync_fails_the_publish_and_keeps_the_tag_for_a_retry() {
     };
     assert_eq!(*step, CloudStep::Publish);
     assert!(
-        matches!(failure, CloudFailure::Rejected { .. }),
+        matches!(failure, CloudFailure::Unavailable { .. }),
         "{failure:?}"
     );
     assert_eq!(
