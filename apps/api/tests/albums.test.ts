@@ -210,6 +210,14 @@ it.effect(
       yield* albums.add(open.id, shown);
       const before = snapshot(publicBlobs.objects);
       const version = yield* galleryVersion;
+      // A gallery write puts the index even when its bytes match, so a put means a write.
+      let puts = 0;
+      publicBlobs.faults.beforeNext(
+        "put",
+        Effect.sync(() => {
+          puts += 1;
+        })
+      );
 
       yield* albums.add(secret.id, hidden);
       yield* albums.add(secret.id, other);
@@ -219,6 +227,7 @@ it.effect(
       yield* albums.drop(open.id, hidden);
       yield* albums.remove(secret.id);
 
+      expect(puts).toBe(0);
       expect(snapshot(publicBlobs.objects)).toEqual(before);
       expect(yield* galleryVersion).toBe(version);
       const index = yield* readIndex;
@@ -294,3 +303,106 @@ it.effect(
     }).pipe(Effect.provide(layer));
   }
 );
+
+interface RetryCase {
+  readonly name: string;
+  /** The error a repeat of the change answers, when it answers one. */
+  readonly repeatAnswers?: "AlbumPhotoAlreadyMember";
+  /** The change to make, with the album and its two Published members. */
+  readonly change: (
+    albumId: AlbumId,
+    a: PhotoId,
+    b: PhotoId
+  ) => Effect.Effect<unknown, { readonly _tag: string }, Albums>;
+  /** The album's public list after the change, or null when the album leaves the gallery. */
+  readonly expected: (a: PhotoId, b: PhotoId) => readonly PhotoId[] | null;
+  readonly title: string;
+  /** Whether the album starts with `b` as a member. */
+  readonly withB: boolean;
+}
+
+const retryCases: readonly RetryCase[] = [
+  {
+    change: (albumId, _a, b) => Albums.use((albums) => albums.add(albumId, b)),
+    expected: (a, b) => [a, b],
+    name: "add",
+    repeatAnswers: "AlbumPhotoAlreadyMember",
+    title: "Coast",
+    withB: false,
+  },
+  {
+    change: (albumId, _a, b) => Albums.use((albums) => albums.drop(albumId, b)),
+    expected: (a) => [a],
+    name: "drop",
+    title: "Coast",
+    withB: true,
+  },
+  {
+    change: (albumId) => Albums.use((albums) => albums.remove(albumId)),
+    expected: () => null,
+    name: "remove",
+    title: "Coast",
+    withB: true,
+  },
+  {
+    change: (albumId) =>
+      Albums.use((albums) => albums.rename(albumId, "Shore")),
+    expected: (a, b) => [a, b],
+    name: "rename",
+    title: "Shore",
+    withB: true,
+  },
+  {
+    change: (albumId, a, b) =>
+      Albums.use((albums) => albums.order(albumId, [b, a])),
+    expected: (a, b) => [b, a],
+    name: "order",
+    title: "Coast",
+    withB: true,
+  },
+];
+
+for (const retry of retryCases) {
+  it.effect(
+    `${retry.name} sent again after its gallery write failed rewrites the public gallery`,
+    () => {
+      const { layer, publicBlobs } = harness();
+      return Effect.gen(function* run() {
+        const albums = yield* Albums;
+        const [a, b] = yield* Effect.forEach([1, 2], published);
+        if (a === undefined || b === undefined) {
+          return yield* Effect.die(new Error("two photos"));
+        }
+        const album = yield* albums.create("Coast");
+        yield* albums.add(album.id, a);
+        if (retry.withB) {
+          yield* albums.add(album.id, b);
+        }
+        const list = albumListKey(album.id);
+        const before = snapshot(publicBlobs.objects);
+
+        publicBlobs.faults.failNext("put");
+        expect(yield* Effect.flip(retry.change(album.id, a, b))).toMatchObject({
+          _tag: "StorageUnavailable",
+        });
+        expect(snapshot(publicBlobs.objects)).toEqual(before);
+
+        // The retry repeats a change D1 already holds, and answers as any repeat does.
+        const again = retry.change(album.id, a, b);
+        if (retry.repeatAnswers === undefined) {
+          yield* again;
+        } else {
+          expect(yield* Effect.flip(again)).toMatchObject({
+            _tag: retry.repeatAnswers,
+          });
+        }
+
+        const expected = retry.expected(a, b);
+        expect(yield* listedIn(list)).toEqual(expected);
+        if (expected !== null) {
+          expect((yield* readIndex).lists[list]?.title).toBe(retry.title);
+        }
+      }).pipe(Effect.provide(layer));
+    }
+  );
+}

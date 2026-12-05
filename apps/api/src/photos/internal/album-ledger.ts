@@ -79,6 +79,10 @@ export interface AlbumLedger {
     albumId: AlbumId,
     photoIds: readonly PhotoId[]
   ) => Effect.Effect<void, LedgerUnavailable>;
+  /** Whether the album has a Published member. */
+  readonly hasPublished: (
+    albumId: AlbumId
+  ) => Effect.Effect<boolean, LedgerUnavailable>;
   /** Every Published member of every album, by album key, then album order. */
   readonly published: Effect.Effect<
     readonly PublishedMember[],
@@ -154,6 +158,16 @@ export const makeAlbumLedger: Effect.Effect<
       JOIN photo p ON p.photo_id = ap.photo_id
       WHERE p.publication = 'Published'
       ORDER BY a.normalized, a.album_id, ap.position, ap.photo_id`,
+  });
+
+  const selectHasPublished = SqlSchema.findOne({
+    Request: AlbumId,
+    Result: Schema.Struct({ found: Schema.Int }),
+    execute: (albumId) => sql`
+      SELECT EXISTS (
+        SELECT 1 FROM album_photo ap JOIN photo p ON p.photo_id = ap.photo_id
+        WHERE ap.album_id = ${albumId} AND p.publication = 'Published'
+      ) AS found`,
   });
 
   /* Numbers the members again from 0 in their current order, with the photo ID breaking a tie.
@@ -236,6 +250,12 @@ export const makeAlbumLedger: Effect.Effect<
     );
   };
 
+  const hasPublished: AlbumLedger["hasPublished"] = (albumId) =>
+    selectHasPublished(albumId).pipe(
+      Effect.map(({ found }) => found === 1),
+      attempt("albums.hasPublished")
+    );
+
   const published: AlbumLedger["published"] = selectPublished(null).pipe(
     attempt("albums.published"),
     Effect.map((rows) =>
@@ -249,6 +269,7 @@ export const makeAlbumLedger: Effect.Effect<
     create,
     drop,
     find,
+    hasPublished,
     holder,
     members,
     order,
