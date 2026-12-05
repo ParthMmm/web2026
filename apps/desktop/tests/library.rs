@@ -834,6 +834,7 @@ fn v1_catalog_migrates_and_background_backfills_without_reimporting() {
         ALTER TABLE photos DROP COLUMN detached_source; DROP TABLE uploads;
         ALTER TABLE photos DROP COLUMN description;
         DROP TABLE photo_tags; DROP TABLE tags;
+        DROP TABLE album_photos; DROP TABLE albums;
         PRAGMA user_version = 1;",
         )
         .unwrap();
