@@ -12,6 +12,7 @@ pub mod metadata;
 #[cfg(feature = "desktop")]
 pub mod photos;
 pub mod selection;
+pub mod tags;
 #[cfg(feature = "desktop")]
 pub mod ui;
 

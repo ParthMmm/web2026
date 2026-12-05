@@ -145,7 +145,11 @@ const gallery = Effect.gen(function* readGallery() {
   const pages: (typeof GalleryPage.Type)[] = [];
   for (const path of index.lists.all.pages) {
     const { number, sha256 } = PAGE_PATH.exec(path)?.groups ?? {};
-    const body = yield* reader.page(Number(number), Sha256.make(sha256 ?? ""));
+    const body = yield* reader.page(
+      "all",
+      Number(number),
+      Sha256.make(sha256 ?? "")
+    );
     if (body === null) {
       return yield* Effect.die(
         new Error(`the index names ${path}, which is missing`)

@@ -36,7 +36,7 @@ pub(super) fn grid_region(s: &Gallery, look: &Look, layout: GridLayout) -> El {
         LibraryState::Unavailable(message) => unavailable(message, look),
         _ if s.photos.is_empty() && s.is_importing() => note("Looking for JPEGs…", look),
         _ if s.photos.is_empty() => empty_state(s, look),
-        _ if s.shown_len() == 0 => note(empty_destination(s.destination), look),
+        _ if s.shown_len() == 0 => note(empty_destination(&s.destination), look),
         LibraryState::Open(_) | LibraryState::Demo => grid(s, look, layout),
     };
     region.child(content)
@@ -310,11 +310,12 @@ fn unavailable(message: &str, look: &Look) -> El {
 }
 
 /// What the grid says for a destination that holds no photos.
-fn empty_destination(destination: Destination) -> &'static str {
+fn empty_destination(destination: &Destination) -> &'static str {
     match destination {
         Destination::All => "No photos yet",
         Destination::Drafts => "No drafts. Upload a photo to make one.",
         Destination::Published => "Nothing is published. Publish a draft to add it.",
+        Destination::Tag(_) => "No photos with this tag. Add it to a photo in the inspector.",
     }
 }
 

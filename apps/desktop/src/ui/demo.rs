@@ -2,15 +2,15 @@
 //! headless run never opens the library on disk, so a render never shows anyone's photos.
 //! Every state the window can show has a scene: full, empty, opening, failed, importing,
 //! long names, each end of the zoom, the panels hidden, each upload and publish state, several
-//! photos selected, the Drafts and Published destinations, a cancelled upload, and the pause
-//! after the photo API refused the owner token.
+//! photos selected, the Drafts and Published destinations, tags and a tag's photos, a cancelled
+//! upload, and the pause after the photo API refused the owner token.
 //! Demo uploads and publishes are made up too: the demo library makes no calls.
 
 use super::{
     format,
     gallery::{
-        DescriptionEdit, Destination, Gallery, GalleryPhoto, LibraryState, Overlay, Thumbnail,
-        UploadRun,
+        DescriptionEdit, Destination, Gallery, GalleryPhoto, LibraryState, Overlay, TagInput,
+        TagName, Thumbnail, UploadRun,
     },
     images::ImageSlots,
 };
@@ -208,7 +208,53 @@ pub(super) static SCENES: &[Scene] = &[
         let long = "Low sun on the tram lines in Alfama, with the river beyond the roofs and a cat asleep on a step. ".repeat(4);
         editing(s, 1, &long);
     }),
+    ("tags", |s| {
+        tagged(s);
+        select(s, 1);
+    }),
+    ("tag-filter", |s| {
+        tagged(s);
+        select(s, 1);
+        s.open_destination(Destination::Tag(TagName::new("Trams")));
+    }),
+    ("tag-filter-empty", |s| {
+        tagged(s);
+        select(s, 1);
+        s.open_destination(Destination::Tag(TagName::new("Night")));
+    }),
+    ("tag-typing", |s| {
+        tagged(s);
+        select(s, 3);
+        typing_tag(s, 3, "Boats");
+    }),
+    ("tag-too-long", |s| {
+        tagged(s);
+        select(s, 3);
+        typing_tag(s, 3, &"Harbour walls at low tide ".repeat(3));
+    }),
 ];
+
+/// The gallery with tags on some photos: the published tram photo carries two.
+fn tagged(s: &mut Gallery) {
+    in_the_gallery(s);
+    for (index, tags) in [
+        (0, &["Lisbon", "Trams"][..]),
+        (1, &["Lisbon", "Trams"]),
+        (2, &["Lisbon"]),
+        (3, &["Coast"]),
+        (8, &["Coast"]),
+    ] {
+        s.photos[index].record.tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
+    }
+}
+
+/// The inspector's tag field for photo `index`, holding `text` not yet added.
+fn typing_tag(s: &mut Gallery, index: usize, text: &str) {
+    s.tag_input = TagInput {
+        id: Some(s.photos[index].record.id.clone()),
+        edit: TextEdit::new(text),
+    };
+}
 
 /// Drafts and two published photos, each with words a visitor's screen reader says.
 fn in_the_gallery(s: &mut Gallery) {
@@ -366,6 +412,7 @@ pub(super) fn photos() -> Vec<GalleryPhoto> {
                         ),
                     },
                     description: None,
+                    tags: Vec::new(),
                     cloud: CloudState::Local,
                 };
                 GalleryPhoto::new(record, Thumbnail::Ready(path(&id, "grid")))

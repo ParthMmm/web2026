@@ -11,6 +11,7 @@ import type { PhotoDetails } from "../src/photos/domain.ts";
 import { Photos } from "../src/photos/photos.ts";
 import { PublicGallery } from "../src/photos/public-gallery.ts";
 import { Publishing } from "../src/photos/publishing.ts";
+import { Tags } from "../src/photos/tags.ts";
 import { declare, fixture, validBodies } from "./support/fixture.ts";
 import { migratedSqlite } from "./support/sqlite.ts";
 import { testUploadUrls } from "./support/upload-urls.ts";
@@ -30,7 +31,7 @@ const serve = () => {
   });
   const privateBlobs = makeMemoryBlobs();
   const publicBlobs = makeMemoryBlobs();
-  const owner = Layer.mergeAll(Photos.layer, Publishing.layer).pipe(
+  const owner = Layer.mergeAll(Photos.layer, Publishing.layer, Tags.layer).pipe(
     Layer.provide([
       privateBlobs.layer,
       publicBlobs.publicLayer,
@@ -469,4 +470,146 @@ it("signs an original upload for the owner only, and only while the photo is upl
   expect(await jsonOf(path, post())).toMatchObject({
     _tag: "PhotoAlreadyDraft",
   });
+});
+
+const sendJson = (
+  method: string,
+  body: { readonly label?: string } | { readonly tagIds: readonly number[] }
+): RequestInit => ({
+  body: JSON.stringify(body),
+  headers: { "content-type": "application/json" },
+  method,
+});
+
+it("makes one tag per label over HTTP, lists tags, and refuses an empty or long label with 400", async () => {
+  const { jsonOf, statusOf } = serve();
+  const street = await jsonOf(
+    "/v1/tags",
+    sendJson("POST", { label: "  Street \n Photos " })
+  );
+  expect(street).toEqual({ id: expect.any(Number), label: "Street Photos" });
+  expect(
+    await jsonOf("/v1/tags", sendJson("POST", { label: "STREET photos" }))
+  ).toEqual(street);
+  const film = await jsonOf("/v1/tags", sendJson("POST", { label: "film" }));
+  expect(await jsonOf("/v1/tags")).toEqual({ tags: [film, street] });
+
+  expect(await statusOf("/v1/tags", sendJson("POST", { label: " \t " }))).toBe(
+    400
+  );
+  expect(
+    await statusOf("/v1/tags", sendJson("POST", { label: "x".repeat(65) }))
+  ).toBe(400);
+  expect(await statusOf("/v1/tags", sendJson("POST", {}))).toBe(400);
+});
+
+it("sets, reads and removes a photo's tags over HTTP, and answers 404 for an unknown photo or tag", async () => {
+  const { jsonOf, statusOf, call } = serve();
+  const { photoId } = await uploadDraft(call);
+  const sea = await jsonOf("/v1/tags", sendJson("POST", { label: "sea" }));
+  const fog = await jsonOf("/v1/tags", sendJson("POST", { label: "fog" }));
+
+  expect(
+    await jsonOf(
+      `/v1/photos/${photoId}/tags`,
+      sendJson("PUT", { tagIds: [sea.id, fog.id] })
+    )
+  ).toEqual({ photoId, tags: [fog, sea] });
+  expect(await jsonOf(`/v1/photos/${photoId}/tags`)).toEqual({
+    photoId,
+    tags: [fog, sea],
+  });
+  expect(
+    await jsonOf(`/v1/photos/${photoId}/tags/${fog.id}`, { method: "DELETE" })
+  ).toEqual({ photoId, tags: [sea] });
+
+  const unknownTag = await call(
+    `/v1/photos/${photoId}/tags`,
+    sendJson("PUT", { tagIds: [987_654] })
+  );
+  expect(unknownTag.status).toBe(404);
+  expect(await unknownTag.json()).toEqual({
+    _tag: "TagNotFound",
+    tagIds: [987_654],
+  });
+  const missing = "e".repeat(64);
+  expect(
+    await statusOf(
+      `/v1/photos/${missing}/tags`,
+      sendJson("PUT", { tagIds: [sea.id] })
+    )
+  ).toBe(404);
+  expect(
+    await statusOf(`/v1/photos/${photoId}/tags/0`, { method: "DELETE" })
+  ).toBe(400);
+});
+
+it("refuses every tag call without the owner token, and changes nothing", async () => {
+  const { call, jsonOf, statusOf } = serve();
+  const { photoId } = await uploadDraft(call);
+  const sea = await jsonOf("/v1/tags", sendJson("POST", { label: "sea" }));
+  const calls: [string, RequestInit][] = [
+    ["/v1/tags", sendJson("POST", { label: "intruder" })],
+    ["/v1/tags", {}],
+    [`/v1/photos/${photoId}/tags`, {}],
+    [`/v1/photos/${photoId}/tags`, sendJson("PUT", { tagIds: [sea.id] })],
+    [`/v1/photos/${photoId}/tags/${sea.id}`, { method: "DELETE" }],
+  ];
+  const statuses = await Promise.all(
+    calls.map(([path, init]) => statusOf(path, init, null))
+  );
+  expect(statuses).toEqual([401, 401, 401, 401, 401]);
+  expect(await jsonOf("/v1/tags")).toEqual({ tags: [sea] });
+  expect(await jsonOf(`/v1/photos/${photoId}/tags`)).toEqual({
+    photoId,
+    tags: [],
+  });
+});
+
+it("serves a published photo's tag list to anyone, and no draft's tag in any list or count", async () => {
+  const { call, jsonOf } = serve();
+  const shown = await uploadDraft(call, 1);
+  const hidden = await uploadDraft(call, 2);
+  const sea = await jsonOf("/v1/tags", sendJson("POST", { label: "Sea" }));
+  const fog = await jsonOf("/v1/tags", sendJson("POST", { label: "Fog" }));
+  await call(`/v1/photos/${shown.photoId}/publish`, post({}));
+  await call(
+    `/v1/photos/${shown.photoId}/tags`,
+    sendJson("PUT", { tagIds: [sea.id] })
+  );
+  await call(
+    `/v1/photos/${hidden.photoId}/tags`,
+    sendJson("PUT", { tagIds: [sea.id, fog.id] })
+  );
+
+  const index = await jsonOf("/gallery/v2/index.json", {}, null);
+  expect(Object.keys(index.lists).toSorted()).toEqual([
+    "all",
+    `tags/${sea.id}`,
+  ]);
+  const list = index.lists[`tags/${sea.id}`];
+  expect(list).toMatchObject({ label: "Sea", pageCount: 1, photoCount: 1 });
+  const page = await call(`/gallery/${list.pages[0]}`, {}, null);
+  expect(page.status).toBe(200);
+  expect(publicHeaders(page)).toEqual({
+    cacheControl: "public, max-age=31536000, immutable",
+    cors: "*",
+    type: "application/json",
+  });
+  const { photos } = await page.json();
+  expect(photos.map((listed: { id: string }) => listed.id)).toEqual([
+    shown.photoId,
+  ]);
+
+  const [, file] = /\/(?<file>page-[^/]+)$/u.exec(list.pages[0]) ?? [];
+  for (const path of [
+    `/gallery/v2/tags/${fog.id}/${file}`,
+    `/gallery/v2/tags/0${sea.id}/${file}`,
+    `/gallery/v2/tags/x/${file}`,
+    `/gallery/v2/tags/${sea.id}/page-1.json`,
+  ]) {
+    // oxlint-disable-next-line no-await-in-loop -- one path at a time keeps a failure readable
+    const refused = await call(path, {}, null);
+    expect(refused.status, path).toBe(404);
+  }
 });

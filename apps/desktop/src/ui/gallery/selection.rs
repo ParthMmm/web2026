@@ -1,40 +1,76 @@
 //! Which photos the grid shows and which of them are selected. The sidebar's destination
-//! filters the library; the selection is a set with a focused photo that the viewer, the
+//! filters the library, by cloud state or by tag; the selection is a set with a focused photo that the viewer, the
 //! inspector and the description follow. Grid positions count the photos the grid shows.
 
 use super::{Gallery, GalleryPhoto, GridLayout, Overlay, row_key};
 use crate::{
-    PhotoId,
-    cloud::CloudState,
+    PhotoId, PhotoRecord,
     grid::{self, Movement},
+    tags::tag_key,
 };
 use rune::{Mods, Tx};
 
-/// The sidebar's destinations: the whole library, or one collection the photo API keeps.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The sidebar's destinations: the whole library, one collection the photo API keeps, or the
+/// photos with one tag.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::ui) enum Destination {
     #[default]
     All,
     Drafts,
     Published,
+    /// The photos with this tag.
+    Tag(TagName),
+}
+
+/// A tag as the sidebar names it: its label, and the key every spelling of it shares. Two
+/// names are equal when their keys are.
+#[derive(Clone, Debug, Eq)]
+pub(in crate::ui) struct TagName {
+    pub(in crate::ui) key: String,
+    pub(in crate::ui) label: String,
+}
+
+impl TagName {
+    pub(in crate::ui) fn new(label: impl Into<String>) -> Self {
+        let label = label.into();
+        Self {
+            key: tag_key(&label),
+            label,
+        }
+    }
+
+    /// Whether `tag`, a label the catalog keeps (already one line), names this tag.
+    fn names(&self, tag: &str) -> bool {
+        tag.chars()
+            .flat_map(char::to_lowercase)
+            .eq(self.key.chars())
+    }
+}
+
+impl PartialEq for TagName {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
 }
 
 impl Destination {
     /// Its name in the sidebar and the title bar.
-    pub(in crate::ui) fn title(self) -> &'static str {
+    pub(in crate::ui) fn title(&self) -> &str {
         match self {
             Self::All => "All photos",
             Self::Drafts => "Drafts",
             Self::Published => "Published",
+            Self::Tag(tag) => &tag.label,
         }
     }
 
-    /// Whether a photo in `state` belongs here.
-    pub(in crate::ui) fn holds(self, state: &CloudState) -> bool {
+    /// Whether `photo` belongs here.
+    pub(in crate::ui) fn holds(&self, photo: &PhotoRecord) -> bool {
         match self {
             Self::All => true,
-            Self::Drafts => state.is_draft(),
-            Self::Published => state.is_published(),
+            Self::Drafts => photo.cloud.is_draft(),
+            Self::Published => photo.cloud.is_published(),
+            Self::Tag(tag) => photo.tags.iter().any(|label| tag.names(label)),
         }
     }
 }
@@ -85,14 +121,14 @@ impl Gallery {
     }
 
     fn filter(&mut self) {
-        let destination = self.destination;
+        let destination = &self.destination;
         self.filtered = match destination {
             Destination::All => Vec::new(),
             _ => self
                 .photos
                 .iter()
                 .enumerate()
-                .filter(|(_, photo)| destination.holds(&photo.record.cloud))
+                .filter(|(_, photo)| destination.holds(&photo.record))
                 .map(|(index, _)| index)
                 .collect(),
         };
@@ -122,15 +158,15 @@ impl Gallery {
     /// grid does not show. When the focus leaves, the destination's first photo is selected
     /// alone, as on opening it, and the viewer that showed the focus closes.
     fn drop_hidden(&mut self) {
-        let destination = self.destination;
-        if destination == Destination::All || self.selection.is_empty() {
+        let destination = &self.destination;
+        if *destination == Destination::All || self.selection.is_empty() {
             return;
         }
         let hidden: Vec<PhotoId> = self
             .photos
             .iter()
             .filter(|photo| {
-                self.selection.contains(&photo.record.id) && !destination.holds(&photo.record.cloud)
+                self.selection.contains(&photo.record.id) && !destination.holds(&photo.record)
             })
             .map(|photo| photo.record.id.clone())
             .collect();

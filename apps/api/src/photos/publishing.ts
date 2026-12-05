@@ -1,24 +1,9 @@
-import {
-  Clock,
-  Context,
-  DateTime,
-  Effect,
-  Layer,
-  Option,
-  Stream,
-} from "effect";
-import { Digest } from "effect/crypto";
+import { Clock, Context, Effect, Layer, Option } from "effect";
+import type { Digest } from "effect/crypto";
 import type { SqlClient } from "effect/sql";
 
 import { Blobs, BlobUnavailable, PublicBlobs } from "./blobs.ts";
-import type { BlobKey, Expected } from "./blobs.ts";
-import {
-  ByteCount,
-  derivativeKinds,
-  PhotoNotDraft,
-  PhotoNotFound,
-  Sha256,
-} from "./domain.ts";
+import { derivativeKinds, PhotoNotDraft, PhotoNotFound } from "./domain.ts";
 import type {
   DraftView,
   Manifest,
@@ -27,41 +12,20 @@ import type {
   PublishedView,
   StorageUnavailable,
 } from "./domain.ts";
-import {
-  encodeGalleryIndex,
-  encodeGalleryPage,
-  galleryIndex,
-  GalleryPageSize,
-  galleryPages,
-} from "./gallery-manifest.ts";
-import type { GalleryPage } from "./gallery-manifest.ts";
-import {
-  finalKey,
-  GALLERY_INDEX_KEY,
-  GALLERY_PAGES_PREFIX,
-  galleryPageKey,
-  publicKey,
-  publicPrefix,
-} from "./internal/keys.ts";
+import { makeGalleryWriter } from "./internal/gallery-writer.ts";
+import { finalKey, publicKey, publicPrefix } from "./internal/keys.ts";
 import { makeLedger } from "./internal/ledger.ts";
 import type { Published } from "./internal/ledger.ts";
 import { storage } from "./internal/storage.ts";
 import { draftView, publishedView } from "./internal/views.ts";
-
-type GalleryPageValue = typeof GalleryPage.Type;
 
 /**
  * Publishing moves a draft's three verified derivatives into the public
  * bucket and lists them in the gallery. D1 has no transactions and
  * neither bucket shares one with it, so each call orders its steps so that a
  * visitor never sees a photo whose copies are missing, and so that running
- * the same call again finishes whatever an earlier call left undone. The
- * gallery is derived from D1 by every call, which puts the pages the bucket
- * lacks, then the index, then removes pages the index no longer names; a
- * writer repeats this until D1's gallery version holds still across it, so
- * the last index put always lists the current rows. A writer removes a page
- * only after D1 records its key while the version still matches, and no
- * writer names a recorded key again.
+ * the same call again finishes whatever an earlier call left undone. Every
+ * call derives the gallery from D1 again (`makeGalleryWriter`).
  *
  * Overlapping publish and unpublish calls on one photo end in the state of
  * whichever call marks the row last. The other caller still gets its own
@@ -96,9 +60,8 @@ export class Publishing extends Context.Service<
     Effect.gen(function* buildPublishing() {
       const privateBlobs = yield* Blobs;
       const publicBlobs = yield* PublicBlobs;
-      const digest = yield* Digest.Digest;
-      const pageSize = yield* GalleryPageSize;
       const ledger = yield* makeLedger;
+      const writeGallery = yield* makeGalleryWriter;
 
       const requireFinalized = Effect.fnUntraced(function* requireFinalized(
         photoId: PhotoId
@@ -144,106 +107,6 @@ export class Publishing extends Context.Service<
           }),
           { concurrency: 3, discard: true }
         );
-
-      const hashed = (bytes: Uint8Array) =>
-        digest.digestHex(Digest.sha256, bytes).pipe(
-          Effect.map((hex) => ({
-            bytes,
-            expected: {
-              bytes: ByteCount.make(bytes.length),
-              sha256: Sha256.make(hex),
-            },
-          }))
-        );
-
-      const putFile = (file: {
-        readonly key: BlobKey;
-        readonly bytes: Uint8Array;
-        readonly expected: Expected;
-      }) => publicBlobs.put(file.key, Stream.make(file.bytes), file.expected);
-
-      const pageFile = (
-        page: GalleryPageValue,
-        number: number,
-        revision: number
-      ) =>
-        hashed(
-          encodeGalleryPage(revision === 0 ? page : { ...page, revision })
-        ).pipe(
-          Effect.map((file) => ({
-            ...file,
-            key: galleryPageKey(number, file.expected.sha256),
-            number,
-            page,
-            revision,
-          }))
-        );
-
-      // A key recorded for removal is never named again: its page takes the next revision, which changes its bytes and so its key. Writers that read one gallery version read the same records, so they name the same keys.
-      const pageFiles = Effect.fnUntraced(function* pageFiles(
-        pages: readonly GalleryPageValue[]
-      ) {
-        let files = yield* Effect.all(
-          pages.map((page, index) => pageFile(page, index + 1, 0))
-        );
-        let removed = yield* ledger.removedPages(files.map((file) => file.key));
-        while (removed.size > 0) {
-          const stale = removed;
-          const bumped = yield* Effect.forEach(
-            files.filter((file) => stale.has(file.key)),
-            (file) => pageFile(file.page, file.number, file.revision + 1)
-          );
-          const byNumber = new Map(bumped.map((file) => [file.number, file]));
-          files = files.map((file) => byNumber.get(file.number) ?? file);
-          removed = yield* ledger.removedPages(bumped.map((file) => file.key));
-        }
-        return files;
-      });
-
-      // Another call can change D1 between this read and these writes, and its own writes can land between them; write again until no change slipped in. Pages go before the index that names them. A writer removes a page only after it records the key in D1 in one statement with its version check, so a newer writer either sees the record and names other keys, or moved the version first and the record fails.
-      const writeGallery = Effect.gen(function* writeGallery() {
-        let written: number;
-        let current: number;
-        do {
-          written = yield* ledger.galleryVersion;
-          const entries = yield* ledger.published;
-          const pages = yield* pageFiles(galleryPages(entries, pageSize));
-          const index = yield* hashed(
-            encodeGalleryIndex(
-              galleryIndex(
-                { pageSize, pages: pages.map((page) => page.key) },
-                entries.length,
-                yield* DateTime.now
-              )
-            )
-          );
-          const stored = yield* publicBlobs.list(GALLERY_PAGES_PREFIX);
-          const storedKeys = new Set(stored);
-          yield* Effect.forEach(
-            pages.filter((page) => !storedKeys.has(page.key)),
-            putFile,
-            { concurrency: 3, discard: true }
-          );
-          yield* putFile({ ...index, key: GALLERY_INDEX_KEY });
-          const listed = new Set(pages.map((page) => page.key));
-          const unlisted = stored.filter((key) => !listed.has(key));
-          if (unlisted.length > 0) {
-            const recorded = yield* ledger.recordRemovedPages(
-              unlisted,
-              written
-            );
-            const removable = unlisted.filter((key) => recorded.has(key));
-            if (removable.length > 0) {
-              yield* publicBlobs.remove(removable);
-            }
-          }
-          current = yield* ledger.galleryVersion;
-        } while (current !== written);
-      }).pipe(
-        Effect.catchTag("BlobRejected", (cause) =>
-          Effect.fail(new BlobUnavailable({ cause, operation: "gallery.put" }))
-        )
-      );
 
       const removePublicCopies = (photoId: PhotoId) =>
         publicBlobs
@@ -304,7 +167,7 @@ export class Publishing extends Context.Service<
             return yield* publish(photoId, details);
           }
           yield* keepCopiesWhilePublished(photoId, marked.value.manifest);
-          yield* writeGallery.pipe(storage);
+          yield* writeGallery;
           return publishedView(marked.value);
         }).pipe(
           Effect.withSpan("Publishing.publish"),
@@ -320,7 +183,7 @@ export class Publishing extends Context.Service<
         Effect.gen(function* unpublishPhoto() {
           yield* requireFinalized(photoId);
           yield* ledger.markUnpublishing(photoId).pipe(storage);
-          yield* writeGallery.pipe(storage);
+          yield* writeGallery;
           // A draft runs this too: a publish that copied but failed to mark can leave unlisted copies.
           yield* removePublicCopies(photoId).pipe(storage);
           const marked = yield* ledger.markPrivate(photoId).pipe(storage);

@@ -1,5 +1,6 @@
 use photo_upload_client::{
-    ApiError, BeginRequest, Exposure, GalleryIndex, GalleryPage, PhotoDetails, PhotoPage, PhotoView,
+    ApiError, BeginRequest, Exposure, GalleryIndex, GalleryPage, PhotoDetails, PhotoPage,
+    PhotoTags, PhotoView, Tag, TagList,
 };
 use serde_json::{Value, from_value, json, to_value};
 
@@ -20,6 +21,13 @@ fn shared_views_and_requests_round_trip() {
     assert_eq!(to_value(publish).unwrap(), fixtures["publish"]);
     let page: PhotoPage = from_value(fixtures["page"].clone()).unwrap();
     assert_eq!(to_value(page).unwrap(), fixtures["page"]);
+    let tags = &fixtures["tags"];
+    let tag: Tag = from_value(tags["tag"].clone()).unwrap();
+    assert_eq!(to_value(tag).unwrap(), tags["tag"]);
+    let list: TagList = from_value(tags["list"].clone()).unwrap();
+    assert_eq!(to_value(list).unwrap(), tags["list"]);
+    let photo: PhotoTags = from_value(tags["photo"].clone()).unwrap();
+    assert_eq!(to_value(photo).unwrap(), tags["photo"]);
 }
 
 #[test]
@@ -29,6 +37,7 @@ fn shared_gallery_index_and_page_round_trip() {
     let index: GalleryIndex = from_value(gallery["index"].clone()).unwrap();
     assert_eq!(index.version, 2);
     assert_eq!(index.lists.all.pages.len(), 1);
+    assert!(index.lists.other.contains_key("tags/1"));
     assert_eq!(to_value(index).unwrap(), gallery["index"]);
     let page: GalleryPage = from_value(gallery["page"].clone()).unwrap();
     assert_eq!(to_value(page).unwrap(), gallery["page"]);

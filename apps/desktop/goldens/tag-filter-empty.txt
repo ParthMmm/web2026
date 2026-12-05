@@ -1,0 +1,86 @@
+kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
+ window	group	window	-	-	-	0,0,1200,820	#060606ff	-	1.00
+  title-bar	toolbar	title-bar	-	-	-	0,0,1200,44	#0d0d0dff	-	1.00
+   toggle-sidebar	button	toggle-sidebar	Hide sidebar (⌃⌘S)	-	Hide sidebar (⌃⌘S)	12,10,24,24	#ffffff1c	-	1.00
+    icon	icon	icon	-	-	-	16,14,16,16	#00000000	#edededff	1.00
+   title	group	title	-	-	-	248,12.6,56,18.8	#00000000	-	1.00
+    #0	text	-	-	Night	-	248,12.6,40,18.8	#00000000	#edededff	1.00
+    photo-count	text	photo-count	-	0	-	296,14.5,8,15	#00000000	#7f7f7fff	1.00
+   #2	group	-	-	-	-	304,22,570,0	#00000000	-	1.00
+   title-bar-commands	group	title-bar-commands	-	-	-	874,10,316,24	#00000000	-	1.00
+    zoom	group	zoom	-	-	-	874,10,132,24	#00000000	-	1.00
+     zoom-out	button	zoom-out	Smaller photos (⌘−)	-	Smaller photos (⌘−)	874,12,20,20	#00000000	-	1.00
+      icon	icon	icon	-	-	-	876,14,16,16	#00000000	#9a9a9aff	1.00
+     zoom-slider	slider	zoom-slider	Photo size	-	Photo size (⌘+ and ⌘−)	896,10,88,24	#00000000	-	1.00
+      #0	group	-	-	-	-	896,20,88,4	#ffffff24	-	1.00
+      #1	group	-	-	-	-	896,20,23.2,4	#9a9a9aff	-	1.00
+      zoom-knob	group	zoom-knob	-	-	-	913.2,16,12,12	#f2f2f2ff	-	1.00
+     zoom-in	button	zoom-in	Larger photos (⌘+)	-	Larger photos (⌘+)	986,12,20,20	#00000000	-	1.00
+      icon	icon	icon	-	-	-	988,14,16,16	#00000000	#9a9a9aff	1.00
+    toggle-info	button	toggle-info	Hide info (⌘I)	-	Hide info (⌘I)	1018,10,24,24	#ffffff1c	-	1.00
+     icon	icon	icon	-	-	-	1022,14,16,16	#00000000	#edededff	1.00
+    performance-toggle	button	performance-toggle	Show performance (⌥⌘P)	-	Show performance (⌥⌘P)	1048,10,24,24	#00000000	-	1.00
+     icon	icon	icon	-	-	-	1052,14,16,16	#00000000	#9a9a9aff	1.00
+    #3	group	-	-	-	-	1082,14,1,16	#ffffff14	-	1.00
+    import	group	import	-	-	-	1093,10,97,24	#e5483aff	-	1.00
+     import-files	button	import-files	Import	-	Import files or folders (⌘O)	1093,10,75,24	#00000000	-	1.00
+      #0	icon	-	-	-	-	1101,15,14,14	#00000000	#ffffffff	1.00
+      #1	text	-	-	Import	-	1119,12,41,20	#00000000	#ffffffff	1.00
+     import-more	button	import-more	More import sources	-	-	1168,10,22,24	#00000000	-	1.00
+      #0	icon	-	-	-	-	1173,16,12,12	#00000000	#ffffffff	1.00
+  panes	group	panes	-	-	-	0,44,1200,752	#00000000	-	1.00
+   sidebar-pane	group	sidebar-pane	-	-	-	0,44,232,752	#0d0d0dff	-	1.00
+    sidebar	group	sidebar	-	-	-	0,52,232,744	#00000000	-	1.00
+     sidebar-scroll	group	sidebar-scroll	-	-	-	0,52,232,704	#00000000	-	1.00
+      sidebar-list	list	sidebar-list	Library	-	-	0,52,232,244	#00000000	-	1.00
+       library	group	library	Library	-	-	8,52,216,118	#00000000	-	1.00
+        section-header	heading	section-header	Library	-	-	8,52,216,28	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,59,40,18	#00000000	-	1.00
+          #0	text	-	-	Library	-	16,59,40,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	56,68,160,0	#00000000	-	1.00
+        all-photos	listitem	all-photos	All photos	-	-	8,82,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,88,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	All photos	-	38,86,158,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	24	-	202,90,14,12	#00000000	#7f7f7fff	1.00
+        drafts	listitem	drafts	Drafts	-	-	8,112,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,118,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Drafts	-	38,116,165,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	6	-	209,120,7,12	#00000000	#7f7f7fff	1.00
+        published	listitem	published	Published	-	-	8,142,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,148,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Published	-	38,146,165,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	2	-	209,150,7,12	#00000000	#7f7f7fff	1.00
+       tags	group	tags	Tags	-	-	8,170,216,118	#00000000	-	1.00
+        section-header	heading	section-header	Tags	-	-	8,170,216,28	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,177,27,18	#00000000	-	1.00
+          #0	text	-	-	Tags	-	16,177,27,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	43,186,173,0	#00000000	-	1.00
+        sidebar-tag-coast	listitem	sidebar-tag-coast	Coast	-	-	8,200,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,206,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Coast	-	38,204,165,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	2	-	209,208,7,12	#00000000	#7f7f7fff	1.00
+        sidebar-tag-lisbon	listitem	sidebar-tag-lisbon	Lisbon	-	-	8,230,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,236,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Lisbon	-	38,234,165,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	3	-	209,238,7,12	#00000000	#7f7f7fff	1.00
+        sidebar-tag-trams	listitem	sidebar-tag-trams	Trams	-	-	8,260,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,266,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Trams	-	38,264,165,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	2	-	209,268,7,12	#00000000	#7f7f7fff	1.00
+     sidebar-footer	group	sidebar-footer	-	-	-	0,756,232,40	#00000000	-	1.00
+      library-size	group	library-size	-	-	-	8,764,216,24	#00000000	-	1.00
+       #0	icon	-	-	-	-	16,769,14,14	#00000000	#7f7f7fff	1.00
+       #1	group	-	-	-	-	38,764,158,24	#00000000	-	1.00
+        #0	text	-	-	275 MB of originals	-	38,764,158,12	#00000000	#9a9a9aff	1.00
+        #1	text	-	-	Left where they are, not copied	-	38,776,158,12	#00000000	#7f7f7fff	1.00
+   grid-region	group	grid-region	-	-	-	232,44,668,752	#060606ff	-	1.00
+    #0	group	-	-	-	-	232,44,668,752	#00000000	-	1.00
+     #0	text	-	-	No photos with this tag. Add it to a photo in the inspector.	-	394,410,344,20	#00000000	#9a9a9aff	1.00
+   inspector	group	inspector	-	-	-	900,44,300,752	#0d0d0dff	-	1.00
+    inspector-header	group	inspector-header	-	-	-	900,44,300,44	#00000000	-	1.00
+     #0	text	-	-	Info	-	916,58.5,22,15	#00000000	#9a9a9aff	1.00
+    #1	group	-	-	-	-	900,88,300,708	#00000000	-	1.00
+     #0	icon	-	-	-	-	1038,416,24,24	#00000000	#7f7f7fff	1.00
+     #1	text	-	-	Select a photo	-	1006.5,448,87,20	#00000000	#9a9a9aff	1.00
+  status-bar	group	status-bar	-	-	-	0,796,1200,24	#0d0d0dff	-	1.00
+   status	text	status	-	0 photos	-	14,800.8,1172,14.4	#00000000	#9a9a9aff	1.00

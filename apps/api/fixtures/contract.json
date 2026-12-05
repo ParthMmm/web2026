@@ -289,6 +289,13 @@
         "_tag": "StorageUnavailable",
         "operation": "put"
       }
+    },
+    {
+      "status": 404,
+      "body": {
+        "_tag": "TagNotFound",
+        "tagIds": [7]
+      }
     }
   ],
   "invalidBegins": [
@@ -512,5 +519,35 @@
         "publishedAt": "2026-11-11T09:30:00.000Z"
       }
     ]
+  },
+  "tags": {
+    "tag": {
+      "id": 3,
+      "label": "Street Photos"
+    },
+    "list": {
+      "tags": [
+        {
+          "id": 1,
+          "label": "Film"
+        },
+        {
+          "id": 3,
+          "label": "Street Photos"
+        }
+      ]
+    },
+    "photo": {
+      "photoId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tags": [
+        {
+          "id": 1,
+          "label": "Film"
+        }
+      ]
+    },
+    "set": {
+      "tagIds": [1, 3]
+    }
   }
 }

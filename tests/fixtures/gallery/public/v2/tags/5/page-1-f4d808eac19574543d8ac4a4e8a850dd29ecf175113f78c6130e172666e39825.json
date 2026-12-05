@@ -1,0 +1,37 @@
+{
+  "photos": [
+    {
+      "alt": "A low orange sun over a green field",
+      "capturedAt": "2026:10:03 07:41:12",
+      "film": "Portra 400",
+      "camera": "FUJIFILM X-T5",
+      "exposure": {
+        "denominator": 250,
+        "numerator": 1
+      },
+      "fNumber": 2.8,
+      "focalLengthMm": 35.6,
+      "iso": 400,
+      "lens": "XF16-55mmF2.8 R LM WR",
+      "id": "e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977",
+      "publishedAt": "2026-11-10T18:04:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 800,
+          "path": "photos/e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977/w1200-fe722a2bff9fe9667a3a8365ba617c9e7d887bf7199712b1dbd141b783b7f570.webp",
+          "width": 1200
+        },
+        "w2400": {
+          "height": 1600,
+          "path": "photos/e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977/w2400-10f4da7fa96851921b4486586e00eddc77b072861e9577d3bdc1c6eaa5510887.webp",
+          "width": 2400
+        },
+        "w480": {
+          "height": 320,
+          "path": "photos/e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977/w480-c5c1ae0961e8701ddba93b00327ca860dd4a575d551fd86ba03e5f8060d141e8.webp",
+          "width": 480
+        }
+      }
+    }
+  ]
+}

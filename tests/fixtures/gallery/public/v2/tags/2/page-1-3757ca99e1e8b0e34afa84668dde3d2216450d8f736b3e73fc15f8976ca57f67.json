@@ -1,0 +1,87 @@
+{
+  "photos": [
+    {
+      "alt": "A low orange sun over a green field",
+      "capturedAt": "2026:10:03 07:41:12",
+      "film": "Portra 400",
+      "camera": "FUJIFILM X-T5",
+      "exposure": {
+        "denominator": 250,
+        "numerator": 1
+      },
+      "fNumber": 2.8,
+      "focalLengthMm": 35.6,
+      "iso": 400,
+      "lens": "XF16-55mmF2.8 R LM WR",
+      "id": "e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977",
+      "publishedAt": "2026-11-10T18:04:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 800,
+          "path": "photos/e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977/w1200-fe722a2bff9fe9667a3a8365ba617c9e7d887bf7199712b1dbd141b783b7f570.webp",
+          "width": 1200
+        },
+        "w2400": {
+          "height": 1600,
+          "path": "photos/e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977/w2400-10f4da7fa96851921b4486586e00eddc77b072861e9577d3bdc1c6eaa5510887.webp",
+          "width": 2400
+        },
+        "w480": {
+          "height": 320,
+          "path": "photos/e5a2947c27bfa1962d73ddb99c2a5eba51aea9b9f5a02890386c3be06cf10977/w480-c5c1ae0961e8701ddba93b00327ca860dd4a575d551fd86ba03e5f8060d141e8.webp",
+          "width": 480
+        }
+      }
+    },
+    {
+      "capturedAt": "2026:09:21 18:02:45",
+      "film": "HP5 Plus",
+      "exposure": {
+        "denominator": 2,
+        "numerator": 5
+      },
+      "fNumber": 8,
+      "id": "85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099",
+      "publishedAt": "2026-11-09T09:30:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 1200,
+          "path": "photos/85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099/w1200-d2a88844fa7891e8b5570eac2d60fa70d7973da6ba00e38a9601f7038fcde3e6.webp",
+          "width": 800
+        },
+        "w2400": {
+          "height": 2400,
+          "path": "photos/85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099/w2400-438020dd36875070980880a914ba7435b91e0d8efafbb6647ec93b8f22770737.webp",
+          "width": 1600
+        },
+        "w480": {
+          "height": 480,
+          "path": "photos/85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099/w480-6d696f98004f664a729f2cf8c471fd7d6b686e6da723ee1d747d0afd0d3adb53.webp",
+          "width": 320
+        }
+      }
+    },
+    {
+      "capturedAt": "2026:08:14 12:10:00",
+      "id": "871b3b8fe44ef95f9dc7754e7eb5296ea3c938e7278126074c8fecde809195c2",
+      "publishedAt": "2026-11-07T15:45:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 675,
+          "path": "photos/871b3b8fe44ef95f9dc7754e7eb5296ea3c938e7278126074c8fecde809195c2/w1200-fa3dab290c24bcbb5f08f914a116b1ebf5311928a004f3843cfc5b14a8f810d4.webp",
+          "width": 1200
+        },
+        "w2400": {
+          "height": 1350,
+          "path": "photos/871b3b8fe44ef95f9dc7754e7eb5296ea3c938e7278126074c8fecde809195c2/w2400-c8a187921269e89c219c7c4fa3fde7c79302bb542c2075ab097e261361204070.webp",
+          "width": 2400
+        },
+        "w480": {
+          "height": 270,
+          "path": "photos/871b3b8fe44ef95f9dc7754e7eb5296ea3c938e7278126074c8fecde809195c2/w480-70a46436e294375f6c44db806a56db2f50265beb3b1b4b0e3fbac198df67ab53.webp",
+          "width": 480
+        }
+      }
+    }
+  ]
+}

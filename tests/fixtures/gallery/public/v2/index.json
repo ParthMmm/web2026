@@ -10,6 +10,25 @@
         "v2/all/page-3-233307375096df29f52c4f604cb95c0220116ec5645b88ded6b87d9048a351ee.json"
       ],
       "photoCount": 7
+    },
+    "tags/2": {
+      "pageCount": 2,
+      "pageSize": 3,
+      "pages": [
+        "v2/tags/2/page-1-3757ca99e1e8b0e34afa84668dde3d2216450d8f736b3e73fc15f8976ca57f67.json",
+        "v2/tags/2/page-2-3789b8a27307da2beacba0bfc881bad85b2bbdcadc7796d7201614fdb52ecbd2.json"
+      ],
+      "photoCount": 4,
+      "label": "Fields"
+    },
+    "tags/5": {
+      "pageCount": 1,
+      "pageSize": 3,
+      "pages": [
+        "v2/tags/5/page-1-f4d808eac19574543d8ac4a4e8a850dd29ecf175113f78c6130e172666e39825.json"
+      ],
+      "photoCount": 1,
+      "label": "Film"
     }
   },
   "version": 2

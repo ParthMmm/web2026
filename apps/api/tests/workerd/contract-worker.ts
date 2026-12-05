@@ -11,6 +11,7 @@ import { Blobs, PublicBlobs } from "../../src/photos/blobs.ts";
 import { Photos } from "../../src/photos/photos.ts";
 import { PublicGallery } from "../../src/photos/public-gallery.ts";
 import { Publishing } from "../../src/photos/publishing.ts";
+import { Tags } from "../../src/photos/tags.ts";
 import { blobsContract, contractKey } from "../support/blobs-contract.ts";
 import { testUploadUrls } from "../support/upload-urls.ts";
 import { photosScenarios } from "./scenarios.ts";
@@ -62,6 +63,7 @@ export default {
       const photos = Layer.mergeAll(
         Photos.layer,
         Publishing.layer,
+        Tags.layer,
         PublicGallery.layer
       ).pipe(
         Layer.provideMerge(blobs),

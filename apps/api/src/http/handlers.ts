@@ -7,6 +7,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { Photos } from "../photos/photos.ts";
 import type { PublicGallery } from "../photos/public-gallery.ts";
 import { Publishing } from "../photos/publishing.ts";
+import { Tags } from "../photos/tags.ts";
 import { Api } from "./contract.ts";
 import { galleryRoutes } from "./gallery-routes.ts";
 import { ownerTokenAuth } from "./owner-auth.ts";
@@ -38,18 +39,33 @@ const PhotosHandlers = HttpApiBuilder.group(
   })
 );
 
+const TagsHandlers = HttpApiBuilder.group(
+  Api,
+  "tags",
+  Effect.fn(function* handleTags(handlers) {
+    const tags = yield* Tags;
+    return handlers.handleAll({
+      create: ({ payload }) => tags.create(payload.label),
+      list: () => tags.list,
+      ofPhoto: ({ params }) => tags.ofPhoto(params.photoId),
+      remove: ({ params }) => tags.remove(params.photoId, params.tagId),
+      set: ({ params, payload }) => tags.set(params.photoId, payload.tagIds),
+    });
+  })
+);
+
 /**
  * The owner's API and the public gallery routes on one router. The gallery
  * gets only its own layer, which reads only the public bucket.
  */
 export const photosApp = <E, G>(
-  owner: Layer.Layer<Photos | Publishing, E, Digest.Digest>,
+  owner: Layer.Layer<Photos | Publishing | Tags, E, Digest.Digest>,
   gallery: Layer.Layer<PublicGallery, G, Digest.Digest>,
   ownerToken: Redacted.Redacted<string>
 ) =>
   Layer.mergeAll(
     HttpApiBuilder.layer(Api).pipe(
-      Layer.provide(PhotosHandlers),
+      Layer.provide([PhotosHandlers, TagsHandlers]),
       Layer.provide([owner, ownerTokenAuth(ownerToken), requestLog])
     ),
     galleryRoutes.pipe(Layer.provide(gallery))

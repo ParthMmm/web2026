@@ -198,14 +198,18 @@ pub struct GalleryList {
     pub photo_count: u32,
 }
 
-/// The lists the gallery index names. A later version adds lists; this client ignores them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The lists the gallery index names: `all`, and `tags/<id>` for each tag a published photo
+/// carries. This client reads only `all`; it keeps every other list as JSON, so a list a later
+/// version adds never fails a read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GalleryLists {
     pub all: GalleryList,
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// The public gallery index, version 2.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GalleryIndex {
     pub generated_at: String,
@@ -217,6 +221,27 @@ pub struct GalleryIndex {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GalleryPage {
     pub photos: Vec<GalleryPhoto>,
+}
+
+/// One of the owner's tags. Labels match without case, with runs of white space as one space.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tag {
+    pub id: u64,
+    pub label: String,
+}
+
+/// Every tag, ordered by label without case.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TagList {
+    pub tags: Vec<Tag>,
+}
+
+/// A photo's tags, ordered by label without case.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoTags {
+    pub photo_id: String,
+    pub tags: Vec<Tag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -280,6 +305,9 @@ pub enum ApiError {
     },
     StorageUnavailable {
         operation: String,
+    },
+    TagNotFound {
+        tag_ids: Vec<u64>,
     },
 }
 
@@ -483,6 +511,38 @@ impl Client {
     pub fn unpublish(&self, photo_id: &str) -> Result<PhotoView, ClientError> {
         let url = self.url(&format!("/v1/photos/{photo_id}/unpublish"));
         decode(self.send(|| Ok(self.http.post(&url)))?)
+    }
+
+    /// The tag with `label`, made when no tag has that label yet.
+    pub fn create_tag(&self, label: &str) -> Result<Tag, ClientError> {
+        let body = serde_json::json!({ "label": label });
+        decode(self.send(|| Ok(self.http.post(self.url("/v1/tags")).json(&body)))?)
+    }
+
+    pub fn tags(&self) -> Result<TagList, ClientError> {
+        decode(self.send(|| Ok(self.http.get(self.url("/v1/tags"))))?)
+    }
+
+    pub fn photo_tags(&self, photo_id: &str) -> Result<PhotoTags, ClientError> {
+        let url = self.url(&format!("/v1/photos/{photo_id}/tags"));
+        decode(self.send(|| Ok(self.http.get(&url)))?)
+    }
+
+    /// Makes the photo carry exactly `tag_ids`. A published photo's gallery lists change before
+    /// the answer.
+    pub fn set_photo_tags(
+        &self,
+        photo_id: &str,
+        tag_ids: &[u64],
+    ) -> Result<PhotoTags, ClientError> {
+        let url = self.url(&format!("/v1/photos/{photo_id}/tags"));
+        let body = serde_json::json!({ "tagIds": tag_ids });
+        decode(self.send(|| Ok(self.http.put(&url).json(&body)))?)
+    }
+
+    pub fn remove_photo_tag(&self, photo_id: &str, tag_id: u64) -> Result<PhotoTags, ClientError> {
+        let url = self.url(&format!("/v1/photos/{photo_id}/tags/{tag_id}"));
+        decode(self.send(|| Ok(self.http.delete(&url)))?)
     }
 
     /// One page of every photo in photo ID order. `limit` is 1 to 200; the API defaults to 100.

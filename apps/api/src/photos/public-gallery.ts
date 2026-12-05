@@ -13,6 +13,7 @@ import {
   GALLERY_PAGE_SIZE,
   galleryIndex,
 } from "./gallery-manifest.ts";
+import type { GalleryListKey } from "./gallery-manifest.ts";
 import {
   GALLERY_INDEX_KEY,
   galleryPageKey,
@@ -26,8 +27,9 @@ export class PublicGallery extends Context.Service<
   {
     /** The gallery index; an index with no pages before the first publish. */
     readonly index: Effect.Effect<BlobBody, StorageUnavailable>;
-    /** Page `number` of the `all` list, counted from 1, or null when the bucket holds no page of that number and hash. */
+    /** Page `number` of `list`, counted from 1, or null when the bucket holds no page of that list, number and hash. */
     readonly page: (
+      list: GalleryListKey,
       number: number,
       sha256: Sha256
     ) => Effect.Effect<BlobBody | null, StorageUnavailable>;
@@ -47,7 +49,11 @@ export class PublicGallery extends Context.Service<
         const emptyGallery = DateTime.now.pipe(
           Effect.map((now) => {
             const bytes = encodeGalleryIndex(
-              galleryIndex({ pageSize: GALLERY_PAGE_SIZE, pages: [] }, 0, now)
+              galleryIndex(
+                { pageSize: GALLERY_PAGE_SIZE, pages: [], photoCount: 0 },
+                [],
+                now
+              )
             );
             return { body: Stream.make(bytes), size: bytes.length };
           })
@@ -60,8 +66,8 @@ export class PublicGallery extends Context.Service<
           storage
         );
 
-        const page = (number: number, sha256: Sha256) =>
-          blobs.read(galleryPageKey(number, sha256)).pipe(storage);
+        const page = (list: GalleryListKey, number: number, sha256: Sha256) =>
+          blobs.read(galleryPageKey(list, number, sha256)).pipe(storage);
 
         const derivative = (
           photoId: PhotoId,

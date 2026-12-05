@@ -18,6 +18,7 @@ const STEPS: usize = 3;
 const STEP: f64 = 0.5;
 
 mod cloud;
+mod tags;
 
 fn window(apply: fn(&mut Gallery)) -> Runtime<Gallery> {
     let mut gallery = Gallery::demo();

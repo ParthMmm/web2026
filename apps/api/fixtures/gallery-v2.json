@@ -9,6 +9,15 @@
           "v2/all/page-1-38d130f6d681d5e42fdfe3510ac01def01370b19b86325622b03ca5aed123caf.json"
         ],
         "photoCount": 2
+      },
+      "tags/1": {
+        "pageCount": 1,
+        "pageSize": 48,
+        "pages": [
+          "v2/tags/1/page-1-38d130f6d681d5e42fdfe3510ac01def01370b19b86325622b03ca5aed123caf.json"
+        ],
+        "photoCount": 2,
+        "label": "Sea"
       }
     },
     "version": 2

@@ -2,7 +2,8 @@
    the gallery index and its first page, fills the grid, adds the next page
    as the grid nears its end, and runs the larger view: a modal <dialog> with
    Left, Right, Home, End, Escape and a touch swipe, whose URL is
-   `/photos/#<id>`. */
+   `/photos/#<id>`. Above the grid, a radio group of the index's tags
+   narrows the grid to one tag's photos, named in the URL as `?tag=<id>`. */
 
 import type { Photo } from "../lib/gallery";
 import {
@@ -23,6 +24,13 @@ import type { Feed, GallerySource } from "../lib/gallery-feed";
 import { indexOf, pageOf } from "../lib/gallery-manifest";
 import { createPager } from "../lib/gallery-pager";
 import type { NearWatcher, Pager } from "../lib/gallery-pager";
+import {
+  choiceStep,
+  emptyMessage,
+  listFromSearch,
+  searchFor,
+} from "../lib/gallery-tags";
+import type { ListKey, TagChoice } from "../lib/gallery-tags";
 
 const LOAD_TIMEOUT_MS = 15_000;
 /** The next page loads once the last tile is within half a screen of view. */
@@ -42,8 +50,7 @@ const KEY_STEPS = new Map([
 
 type State = "loading" | "ready" | "empty" | "failed";
 
-const MESSAGES: Record<Exclude<State, "ready">, string> = {
-  empty: "No photos yet.",
+const MESSAGES: Record<Exclude<State, "ready" | "empty">, string> = {
   failed: "The photos didn’t load.",
   loading: "Loading photos…",
 };
@@ -58,7 +65,12 @@ const part = <T extends Element>(root: ParentNode, selector: string): T => {
 
 const INDEX_PATH = "v2/index.json";
 
-const gallerySource = (base: string): GallerySource => {
+/** Reads the list `chosen()` names, and hands each index's tags to `onTags`. */
+const gallerySource = (
+  base: string,
+  chosen: () => ListKey,
+  onTags: (tags: TagChoice[]) => void
+): GallerySource => {
   const read = async <T>(
     path: string,
     fresh: boolean,
@@ -75,7 +87,14 @@ const gallerySource = (base: string): GallerySource => {
     }
   };
   return {
-    index: (fresh) => read(INDEX_PATH, fresh, indexOf),
+    index: (fresh) =>
+      read(INDEX_PATH, fresh, async (response) => {
+        const parsed = await indexOf(response, chosen());
+        if (parsed !== null) {
+          onTags(parsed.tags);
+        }
+        return parsed?.index ?? null;
+      }),
     page: (path) => read(path, false, pageOf),
   };
 };
@@ -129,8 +148,19 @@ export const mountGallery = (root: HTMLElement): void => {
   const close = part<HTMLButtonElement>(viewer, ".close");
   const moreFailed = part<HTMLElement>(root, ".more-failed");
   const retryMore = part<HTMLButtonElement>(moreFailed, ".retry");
+  const tagGroup = part<HTMLElement>(root, ".tags");
 
-  const source = gallerySource(base);
+  let list: ListKey = listFromSearch(location.search);
+  let tags: TagChoice[] = [];
+  /** Each choice's button, and the list it shows. */
+  let choices: { button: HTMLButtonElement; list: ListKey }[] = [];
+  const source = gallerySource(
+    base,
+    () => list,
+    (listed) => {
+      tags = listed;
+    }
+  );
   let feed: Feed = createFeed(source);
   let pager: Pager | null = null;
   let tiles: HTMLAnchorElement[] = [];
@@ -139,13 +169,22 @@ export const mountGallery = (root: HTMLElement): void => {
   let touch: { id: number; x: number; y: number } | null = null;
   let swiped = false;
 
+  const readyMessage = () => {
+    const total = feed.photoCount;
+    const counted = `${total} ${total === 1 ? "photo" : "photos"}`;
+    const tag = tags.find((choice) => choice.list === list);
+    return tag === undefined ? counted : `${counted} tagged ${tag.label}`;
+  };
+
   const setState = (state: State) => {
     root.dataset.state = state;
-    const total = feed.photoCount;
-    status.textContent =
-      state === "ready"
-        ? `${total} ${total === 1 ? "photo" : "photos"}`
-        : MESSAGES[state];
+    if (state === "ready") {
+      status.textContent = readyMessage();
+    } else if (state === "empty") {
+      status.textContent = emptyMessage(list);
+    } else {
+      status.textContent = MESSAGES[state];
+    }
     grid.hidden = state !== "ready";
     retry.hidden = state !== "failed";
   };
@@ -234,6 +273,42 @@ export const mountGallery = (root: HTMLElement): void => {
 
   const loadMore = async (): Promise<boolean> => (await pager?.more()) ?? false;
 
+  /* One choice is checked and in the tab order, as in any radio group. A
+     link to a tag the index no longer lists checks none, so All takes the
+     tab stop. */
+  const markChosen = () => {
+    const checked = choices.findIndex((choice) => choice.list === list);
+    for (const [index, { button }] of choices.entries()) {
+      button.ariaChecked = String(index === checked);
+      button.tabIndex = index === Math.max(checked, 0) ? 0 : -1;
+    }
+  };
+
+  /* The choices follow the latest index; they are rebuilt only when its tags
+     change, so a choice keeps focus while its photos load. */
+  const showTags = () => {
+    const wanted = [{ label: "All", list: "all" as const }, ...tags];
+    const same =
+      wanted.length === choices.length &&
+      wanted.every(
+        (tag, index) =>
+          choices[index]?.list === tag.list &&
+          choices[index]?.button.textContent === tag.label
+      );
+    if (!same) {
+      choices = wanted.map((tag) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.role = "radio";
+        button.textContent = tag.label;
+        return { button, list: tag.list };
+      });
+      tagGroup.replaceChildren(...choices.map(({ button }) => button));
+    }
+    tagGroup.hidden = tags.length === 0 && list === "all";
+    markChosen();
+  };
+
   /* Loads pages while `wanted` holds and the gallery has more. */
   const loadWhile = async (wanted: () => boolean): Promise<void> => {
     // oxlint-disable-next-line no-await-in-loop -- each page depends on the one before
@@ -268,7 +343,8 @@ export const mountGallery = (root: HTMLElement): void => {
   };
 
   const load = async () => {
-    feed = createFeed(source);
+    const started = createFeed(source);
+    feed = started;
     pager?.stop();
     pager = createPager({
       addTiles,
@@ -283,13 +359,54 @@ export const mountGallery = (root: HTMLElement): void => {
     grid.replaceChildren();
     moreFailed.hidden = true;
     setState("loading");
-    if (!(await pager.start())) {
+    const loaded = await pager.start();
+    /* A newer choice started its own load; this one's answer is stale. */
+    if (feed !== started) {
+      return;
+    }
+    if (!loaded) {
       setState("failed");
       return;
     }
+    showTags();
     setState(feed.photos.length === 0 ? "empty" : "ready");
     openFromHash();
   };
+
+  /* Choosing a tag keeps the URL in step, so the filtered gallery is a link
+     and Back leaves the page as before. */
+  const choose = (chosen: ListKey) => {
+    if (chosen === list) {
+      return;
+    }
+    list = chosen;
+    history.replaceState(null, "", `${location.pathname}${searchFor(list)}`);
+    markChosen();
+    load();
+  };
+
+  tagGroup.addEventListener("click", (event) => {
+    const clicked = choices.find(
+      ({ button }) =>
+        event.target instanceof Node && button.contains(event.target)
+    );
+    if (clicked !== undefined) {
+      choose(clicked.list);
+    }
+  });
+  tagGroup.addEventListener("keydown", (event) => {
+    const from = choices.findIndex(
+      ({ button }) => button === document.activeElement
+    );
+    const to = choiceStep(event.key, Math.max(from, 0), choices.length);
+    const target = to === null ? undefined : choices[to];
+    if (target === undefined) {
+      return;
+    }
+    event.preventDefault();
+    target.button.focus();
+    choose(target.list);
+  });
 
   large.addEventListener("load", () => {
     large.style.backgroundImage = "";

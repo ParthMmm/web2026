@@ -6,6 +6,7 @@ mod description;
 mod events;
 mod import;
 mod selection;
+mod tags;
 
 use super::{
     MenuState,
@@ -24,7 +25,7 @@ pub(super) use cloud::{UploadRun, failure_of};
 pub(super) use description::{DescriptionEdit, description_length};
 use import::PendingImport;
 use rune::{AppHandle, ImageCache, Tx, Waker};
-pub(super) use selection::Destination;
+pub(super) use selection::{Destination, TagName};
 use std::{
     cell::RefCell,
     ops::Range,
@@ -33,6 +34,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+pub(super) use tags::TagInput;
 
 const THUMBNAIL_CACHE_LIMIT: usize = 160;
 const BENCHMARK_THUMBNAIL_CACHE_LIMIT: usize = 64;
@@ -188,6 +190,7 @@ pub struct Gallery {
     pub(super) cloud_paused: bool,
     /// The focused photo's description as the inspector edits it.
     pub(super) description: DescriptionEdit,
+    pub(super) tag_input: TagInput,
     pub(super) status: String,
     pub(super) picking: bool,
     /// The performance panel's line while it shows.
@@ -304,6 +307,7 @@ impl Gallery {
             uploads: None,
             cloud_paused: false,
             description: DescriptionEdit::default(),
+            tag_input: TagInput::default(),
             status: String::new(),
             picking: false,
             performance: None,
