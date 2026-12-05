@@ -12,7 +12,7 @@ const ROOT = path.join(import.meta.dir, "public");
 const PREFIX = "/gallery/";
 const PORT = 8787;
 const SERVED =
-  /^(?:v2\/index\.json|v2\/(?:all|tags\/[1-9]\d*)\/page-\d+-[0-9a-f]{64}\.json|photos\/[0-9a-f]{64}\/w(?:480|1200|2400)-[0-9a-f]{64}\.webp)$/u;
+  /^(?:v2\/index\.json|v2\/(?:all|(?:tags|albums)\/[1-9]\d*)\/page-\d+-[0-9a-f]{64}\.json|photos\/[0-9a-f]{64}\/w(?:480|1200|2400)-[0-9a-f]{64}\.webp)$/u;
 
 const headers = (file: string) => ({
   "Access-Control-Allow-Origin": "*",

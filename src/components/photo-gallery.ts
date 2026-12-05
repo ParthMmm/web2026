@@ -2,8 +2,10 @@
    the gallery index and its first page, fills the grid, adds the next page
    as the grid nears its end, and runs the larger view: a modal <dialog> with
    Left, Right, Home, End, Escape and a touch swipe, whose URL is
-   `/photos/#<id>`. Above the grid, a radio group of the index's tags
-   narrows the grid to one tag's photos, named in the URL as `?tag=<id>`. */
+   `/photos/#<id>`. Above the grid, the index's albums show as links, and a
+   radio group of its tags narrows the grid to one tag's photos, named in the
+   URL as `?tag=<id>`. An album link shows that album's photos in the
+   owner's order, named in the URL as `?album=<id>`, with a link back. */
 
 import type { Photo } from "../lib/gallery";
 import {
@@ -27,10 +29,11 @@ import type { NearWatcher, Pager } from "../lib/gallery-pager";
 import {
   choiceStep,
   emptyMessage,
+  isAlbumList,
   listFromSearch,
   searchFor,
 } from "../lib/gallery-tags";
-import type { ListKey, TagChoice } from "../lib/gallery-tags";
+import type { AlbumChoice, ListKey, TagChoice } from "../lib/gallery-tags";
 
 const LOAD_TIMEOUT_MS = 15_000;
 /** The next page loads once the last tile is within half a screen of view. */
@@ -65,11 +68,17 @@ const part = <T extends Element>(root: ParentNode, selector: string): T => {
 
 const INDEX_PATH = "v2/index.json";
 
-/** Reads the list `chosen()` names, and hands each index's tags to `onTags`. */
+interface Listed {
+  tags: TagChoice[];
+  albums: AlbumChoice[];
+}
+
+/** Reads the list `chosen()` names, and hands each index's tags and albums
+    to `onListed`. */
 const gallerySource = (
   base: string,
   chosen: () => ListKey,
-  onTags: (tags: TagChoice[]) => void
+  onListed: (listed: Listed) => void
 ): GallerySource => {
   const read = async <T>(
     path: string,
@@ -91,7 +100,7 @@ const gallerySource = (
       read(INDEX_PATH, fresh, async (response) => {
         const parsed = await indexOf(response, chosen());
         if (parsed !== null) {
-          onTags(parsed.tags);
+          onListed(parsed);
         }
         return parsed?.index ?? null;
       }),
@@ -130,6 +139,40 @@ const tileImage = (base: string, photo: Photo, eager: boolean) => {
   return img;
 };
 
+/** An album's link: its cover, title and count. A plain link, so a modified
+    click opens the album in a new tab. */
+const albumLink = (base: string, album: AlbumChoice) => {
+  const link = document.createElement("a");
+  link.className = "album";
+  link.href = searchFor(album.list);
+  const img = document.createElement("img");
+  img.alt = "";
+  img.width = album.cover.width;
+  img.height = album.cover.height;
+  img.decoding = "async";
+  img.loading = "lazy";
+  img.src = imageUrl(base, album.cover);
+  const title = document.createElement("span");
+  title.className = "album-title";
+  title.textContent = album.title;
+  const count = document.createElement("span");
+  count.className = "album-count";
+  count.textContent = `${album.photoCount} ${album.photoCount === 1 ? "photo" : "photos"}`;
+  link.append(img, title, count);
+  const item = document.createElement("li");
+  item.append(link);
+  return { item, link };
+};
+
+/* An unmodified click on an album link, or on the link back, stays on the
+   page; a modified one opens the link as usual. */
+const followsInPage = (event: MouseEvent) =>
+  !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) &&
+  event.button === 0;
+
+const GRID_LABEL = "Photos, newest first";
+const ALBUM_GRID_LABEL = "Photos, in album order";
+
 export const mountGallery = (root: HTMLElement): void => {
   const base = root.dataset.galleryBase;
   if (base === undefined || base === "") {
@@ -149,16 +192,26 @@ export const mountGallery = (root: HTMLElement): void => {
   const moreFailed = part<HTMLElement>(root, ".more-failed");
   const retryMore = part<HTMLButtonElement>(moreFailed, ".retry");
   const tagGroup = part<HTMLElement>(root, ".tags");
+  const albumSection = part<HTMLElement>(root, ".albums");
+  const albumList = part<HTMLUListElement>(albumSection, "ul");
+  const albumHead = part<HTMLElement>(root, ".album-head");
+  const albumTitle = part<HTMLElement>(albumHead, ".album-name");
+  const backLink = part<HTMLAnchorElement>(albumHead, ".back");
 
   let list: ListKey = listFromSearch(location.search);
   let tags: TagChoice[] = [];
+  let albums: AlbumChoice[] = [];
+  /** Each album's link, and the list it opens. */
+  let albumLinks: { link: HTMLAnchorElement; list: ListKey }[] = [];
+  /** The album the reader came back from, whose link takes focus. */
+  let leftAlbum: ListKey | null = null;
   /** Each choice's button, and the list it shows. */
   let choices: { button: HTMLButtonElement; list: ListKey }[] = [];
   const source = gallerySource(
     base,
     () => list,
     (listed) => {
-      tags = listed;
+      ({ albums, tags } = listed);
     }
   );
   let feed: Feed = createFeed(source);
@@ -187,6 +240,40 @@ export const mountGallery = (root: HTMLElement): void => {
     }
     grid.hidden = state !== "ready";
     retry.hidden = state !== "failed";
+  };
+
+  /* Album links show beside every list but an album's own. They are rebuilt
+     only when the albums change, so a link keeps focus. */
+  const showAlbums = () => {
+    const inAlbum = isAlbumList(list);
+    const same =
+      albums.length === albumLinks.length &&
+      albums.every(
+        (album, index) =>
+          albumLinks[index]?.list === album.list &&
+          albumLinks[index]?.link.textContent?.startsWith(album.title)
+      );
+    if (!same) {
+      const built = albums.map((album) => ({
+        ...albumLink(base, album),
+        list: album.list,
+      }));
+      albumLinks = built.map(({ link, list: opens }) => ({
+        link,
+        list: opens,
+      }));
+      albumList.replaceChildren(...built.map(({ item }) => item));
+    }
+    albumSection.hidden = inAlbum || albums.length === 0;
+    albumHead.hidden = !inAlbum;
+    tagGroup.hidden ||= inAlbum;
+    grid.ariaLabel = inAlbum ? ALBUM_GRID_LABEL : GRID_LABEL;
+    albumTitle.textContent =
+      albums.find((album) => album.list === list)?.title ?? "Album";
+    if (leftAlbum !== null) {
+      albumLinks.find((album) => album.list === leftAlbum)?.link.focus();
+      leftAlbum = null;
+    }
   };
 
   const show = (index: number) => {
@@ -359,6 +446,7 @@ export const mountGallery = (root: HTMLElement): void => {
     grid.replaceChildren();
     moreFailed.hidden = true;
     setState("loading");
+    showAlbums();
     const loaded = await pager.start();
     /* A newer choice started its own load; this one's answer is stale. */
     if (feed !== started) {
@@ -369,21 +457,59 @@ export const mountGallery = (root: HTMLElement): void => {
       return;
     }
     showTags();
+    showAlbums();
     setState(feed.photos.length === 0 ? "empty" : "ready");
     openFromHash();
   };
 
   /* Choosing a tag keeps the URL in step, so the filtered gallery is a link
-     and Back leaves the page as before. */
-  const choose = (chosen: ListKey) => {
+     and Back leaves the page as before. Opening an album, or leaving one,
+     is a step Back undoes. */
+  const choose = (chosen: ListKey, entry: "replace" | "push" = "replace") => {
     if (chosen === list) {
       return;
     }
+    if (isAlbumList(list) && !isAlbumList(chosen)) {
+      leftAlbum = list;
+    }
     list = chosen;
-    history.replaceState(null, "", `${location.pathname}${searchFor(list)}`);
+    const url = `${location.pathname}${searchFor(list)}`;
+    if (entry === "push") {
+      history.pushState(null, "", url);
+    } else {
+      history.replaceState(null, "", url);
+    }
     markChosen();
     load();
   };
+
+  albumList.addEventListener("click", (event) => {
+    const clicked = albumLinks.find(
+      ({ link }) => event.target instanceof Node && link.contains(event.target)
+    );
+    if (clicked !== undefined && followsInPage(event)) {
+      event.preventDefault();
+      choose(clicked.list, "push");
+      albumTitle.focus();
+    }
+  });
+  backLink.addEventListener("click", (event) => {
+    if (followsInPage(event)) {
+      event.preventDefault();
+      choose("all", "push");
+    }
+  });
+  window.addEventListener("popstate", () => {
+    const wanted = listFromSearch(location.search);
+    if (wanted !== list) {
+      if (isAlbumList(list) && !isAlbumList(wanted)) {
+        leftAlbum = list;
+      }
+      list = wanted;
+      markChosen();
+      load();
+    }
+  });
 
   tagGroup.addEventListener("click", (event) => {
     const clicked = choices.find(

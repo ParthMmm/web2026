@@ -11,6 +11,35 @@
       ],
       "photoCount": 7
     },
+    "albums/4": {
+      "pageCount": 2,
+      "pageSize": 3,
+      "pages": [
+        "v2/albums/4/page-1-da2aa8914af763e64160cae0ffbdbd093cff327225e3daa16095036327e4905f.json",
+        "v2/albums/4/page-2-5acd544a3ea6bb205a0594c842f6b90ad6952f297ad8a57f06c579ddfdd0e4a5.json"
+      ],
+      "photoCount": 4,
+      "cover": {
+        "height": 320,
+        "path": "photos/e3c7ad0cb2a4bd2b13c45b72a5e8284d7ffa76b26642adf2256011c7ca1474dc/w480-fc375e808161edc8470d6fd003b4f930bdda6bbf9481e03d53b478fbc0aa71b0.webp",
+        "width": 480
+      },
+      "title": "Green doors"
+    },
+    "albums/9": {
+      "pageCount": 1,
+      "pageSize": 3,
+      "pages": [
+        "v2/albums/9/page-1-96d1957d760060e376e982a0c71d5abde32eb1aae6ce775129687b0020199a49.json"
+      ],
+      "photoCount": 1,
+      "cover": {
+        "height": 480,
+        "path": "photos/fcccd91fa34415d7835391a3e035f82082ac70150dd620e1601d80f5beaaa631/w480-b641f5d0299de4f654a6d41204d30ba61aa550caa19ab42a08f494c164249595.webp",
+        "width": 480
+      },
+      "title": "Square"
+    },
     "tags/2": {
       "pageCount": 2,
       "pageSize": 3,

@@ -1,0 +1,32 @@
+{
+  "photos": [
+    {
+      "capturedAt": "2026:09:21 18:02:45",
+      "film": "HP5 Plus",
+      "exposure": {
+        "denominator": 2,
+        "numerator": 5
+      },
+      "fNumber": 8,
+      "id": "85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099",
+      "publishedAt": "2026-11-09T09:30:00.000Z",
+      "sizes": {
+        "w1200": {
+          "height": 1200,
+          "path": "photos/85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099/w1200-d2a88844fa7891e8b5570eac2d60fa70d7973da6ba00e38a9601f7038fcde3e6.webp",
+          "width": 800
+        },
+        "w2400": {
+          "height": 2400,
+          "path": "photos/85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099/w2400-438020dd36875070980880a914ba7435b91e0d8efafbb6647ec93b8f22770737.webp",
+          "width": 1600
+        },
+        "w480": {
+          "height": 480,
+          "path": "photos/85be482892d6814dc753d7938b0dda5655c481f05407df3a6c6ea05ff7a43099/w480-6d696f98004f664a729f2cf8c471fd7d6b686e6da723ee1d747d0afd0d3adb53.webp",
+          "width": 320
+        }
+      }
+    }
+  ]
+}
