@@ -1,8 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
 
 import { Albums } from "../src/photos/albums.ts";
-import { AlbumId, PhotoId } from "../src/photos/domain.ts";
+import { ALBUM_PHOTO_LIMIT, AlbumId, PhotoId } from "../src/photos/domain.ts";
 import { albumListKey } from "../src/photos/gallery-manifest.ts";
 import type { GalleryIndex } from "../src/photos/gallery-manifest.ts";
 import { Publishing } from "../src/photos/publishing.ts";
@@ -406,3 +407,61 @@ for (const retry of retryCases) {
     }
   );
 }
+
+/** Puts `count` draft photos last in the album straight in SQLite, so a test can fill it fast. */
+const fillWithDrafts = (albumId: AlbumId, count: number) =>
+  SqlClient.SqlClient.use((sql) =>
+    sql`
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})
+      INSERT INTO photo (photo_id, manifest, created_at, finalized_at)
+      SELECT printf('%064x', i), '{}', 0, 0 FROM n`.pipe(
+      Effect.andThen(
+        sql`
+          INSERT INTO album_photo (album_id, photo_id, position)
+          SELECT ${albumId}, photo_id,
+            (SELECT COALESCE(MAX(position), -1) FROM album_photo WHERE album_id = ${albumId})
+              + ROW_NUMBER() OVER (ORDER BY photo_id)
+          FROM photo WHERE publication IS NULL AND manifest = '{}'`
+      )
+    )
+  ).pipe(Effect.orDie);
+
+it.effect(
+  "the add that fills an album, sent again after its gallery write failed, rewrites the public gallery; a new photo at the limit is refused",
+  () => {
+    const { layer, publicBlobs } = harness();
+    return Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const [a, b, c] = yield* Effect.forEach([1, 2, 3], published);
+      if (a === undefined || b === undefined || c === undefined) {
+        return yield* Effect.die(new Error("three photos"));
+      }
+      const album = yield* albums.create("Coast");
+      yield* albums.add(album.id, a);
+      yield* fillWithDrafts(album.id, ALBUM_PHOTO_LIMIT - 2);
+      const list = albumListKey(album.id);
+
+      publicBlobs.faults.failNext("put");
+      expect(yield* Effect.flip(albums.add(album.id, b))).toMatchObject({
+        _tag: "StorageUnavailable",
+      });
+      const [full] = (yield* albums.list).albums;
+      expect(full?.photoCount).toBe(ALBUM_PHOTO_LIMIT);
+      expect(yield* listedIn(list)).toEqual([a]);
+
+      expect(yield* Effect.flip(albums.add(album.id, b))).toMatchObject({
+        _tag: "AlbumPhotoAlreadyMember",
+        photoId: b,
+      });
+      expect(yield* listedIn(list)).toEqual([a, b]);
+
+      expect(yield* Effect.flip(albums.add(album.id, c))).toMatchObject({
+        _tag: "AlbumFull",
+        limit: ALBUM_PHOTO_LIMIT,
+      });
+      expect((yield* albums.get(album.id)).photoIds).toHaveLength(
+        ALBUM_PHOTO_LIMIT
+      );
+    }).pipe(Effect.provide(layer));
+  }
+);

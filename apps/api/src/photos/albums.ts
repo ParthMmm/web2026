@@ -223,7 +223,14 @@ export class Albums extends Context.Service<
           if (Option.isNone(photo)) {
             return yield* new PhotoNotFound({ photoId });
           }
-          if (album.photoCount >= ALBUM_PHOTO_LIMIT) {
+          // A member is no new photo: the add that made the album full may be sent again after
+          // its gallery write failed, and must reach the rewrite below.
+          if (
+            album.photoCount >= ALBUM_PHOTO_LIMIT &&
+            !(yield* albumLedger.members(albumId).pipe(storage)).includes(
+              photoId
+            )
+          ) {
             return yield* new AlbumFull({ albumId, limit: ALBUM_PHOTO_LIMIT });
           }
           const added = yield* rewritingIfPublic(
