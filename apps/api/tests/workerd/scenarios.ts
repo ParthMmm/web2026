@@ -4,13 +4,16 @@ import { Effect, Schema, Stream } from "effect";
 import { Digest } from "effect/crypto";
 
 import { Blobs, PublicBlobs } from "../../src/photos/blobs.ts";
-import { variantKinds } from "../../src/photos/domain.ts";
+import { Sha256, variantKinds } from "../../src/photos/domain.ts";
 import type {
   Manifest,
   PhotoId,
   VariantKind,
 } from "../../src/photos/domain.ts";
-import { GalleryManifest } from "../../src/photos/gallery-manifest.ts";
+import {
+  GalleryIndex,
+  GalleryPage,
+} from "../../src/photos/gallery-manifest.ts";
 import { Photos } from "../../src/photos/photos.ts";
 import { PublicGallery } from "../../src/photos/public-gallery.ts";
 import { Publishing } from "../../src/photos/publishing.ts";
@@ -57,17 +60,35 @@ const asDraft = (seed: number) =>
     return declaredPhoto;
   });
 
-const listed = Effect.gen(function* readGallery() {
-  const { body } = yield* PublicGallery.use((gallery) => gallery.manifest);
-  const chunks = yield* Stream.runCollect(body);
-  const manifest = Schema.decodeUnknownSync(
-    Schema.fromJsonString(GalleryManifest)
-  )(
-    new TextDecoder().decode(
-      Uint8Array.from(chunks.flatMap((chunk) => [...chunk]))
+const PAGE_PATH =
+  /^v2\/all\/page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u;
+
+const textOf = (body: Stream.Stream<Uint8Array, unknown>) =>
+  Stream.runCollect(body).pipe(
+    Effect.map((chunks) =>
+      new TextDecoder().decode(
+        Uint8Array.from(chunks.flatMap((chunk) => [...chunk]))
+      )
     )
   );
-  return manifest.photos.map((photo) => photo.id);
+
+/** The IDs on every page the gallery index names, in order; a named page that is missing fails. */
+const listed = Effect.gen(function* readGallery() {
+  const gallery = yield* PublicGallery;
+  const index = yield* Schema.decodeUnknownEffect(
+    Schema.fromJsonString(GalleryIndex)
+  )(yield* textOf((yield* gallery.index).body));
+  const ids: string[] = [];
+  for (const path of index.lists.all.pages) {
+    const { number, sha256 } = PAGE_PATH.exec(path)?.groups ?? {};
+    const page = yield* gallery.page(Number(number), Sha256.make(sha256 ?? ""));
+    ok(page !== null, `the index names ${path}, which is missing`);
+    const { photos } = yield* Schema.decodeUnknownEffect(
+      Schema.fromJsonString(GalleryPage)
+    )(yield* textOf(page.body));
+    ids.push(...photos.map((photo) => photo.id));
+  }
+  return ids;
 });
 
 export const photosScenarios: readonly PhotosScenario[] = [

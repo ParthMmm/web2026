@@ -143,7 +143,7 @@ fn main() -> anyhow::Result<()> {
         format!("staging/{photo_id}/original-{}", manifest.original.sha256),
     ];
     anyhow::ensure!(
-        gallery.manifest()?.photos.is_empty(),
+        gallery.photos()?.is_empty(),
         "The gallery lists a photo before any publish"
     );
     expect_status(gallery.fetch(&w480_path), 404, "a draft's derivative")?;
@@ -173,8 +173,8 @@ fn main() -> anyhow::Result<()> {
         "Expected one page holding the published photo, got {page:?}"
     );
 
-    let listed = gallery.manifest()?;
-    let entry = match listed.photos.as_slice() {
+    let listed = gallery.photos()?;
+    let entry = match listed.as_slice() {
         [entry] if entry.id == photo_id => entry,
         other => anyhow::bail!("Expected the gallery to list only the photo, got {other:?}"),
     };
@@ -207,7 +207,7 @@ fn main() -> anyhow::Result<()> {
         "A repeated unpublish changed the draft"
     );
     anyhow::ensure!(
-        gallery.manifest()?.photos.is_empty(),
+        gallery.photos()?.is_empty(),
         "The gallery still lists the photo after unpublish"
     );
     for size in [&entry.sizes.w480, &entry.sizes.w1200, &entry.sizes.w2400] {

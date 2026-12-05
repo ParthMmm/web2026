@@ -1,6 +1,7 @@
 /* The public gallery's photos and the pure rules the /photos/ page runs on.
-   `gallery-manifest.ts` parses the manifest into these types, so every image
-   URL here is one of the three published WebP sizes under the base. */
+   `gallery-manifest.ts` parses the index and its pages into these types, so
+   every image URL here is one of the three published WebP sizes under the
+   base. */
 
 export const SIZE_KEYS = ["w480", "w1200", "w2400"] as const;
 export type SizeKey = (typeof SIZE_KEYS)[number];
@@ -22,11 +23,13 @@ export interface Photo {
   sizes: Record<SizeKey, Size>;
 }
 
-export interface Manifest {
-  version: 1;
-  generatedAt: string;
-  /** Newest first. */
-  photos: Photo[];
+/** The gallery's `all` list: how many photos it holds and where its pages
+    are. Each page holds up to `pageSize` photos, newest first. */
+export interface GalleryIndex {
+  photoCount: number;
+  pageSize: number;
+  /** Relative to the gallery base: `v2/all/page-<n>-<sha256>.json`. */
+  pages: string[];
 }
 
 export const HEX_64 = /^[0-9a-f]{64}$/u;

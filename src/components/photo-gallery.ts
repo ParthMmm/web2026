@@ -1,6 +1,7 @@
 /* The /photos/ page in the browser. The page ships its shell; this fetches
-   the manifest, fills the grid, and runs the larger view: a modal <dialog>
-   with Left, Right, Home, End, Escape and a touch swipe, whose URL is
+   the gallery index and its first page, fills the grid, adds the next page
+   as the grid nears its end, and runs the larger view: a modal <dialog> with
+   Left, Right, Home, End, Escape and a touch swipe, whose URL is
    `/photos/#<id>`. */
 
 import type { Photo } from "../lib/gallery";
@@ -17,9 +18,15 @@ import {
   swipeStep,
   tileSizes,
 } from "../lib/gallery";
-import { parseManifest } from "../lib/gallery-manifest";
+import { createFeed } from "../lib/gallery-feed";
+import type { Feed, GallerySource } from "../lib/gallery-feed";
+import { indexOf, pageOf } from "../lib/gallery-manifest";
+import { createPager } from "../lib/gallery-pager";
+import type { NearWatcher, Pager } from "../lib/gallery-pager";
 
 const LOAD_TIMEOUT_MS = 15_000;
+/** The next page loads once the last tile is within half a screen of view. */
+const NEAR_END = "0px 0px 50% 0px";
 /** The unit on a computed length, such as the root's `16px`. */
 const PX = /px$/u;
 /** The larger view never asks for more than this. */
@@ -49,19 +56,44 @@ const part = <T extends Element>(root: ParentNode, selector: string): T => {
   return element;
 };
 
-const fetchPhotos = async (base: string): Promise<Photo[] | null> => {
-  try {
-    const response = await fetch(`${base}/v1.json`, {
-      signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
-    });
-    if (!response.ok) {
+const INDEX_PATH = "v2/index.json";
+
+const gallerySource = (base: string): GallerySource => {
+  const read = async <T>(
+    path: string,
+    fresh: boolean,
+    parse: (response: Response) => Promise<T | null>
+  ): Promise<T | null> => {
+    try {
+      const response = await fetch(`${base}/${path}`, {
+        cache: fresh ? "reload" : "default",
+        signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
+      });
+      return response.ok ? await parse(response) : null;
+    } catch {
       return null;
     }
-    const body: unknown = await response.json();
-    return parseManifest(body)?.photos ?? null;
-  } catch {
-    return null;
-  }
+  };
+  return {
+    index: (fresh) => read(INDEX_PATH, fresh, indexOf),
+    page: (path) => read(path, false, pageOf),
+  };
+};
+
+/* Reports the watched tile once it comes within half a screen of view. */
+const nearEnd = (near: () => Promise<boolean>): NearWatcher<Element> => {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        near();
+      }
+    },
+    { rootMargin: NEAR_END }
+  );
+  return {
+    stop: () => observer.disconnect(),
+    watch: (target) => observer.observe(target),
+  };
 };
 
 const tileImage = (base: string, photo: Photo, eager: boolean) => {
@@ -95,8 +127,12 @@ export const mountGallery = (root: HTMLElement): void => {
   const previous = part<HTMLButtonElement>(viewer, ".previous");
   const next = part<HTMLButtonElement>(viewer, ".next");
   const close = part<HTMLButtonElement>(viewer, ".close");
+  const moreFailed = part<HTMLElement>(root, ".more-failed");
+  const retryMore = part<HTMLButtonElement>(moreFailed, ".retry");
 
-  let photos: Photo[] = [];
+  const source = gallerySource(base);
+  let feed: Feed = createFeed(source);
+  let pager: Pager | null = null;
   let tiles: HTMLAnchorElement[] = [];
   let current = 0;
   /* The touch a swipe follows, and whether the last one moved a photo. */
@@ -105,16 +141,17 @@ export const mountGallery = (root: HTMLElement): void => {
 
   const setState = (state: State) => {
     root.dataset.state = state;
+    const total = feed.photoCount;
     status.textContent =
       state === "ready"
-        ? `${photos.length} ${photos.length === 1 ? "photo" : "photos"}`
+        ? `${total} ${total === 1 ? "photo" : "photos"}`
         : MESSAGES[state];
     grid.hidden = state !== "ready";
     retry.hidden = state !== "failed";
   };
 
   const show = (index: number) => {
-    const photo = photos[index];
+    const photo = feed.photos[index];
     if (photo === undefined) {
       return;
     }
@@ -132,10 +169,10 @@ export const mountGallery = (root: HTMLElement): void => {
     large.sizes = sizesFor(photo);
     large.srcset = srcset(base, photo, LARGE_SIZES);
     large.src = imageUrl(base, photo.sizes.w1200);
-    count.textContent = `${index + 1} of ${photos.length}`;
+    count.textContent = `${index + 1} of ${feed.photoCount}`;
     meta.textContent = caption(photo);
     previous.ariaDisabled = String(index === 0);
-    next.ariaDisabled = String(index === photos.length - 1);
+    next.ariaDisabled = String(index >= feed.photoCount - 1);
     history.replaceState(null, "", `#${photo.id}`);
   };
 
@@ -146,16 +183,83 @@ export const mountGallery = (root: HTMLElement): void => {
     }
   };
 
-  const go = (delta: number) => {
-    const target = step(current, delta, photos.length);
-    if (target !== current) {
+  const tile = (photo: Photo, index: number, eager: boolean) => {
+    const link = document.createElement("a");
+    link.className = "photo-tile";
+    link.href = `#${photo.id}`;
+    link.append(tileImage(base, photo, eager));
+    link.addEventListener("click", (event) => {
+      /* A modified click opens the shareable link in a new tab as usual. */
+      const modified =
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+      if (modified || event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      open(index);
+    });
+    const item = document.createElement("li");
+    item.style.setProperty("--ar", String(aspectRatio(photo)));
+    item.append(link);
+    return { item, link };
+  };
+
+  /* Adds a tile for each loaded photo that has none yet, so two loads that
+     share one page add it once. Only the first page's first row loads at
+     once; the grid is hidden until it fills, so the column is its width. */
+  const addTiles = () => {
+    const from = tiles.length;
+    const eager =
+      from === 0
+        ? firstRowCount(feed.photos.map(aspectRatio), {
+            column: root.clientWidth,
+            rem: Number(
+              getComputedStyle(document.documentElement).fontSize.replace(
+                PX,
+                ""
+              )
+            ),
+            viewport: window.innerWidth,
+          })
+        : 0;
+    const added = feed.photos
+      .slice(from)
+      .map((photo, offset) =>
+        tile(photo, from + offset, from + offset < eager)
+      );
+    tiles.push(...added.map(({ link }) => link));
+    grid.append(...added.map(({ item }) => item));
+    return grid.lastElementChild;
+  };
+
+  const loadMore = async (): Promise<boolean> => (await pager?.more()) ?? false;
+
+  /* Loads pages while `wanted` holds and the gallery has more. */
+  const loadWhile = async (wanted: () => boolean): Promise<void> => {
+    // oxlint-disable-next-line no-await-in-loop -- each page depends on the one before
+    while (wanted() && !feed.complete && (await loadMore())) {
+      // Each pass loads one page.
+    }
+  };
+
+  /* Right past the last loaded photo, and End, load the pages they need. */
+  const go = async (delta: number) => {
+    await loadWhile(() => current + delta >= feed.photos.length);
+    const target = step(current, delta, feed.photos.length);
+    if (viewer.open && target !== current) {
       show(target);
     }
   };
 
-  const openFromHash = () => {
+  /* A shared link can name a photo on a later page; load pages until it
+     shows up or the gallery ends. */
+  const openFromHash = async () => {
     const id = idFromHash(location.hash);
-    const index = photos.findIndex((photo) => photo.id === id);
+    const listed = () => feed.photos.some((photo) => photo.id === id);
+    if (id !== null) {
+      await loadWhile(() => !listed());
+    }
+    const index = feed.photos.findIndex((photo) => photo.id === id);
     if (index !== -1) {
       open(index);
     } else if (viewer.open) {
@@ -163,56 +267,27 @@ export const mountGallery = (root: HTMLElement): void => {
     }
   };
 
-  const render = () => {
-    /* Only the first row loads at once; the grid is hidden until it fills,
-       so the column is the gallery's width. */
-    const eager = firstRowCount(photos.map(aspectRatio), {
-      column: root.clientWidth,
-      rem: Number(
-        getComputedStyle(document.documentElement).fontSize.replace(PX, "")
-      ),
-      viewport: window.innerWidth,
-    });
-    tiles = photos.map((photo, index) => {
-      const link = document.createElement("a");
-      link.className = "photo-tile";
-      link.href = `#${photo.id}`;
-      link.append(tileImage(base, photo, index < eager));
-      link.addEventListener("click", (event) => {
-        /* A modified click opens the shareable link in a new tab as usual. */
-        const modified =
-          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-        if (modified || event.button !== 0) {
-          return;
-        }
-        event.preventDefault();
-        open(index);
-      });
-      return link;
-    });
-    grid.replaceChildren(
-      ...tiles.map((link, index) => {
-        const item = document.createElement("li");
-        const photo = photos[index];
-        if (photo !== undefined) {
-          item.style.setProperty("--ar", String(aspectRatio(photo)));
-        }
-        item.append(link);
-        return item;
-      })
-    );
-  };
-
   const load = async () => {
+    feed = createFeed(source);
+    pager?.stop();
+    pager = createPager({
+      addTiles,
+      feed,
+      /* A later page that fails keeps the grid and says so below it. */
+      showFailed: (failed) => {
+        moreFailed.hidden = !failed;
+      },
+      watcher: nearEnd,
+    });
+    tiles = [];
+    grid.replaceChildren();
+    moreFailed.hidden = true;
     setState("loading");
-    const loaded = await fetchPhotos(base);
-    if (loaded === null) {
+    if (!(await pager.start())) {
       setState("failed");
       return;
     }
-    photos = loaded;
-    render();
-    setState(photos.length === 0 ? "empty" : "ready");
+    setState(feed.photos.length === 0 ? "empty" : "ready");
     openFromHash();
   };
 
@@ -279,7 +354,12 @@ export const mountGallery = (root: HTMLElement): void => {
   retry.addEventListener("click", () => {
     load();
   });
-  window.addEventListener("hashchange", openFromHash);
+  retryMore.addEventListener("click", () => {
+    loadMore();
+  });
+  window.addEventListener("hashchange", () => {
+    openFromHash();
+  });
 
   load();
 };

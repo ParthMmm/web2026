@@ -166,13 +166,36 @@ pub struct GalleryPhoto {
     pub sizes: GallerySizes,
 }
 
-/// The public gallery manifest, version 1.
+/// One list of the public gallery: its photos cut into pages of `page_size`, in gallery order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GalleryManifest {
+pub struct GalleryList {
+    pub page_count: u32,
+    pub page_size: u32,
+    /// Each page's path under the gallery base. A path names its bytes' hash, so it never changes.
+    pub pages: Vec<String>,
+    pub photo_count: u32,
+}
+
+/// The lists the gallery index names. A later version adds lists; this client ignores them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GalleryLists {
+    pub all: GalleryList,
+}
+
+/// The public gallery index, version 2.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GalleryIndex {
     pub generated_at: String,
-    pub photos: Vec<GalleryPhoto>,
+    pub lists: GalleryLists,
     pub version: u32,
+}
+
+/// One page of a gallery list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GalleryPage {
+    pub photos: Vec<GalleryPhoto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -474,11 +497,30 @@ impl Gallery {
         })
     }
 
-    pub fn manifest(&self) -> Result<GalleryManifest, ClientError> {
-        decode(self.http.get(format!("{}/v1.json", self.base)).send()?)
+    pub fn index(&self) -> Result<GalleryIndex, ClientError> {
+        decode(
+            self.http
+                .get(format!("{}/v2/index.json", self.base))
+                .send()?,
+        )
     }
 
-    /// The bytes at a manifest `path`, or the HTTP status when there are none.
+    /// The page at a `path` the index names.
+    pub fn page(&self, path: &str) -> Result<GalleryPage, ClientError> {
+        decode(self.http.get(format!("{}/{path}", self.base)).send()?)
+    }
+
+    /// Every photo in the gallery, in order: the index, then each page it names.
+    pub fn photos(&self) -> Result<Vec<GalleryPhoto>, ClientError> {
+        let index = self.index()?;
+        let mut photos = Vec::with_capacity(index.lists.all.photo_count as usize);
+        for path in &index.lists.all.pages {
+            photos.extend(self.page(path)?.photos);
+        }
+        Ok(photos)
+    }
+
+    /// The bytes at a gallery `path`, or the HTTP status when there are none.
     pub fn fetch(&self, path: &str) -> Result<Vec<u8>, ClientError> {
         let response = self.http.get(format!("{}/{path}", self.base)).send()?;
         if response.status().is_success() {

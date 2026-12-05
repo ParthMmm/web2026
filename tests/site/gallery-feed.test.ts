@@ -1,0 +1,96 @@
+import { expect, test } from "bun:test";
+
+import { createFeed } from "../../src/lib/gallery-feed";
+import { bucketOf, ids, sourceOf } from "./gallery-bucket";
+
+test("start reads the index and only the first page, and each `more` reads the next page, until the last", async () => {
+  const { reads, source } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+
+  expect(await feed.start()).toBe(true);
+  expect(reads).toEqual(["index", "page-1-abc"]);
+  expect(ids(feed.photos)).toBe("abc");
+  expect(feed.photoCount).toBe(7);
+  expect(feed.complete).toBe(false);
+
+  expect(ids((await feed.more()) ?? [])).toBe("def");
+  expect(reads).toEqual(["index", "page-1-abc", "page-2-def"]);
+  expect(ids((await feed.more()) ?? [])).toBe("g");
+  expect(feed.complete).toBe(true);
+
+  expect(await feed.more()).toEqual([]);
+  expect(reads).toHaveLength(4);
+  expect(ids(feed.photos)).toBe("abcdefg");
+});
+
+test("an empty gallery starts with no photos and reads no page", async () => {
+  const { reads, source } = sourceOf(bucketOf(""));
+  const feed = createFeed(source);
+
+  expect(await feed.start()).toBe(true);
+  expect(reads).toEqual(["index"]);
+  expect(feed.photos).toEqual([]);
+  expect(feed.complete).toBe(true);
+});
+
+test("two `more` calls during one load share it, so the page is read and added once", async () => {
+  const { reads, source } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+  await feed.start();
+
+  const [first, second] = await Promise.all([feed.more(), feed.more()]);
+
+  expect(first).toBe(second);
+  expect(reads).toEqual(["index", "page-1-abc", "page-2-def"]);
+  expect(ids(feed.photos)).toBe("abcdef");
+});
+
+test("a page that is gone makes the feed read the index again, past the cache, and go on without repeating a photo", async () => {
+  const { reads, source, state } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+  await feed.start();
+
+  // A newer photo is published first in the gallery; every later page moves and gets a new path.
+  state.bucket = bucketOf("nabcdefg");
+  const added = await feed.more();
+
+  expect(reads).toEqual([
+    "index",
+    "page-1-abc",
+    "page-2-def",
+    "index (fresh)",
+    "page-2-cde",
+  ]);
+  expect(ids(added ?? [])).toBe("de");
+  expect(ids(feed.photos)).toBe("abcde");
+  expect(feed.photoCount).toBe(8);
+});
+
+test("a page that still fails after a fresh index fails the load and keeps the photos already loaded", async () => {
+  const { source, state } = sourceOf(bucketOf("abcdefg"));
+  const feed = createFeed(source);
+  await feed.start();
+
+  state.bucket = { ...bucketOf("abcdefg"), pages: new Map() };
+
+  expect(await feed.more()).toBeNull();
+  expect(ids(feed.photos)).toBe("abc");
+  expect(feed.complete).toBe(false);
+});
+
+test("an index that fails to load fails the start and reads no page", async () => {
+  const reads: string[] = [];
+  const feed = createFeed({
+    index: () => {
+      reads.push("index");
+      return Promise.resolve(null);
+    },
+    page: (path) => {
+      reads.push(path);
+      return Promise.resolve(null);
+    },
+  });
+
+  expect(await feed.start()).toBe(false);
+  expect(reads).toEqual(["index"]);
+});

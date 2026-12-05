@@ -13,7 +13,7 @@ import {
   swipeStep,
   tileSizes,
 } from "../../src/lib/gallery";
-import { parseManifest } from "../../src/lib/gallery-manifest";
+import { parseIndex, parsePage } from "../../src/lib/gallery-manifest";
 
 const BASE = "https://photos.example/gallery";
 const ID = "a".repeat(64);
@@ -45,37 +45,103 @@ const rawPhoto = (extra: WireFields = {}) => ({
   ...extra,
 });
 
-const manifest = (photos: unknown[]) => ({
+const manifest = (photos: unknown[]) => ({ photos });
+
+const pagePath = (number: number) => `v2/all/page-${number}-${SHA}.json`;
+
+/** Fields a test sets on the index's `all` list, including ones the
+    contract forbids. */
+interface ListFields {
+  pageCount?: number;
+  pageSize?: number;
+  pages?: string[];
+  photoCount?: number;
+}
+
+const index = (all: ListFields) => ({
   generatedAt: "2026-11-10T18:05:00.000Z",
-  photos,
-  version: 1,
+  lists: {
+    all: {
+      pageCount: 2,
+      pageSize: 2,
+      pages: [pagePath(1), pagePath(2)],
+      photoCount: 3,
+      ...all,
+    },
+  },
+  version: 2,
 });
 
 const photo = (extra: WireFields = {}): Photo => {
-  const parsed = parseManifest(manifest([rawPhoto(extra)]));
+  const parsed = parsePage(manifest([rawPhoto(extra)]));
   if (parsed === null) {
     throw new Error("The test photo should be valid.");
   }
-  const [first] = parsed.photos;
+  const [first] = parsed;
   if (first === undefined) {
     throw new Error("The test manifest should hold one photo.");
   }
   return first;
 };
 
-test("a manifest that follows the contract parses, with an empty gallery as a normal state", () => {
-  expect(parseManifest(manifest([]))?.photos).toEqual([]);
+test("a page that follows the contract parses", () => {
+  expect(parsePage(manifest([]))).toEqual([]);
   expect(
-    parseManifest(manifest([rawPhoto({ alt: "A pier", film: "Portra 400" })]))
-      ?.photos
+    parsePage(manifest([rawPhoto({ alt: "A pier", film: "Portra 400" })]))
   ).toHaveLength(1);
 });
 
-test("anything that does not follow the contract is a failed load", () => {
+test("an index that follows the contract parses, with an empty gallery as a normal state, and ignores lists it does not know", () => {
+  expect(parseIndex(index({}))).toEqual({
+    pageSize: 2,
+    pages: [pagePath(1), pagePath(2)],
+    photoCount: 3,
+  });
+  expect(parseIndex(index({ pageCount: 0, pages: [], photoCount: 0 }))).toEqual(
+    { pageSize: 2, pages: [], photoCount: 0 }
+  );
+  const withTags = index({});
+  expect(
+    parseIndex({ ...withTags, lists: { ...withTags.lists, tags: {} } })
+  ).not.toBeNull();
+});
+
+test("an index that does not follow the contract is a failed load", () => {
+  const broken: [string, unknown][] = [
+    ["not an object", "<html>"],
+    ["version 1", { ...index({}), version: 1 }],
+    ["no lists", { generatedAt: "x", version: 2 }],
+    ["a page count that is not the pages'", index({ pageCount: 3 })],
+    ["too few pages for the photos", index({ photoCount: 5 })],
+    ["a zero page size", index({ pageSize: 0 })],
+    ["pages out of order", index({ pages: [pagePath(2), pagePath(1)] })],
+    [
+      "a page outside the scheme",
+      index({ pages: [pagePath(1), `photos/${ID}/w480-${SHA}.webp`] }),
+    ],
+    [
+      "a page that climbs out",
+      index({
+        pages: [pagePath(1), `v2/all/../../private/page-2-${SHA}.json`],
+      }),
+    ],
+    [
+      "an absolute page URL",
+      index({ pages: [pagePath(1), `https://evil.example/${pagePath(2)}`] }),
+    ],
+  ];
+
+  expect(
+    broken
+      .filter(([, value]) => parseIndex(value) !== null)
+      .map(([name]) => name)
+  ).toEqual([]);
+});
+
+test("a page that does not follow the contract is a failed load", () => {
   const broken: [string, unknown][] = [
     ["not an object", "<html>"],
     ["null", null],
-    ["another version", { ...manifest([]), version: 2 }],
     ["no photos array", { generatedAt: "x", version: 1 }],
     ["a short id", manifest([rawPhoto({ id: "abc" })])],
     [
@@ -153,7 +219,7 @@ test("anything that does not follow the contract is a failed load", () => {
   ];
 
   const parsed = broken
-    .filter(([, value]) => parseManifest(value) !== null)
+    .filter(([, value]) => parsePage(value) !== null)
     .map(([name]) => name);
 
   expect(parsed).toEqual([]);
