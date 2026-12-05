@@ -167,6 +167,58 @@ export const PhotoPage = Schema.Struct({
 });
 export type PhotoPage = typeof PhotoPage.Type;
 
+/** The largest tag ID D1 hands out that a URL path still names in ten digits. */
+const MAX_TAG_ID = 9_999_999_999;
+
+export const TagId = Schema.Int.check(
+  Schema.isBetween({ maximum: MAX_TAG_ID, minimum: 1 })
+).pipe(Schema.brand("TagId"));
+export type TagId = typeof TagId.Type;
+
+/** The longest tag label, in characters, once trimmed and single-spaced. */
+export const TAG_LABEL_LIMIT = 64;
+
+/** A label as the owner typed it, trimmed, with each run of white space one space. */
+export const normalizeTagLabel = (label: string): string =>
+  label.normalize("NFC").split(/\s+/u).filter(Boolean).join(" ");
+
+/** The key two spellings of one tag share: the normalized label, lowercased. */
+export const tagKey = (label: string): string =>
+  normalizeTagLabel(label).toLowerCase();
+
+const labelLength = (label: string) => [...normalizeTagLabel(label)].length;
+
+/** A label the owner sends. The Worker keeps it normalized; one with no words, or too long, is refused. */
+export const TagLabel = Schema.String.check(
+  Schema.makeFilter((label) => {
+    const length = labelLength(label);
+    return length >= 1 && length <= TAG_LABEL_LIMIT
+      ? undefined
+      : `a tag label holds 1 to ${TAG_LABEL_LIMIT} characters once trimmed`;
+  })
+);
+
+export const Tag = Schema.Struct({ id: TagId, label: Schema.String });
+export type Tag = typeof Tag.Type;
+
+export const CreateTag = Schema.Struct({ label: TagLabel });
+
+/** Every tag, ordered by label without case. */
+export const TagList = Schema.Struct({ tags: Schema.Array(Tag) });
+export type TagList = typeof TagList.Type;
+
+/** A photo's tags, ordered by label without case. */
+export const PhotoTags = Schema.Struct({
+  photoId: PhotoId,
+  tags: Schema.Array(Tag),
+});
+export type PhotoTags = typeof PhotoTags.Type;
+
+/** The whole set of tags a photo should carry; any others are removed. */
+export const SetPhotoTags = Schema.Struct({
+  tagIds: Schema.Array(TagId).check(Schema.isMaxLength(MAX_PAGE)),
+});
+
 const Dimensions = Schema.Struct({ height: Schema.Int, width: Schema.Int });
 
 export const Problem = Schema.Union([
@@ -186,6 +238,12 @@ export type Problem = typeof Problem.Type;
 export class PhotoNotFound extends Schema.TaggedError<PhotoNotFound>()(
   "PhotoNotFound",
   { photoId: PhotoId },
+  { httpApiStatus: 404 }
+) {}
+
+export class TagNotFound extends Schema.TaggedError<TagNotFound>()(
+  "TagNotFound",
+  { tagIds: Schema.Array(TagId) },
   { httpApiStatus: 404 }
 ) {}
 

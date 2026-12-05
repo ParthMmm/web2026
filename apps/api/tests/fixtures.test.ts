@@ -14,8 +14,13 @@ import {
   PhotoNotDraft,
   PhotoNotFound,
   PhotoPage,
+  PhotoTags,
   PhotoView,
+  SetPhotoTags,
   StorageUnavailable,
+  Tag,
+  TagList,
+  TagNotFound,
 } from "../src/photos/domain.ts";
 import { GalleryIndex, GalleryPage } from "../src/photos/gallery-manifest.ts";
 
@@ -29,6 +34,7 @@ const errors = [
   HashMismatch,
   FinalizeRejected,
   StorageUnavailable,
+  TagNotFound,
 ];
 
 /** One JSON document from fixtures/contract.json, which the Rust client tests share. */
@@ -38,6 +44,7 @@ type FixtureDocument =
   | (typeof fixtures)["errors"][number]["body"]
   | (typeof fixtures)["publish"]
   | (typeof fixtures)["page"]
+  | (typeof fixtures)["tags"][keyof (typeof fixtures)["tags"]]
   | (typeof gallery)["index"]
   | (typeof gallery)["page"];
 
@@ -53,6 +60,11 @@ it("every shared view fixture decodes and re-encodes to the same JSON", () => {
   expect(roundTrip(BeginRequest, fixtures.begin)).toEqual(fixtures.begin);
   expect(roundTrip(PhotoDetails, fixtures.publish)).toEqual(fixtures.publish);
   expect(roundTrip(PhotoPage, fixtures.page)).toEqual(fixtures.page);
+  const { list, photo, set, tag } = fixtures.tags;
+  expect(roundTrip(Tag, tag)).toEqual(tag);
+  expect(roundTrip(TagList, list)).toEqual(list);
+  expect(roundTrip(PhotoTags, photo)).toEqual(photo);
+  expect(roundTrip(SetPhotoTags, set)).toEqual(set);
   expect(fixtures.views.map((view) => view._tag)).toEqual([
     "Uploading",
     "Uploading",
@@ -87,7 +99,14 @@ it("the shared gallery index and page fixtures decode and re-encode to the same 
 it("the gallery index schema refuses another version, a page count that does not match, and a page path outside the scheme", () => {
   const { index } = gallery;
   const { all } = index.lists;
+  const sea = index.lists["tags/1"];
   for (const invalid of [
+    { ...index, lists: { ...index.lists, "tags/1": { ...sea, label: 1 } } },
+    { ...index, lists: { ...index.lists, "tags/1": { ...all } } },
+    {
+      ...index,
+      lists: { ...index.lists, "tags/1": { ...sea, photoCount: 49 } },
+    },
     { ...index, version: 1 },
     { ...index, lists: { all: { ...all, pageCount: 2 } } },
     { ...index, lists: { all: { ...all, photoCount: 49 } } },

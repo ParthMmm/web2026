@@ -12,6 +12,7 @@ import {
 } from "effect/http-api";
 
 import {
+  CreateTag,
   Draft,
   FinalizeRejected,
   HashMismatch,
@@ -27,10 +28,16 @@ import {
   PhotoNotDraft,
   PhotoNotFound,
   PhotoPage,
+  PhotoTags,
   PhotoView,
   photoIdOf,
   Published,
+  SetPhotoTags,
   StorageUnavailable,
+  Tag,
+  TagId,
+  TagList,
+  TagNotFound,
   VariantKindSchema,
 } from "../photos/domain.ts";
 
@@ -140,6 +147,42 @@ export const PhotosGroup = HttpApiGroup.make("photos")
   .middleware(OwnerAuth)
   .middleware(RequestLog);
 
+/** The owner's tags. A photo's tags reach the public gallery only while it is published. */
+export const TagsGroup = HttpApiGroup.make("tags")
+  .add(
+    HttpApiEndpoint.post("create", "/v1/tags", {
+      error: [StorageUnavailable],
+      payload: CreateTag,
+      success: Tag,
+    }),
+    HttpApiEndpoint.get("list", "/v1/tags", {
+      error: [StorageUnavailable],
+      success: TagList,
+    }),
+    HttpApiEndpoint.get("ofPhoto", "/v1/photos/:photoId/tags", {
+      error: [PhotoNotFound, StorageUnavailable],
+      params: PhotoParams,
+      success: PhotoTags,
+    }),
+    HttpApiEndpoint.put("set", "/v1/photos/:photoId/tags", {
+      error: [PhotoNotFound, TagNotFound, StorageUnavailable],
+      params: PhotoParams,
+      payload: SetPhotoTags,
+      success: PhotoTags,
+    }),
+    HttpApiEndpoint.delete("remove", "/v1/photos/:photoId/tags/:tagId", {
+      error: [PhotoNotFound, StorageUnavailable],
+      params: {
+        photoId: PhotoId,
+        tagId: Schema.NumberFromString.pipe(Schema.decodeTo(TagId)),
+      },
+      success: PhotoTags,
+    })
+  )
+  .middleware(OwnerAuth)
+  .middleware(RequestLog);
+
 export const Api = HttpApi.make("PhotoUpload")
   .annotate(OpenApi.Title, "Photo upload API")
-  .add(PhotosGroup);
+  .add(PhotosGroup)
+  .add(TagsGroup);

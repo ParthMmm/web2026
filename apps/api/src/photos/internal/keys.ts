@@ -5,6 +5,7 @@ import type {
   Sha256,
   VariantKind,
 } from "../domain.ts";
+import type { GalleryListKey } from "../gallery-manifest.ts";
 
 export const STAGING_PREFIX = "staging/";
 const FINAL_PREFIX = "photos/";
@@ -27,11 +28,15 @@ export const finalPrefix = (photoId: PhotoId): string =>
 
 // Public keys equal the URL paths under the gallery base, so the bucket could later serve them directly.
 export const GALLERY_INDEX_KEY = BlobKey.make("v2/index.json");
-export const GALLERY_PAGES_PREFIX = "v2/all/";
+/** Every list's pages live under one of these: `all`'s, and each tag's. */
+export const GALLERY_PAGE_PREFIXES = ["v2/all/", "v2/tags/"] as const;
 
-/** Page `number` of the `all` list, counted from 1, named by the SHA-256 of its bytes. */
-export const galleryPageKey = (number: number, sha256: Sha256): BlobKey =>
-  BlobKey.make(`${GALLERY_PAGES_PREFIX}page-${number}-${sha256}.json`);
+/** Page `number` of `list`, counted from 1, named by the SHA-256 of its bytes. */
+export const galleryPageKey = (
+  list: GalleryListKey,
+  number: number,
+  sha256: Sha256
+): BlobKey => BlobKey.make(`v2/${list}/page-${number}-${sha256}.json`);
 
 export const publicKey = (
   photoId: PhotoId,

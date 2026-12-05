@@ -11,6 +11,7 @@ import { PhotoDatabase, PrivateBucket, PublicBucket } from "./photos/infra.ts";
 import { Photos } from "./photos/photos.ts";
 import { PublicGallery } from "./photos/public-gallery.ts";
 import { Publishing } from "./photos/publishing.ts";
+import { Tags } from "./photos/tags.ts";
 import { UploadUrls } from "./photos/upload-urls.ts";
 
 const MIN_TOKEN_CHARS = 32;
@@ -41,7 +42,11 @@ export default Cloudflare.Worker(
     });
     const ownerToken = yield* OwnerToken;
     const publicBlobs = Layer.succeed(PublicBlobs, r2Blobs(publicBucket));
-    const owner = Layer.mergeAll(Photos.layer, Publishing.layer).pipe(
+    const owner = Layer.mergeAll(
+      Photos.layer,
+      Publishing.layer,
+      Tags.layer
+    ).pipe(
       Layer.provide([
         Layer.succeed(Blobs, r2Blobs(privateBucket)),
         publicBlobs,

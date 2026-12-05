@@ -2,8 +2,10 @@ import { Effect, Schema } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
 import type { BlobBody } from "../photos/blobs.ts";
-import { PhotoId, Sha256 } from "../photos/domain.ts";
+import { PhotoId, Sha256, TagId } from "../photos/domain.ts";
 import type { StorageUnavailable } from "../photos/domain.ts";
+import { tagListKey } from "../photos/gallery-manifest.ts";
+import type { GalleryListKey } from "../photos/gallery-manifest.ts";
 import { PublicGallery } from "../photos/public-gallery.ts";
 
 const ANYONE = { "access-control-allow-origin": "*" };
@@ -14,7 +16,10 @@ const DERIVATIVE_FILE =
   /^(?<kind>w480|w1200|w2400)-(?<sha256>[0-9a-f]{64})\.webp$/u;
 const PAGE_FILE =
   /^page-(?<number>[1-9]\d{0,8})-(?<sha256>[0-9a-f]{64})\.json$/u;
+/** A tag ID as a path names it: digits with no leading zero, so one tag has one path. */
+const TAG_SEGMENT = /^[1-9]\d{0,9}$/u;
 const isPhotoId = Schema.is(PhotoId);
+const isTagId = Schema.is(TagId);
 const isSha256 = Schema.is(Sha256);
 const isDerivativeKind = Schema.is(Schema.Literals(["w480", "w1200", "w2400"]));
 
@@ -51,17 +56,30 @@ export const galleryRoutes = HttpRouter.addAll(
     );
 
     // A page's path names its hash, so its bytes never change and a browser may keep it.
-    const page = Effect.gen(function* servePage() {
-      const { file } = yield* HttpRouter.params;
-      const { number, sha256 } = PAGE_FILE.exec(file ?? "")?.groups ?? {};
-      if (number === undefined || !isSha256(sha256)) {
-        return refused(404);
-      }
-      const body = yield* gallery.page(Number(number), sha256);
-      return body === null
-        ? refused(404)
-        : found(body, "application/json", IMMUTABLE);
-    }).pipe(orUnavailable);
+    const servePage = (list: GalleryListKey, file: string | undefined) =>
+      Effect.gen(function* readPage() {
+        const { number, sha256 } = PAGE_FILE.exec(file ?? "")?.groups ?? {};
+        if (number === undefined || !isSha256(sha256)) {
+          return refused(404);
+        }
+        const body = yield* gallery.page(list, Number(number), sha256);
+        return body === null
+          ? refused(404)
+          : found(body, "application/json", IMMUTABLE);
+      }).pipe(orUnavailable);
+
+    const allPage = HttpRouter.params.pipe(
+      Effect.flatMap(({ file }) => servePage("all", file))
+    );
+
+    const tagPage = HttpRouter.params.pipe(
+      Effect.flatMap(({ file, tagId }) => {
+        const id = Number(tagId);
+        return TAG_SEGMENT.test(tagId ?? "") && isTagId(id)
+          ? servePage(tagListKey(id), file)
+          : Effect.succeed(refused(404));
+      })
+    );
 
     const derivative = Effect.gen(function* serveDerivative() {
       const { file, photoId } = yield* HttpRouter.params;
@@ -77,7 +95,8 @@ export const galleryRoutes = HttpRouter.addAll(
 
     return [
       HttpRouter.route("GET", "/gallery/v2/index.json", index),
-      HttpRouter.route("GET", "/gallery/v2/all/:file", page),
+      HttpRouter.route("GET", "/gallery/v2/all/:file", allPage),
+      HttpRouter.route("GET", "/gallery/v2/tags/:tagId/:file", tagPage),
       HttpRouter.route("GET", "/gallery/photos/:photoId/:file", derivative),
     ];
   })

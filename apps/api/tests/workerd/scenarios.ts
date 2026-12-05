@@ -13,10 +13,12 @@ import type {
 import {
   GalleryIndex,
   GalleryPage,
+  tagListKey,
 } from "../../src/photos/gallery-manifest.ts";
 import { Photos } from "../../src/photos/photos.ts";
 import { PublicGallery } from "../../src/photos/public-gallery.ts";
 import { Publishing } from "../../src/photos/publishing.ts";
+import { Tags } from "../../src/photos/tags.ts";
 import type { Bodies } from "../support/fixture.ts";
 import { declare, EDGES, validBodies, webp } from "../support/fixture.ts";
 
@@ -25,7 +27,7 @@ export interface PhotosScenario {
   readonly run: Effect.Effect<
     void,
     unknown,
-    Photos | Publishing | PublicGallery | Blobs | PublicBlobs
+    Photos | Publishing | Tags | PublicGallery | Blobs | PublicBlobs
   >;
 }
 
@@ -81,7 +83,11 @@ const listed = Effect.gen(function* readGallery() {
   const ids: string[] = [];
   for (const path of index.lists.all.pages) {
     const { number, sha256 } = PAGE_PATH.exec(path)?.groups ?? {};
-    const page = yield* gallery.page(Number(number), Sha256.make(sha256 ?? ""));
+    const page = yield* gallery.page(
+      "all",
+      Number(number),
+      Sha256.make(sha256 ?? "")
+    );
     ok(page !== null, `the index names ${path}, which is missing`);
     const { photos } = yield* Schema.decodeUnknownEffect(
       Schema.fromJsonString(GalleryPage)
@@ -261,6 +267,53 @@ export const photosScenarios: readonly PhotosScenario[] = [
       } while (after !== undefined);
       deepStrictEqual(seen, seen.toSorted());
       ok(seen.includes(uploading.photoId));
+    }),
+  },
+  {
+    name: "D1 keeps one tag per label, sets and removes a photo's tags, and lists only a published photo under its tag",
+    run: Effect.gen(function* run() {
+      const tags = yield* Tags;
+      const shown = yield* asDraft(9);
+      const hidden = yield* asDraft(10);
+      const sea = yield* tags.create(" Sea  Fog ");
+      deepStrictEqual(yield* tags.create("sea fog"), sea);
+      const film = yield* tags.create("Film");
+      deepStrictEqual(yield* tags.list, { tags: [film, sea] });
+
+      yield* Publishing.use((publishing) =>
+        publishing.publish(shown.photoId, {})
+      );
+      yield* tags.set(shown.photoId, [sea.id, film.id]);
+      yield* tags.set(hidden.photoId, [sea.id]);
+      deepStrictEqual(yield* tags.remove(shown.photoId, film.id), {
+        photoId: shown.photoId,
+        tags: [sea],
+      });
+
+      const gallery = yield* PublicGallery;
+      const index = yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(GalleryIndex)
+      )(yield* textOf((yield* gallery.index).body));
+      const list = index.lists[tagListKey(sea.id)];
+      strictEqual(list?.photoCount, 1);
+      strictEqual(index.lists[tagListKey(film.id)], undefined);
+      const [path] = list?.pages ?? [];
+      const { number, sha256 } =
+        /page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u.exec(path ?? "")
+          ?.groups ?? {};
+      const page = yield* gallery.page(
+        tagListKey(sea.id),
+        Number(number),
+        Sha256.make(sha256 ?? "")
+      );
+      ok(page !== null, `the index names ${path}, which is missing`);
+      const { photos } = yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(GalleryPage)
+      )(yield* textOf(page.body));
+      deepStrictEqual(
+        photos.map((photo) => photo.id),
+        [shown.photoId]
+      );
     }),
   },
 ];
