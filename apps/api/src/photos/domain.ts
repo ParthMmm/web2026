@@ -92,15 +92,24 @@ const ExifCount = Schema.Int.check(
 
 const PositiveFinite = Schema.Finite.check(Schema.isGreaterThan(0));
 
+/** The longest photo title, in UTF-16 units: what a JavaScript string's `length` counts. */
+export const PHOTO_TITLE_LIMIT = 120;
+
+/** The longest photo caption, in UTF-16 units. */
+export const PHOTO_CAPTION_LIMIT = 1000;
+
 /**
- * What a visitor sees beside a published photo. `capturedAt` is the camera's local date-time as
- * text, with no zone. The shooting details are an allowlist read from EXIF: `exposure` is the
- * camera's own fraction of a second, and `camera` is make and model as one name. Unknown keys
- * are dropped, so nothing outside this list reaches the gallery.
+ * What a visitor sees beside a published photo. `title` and `caption` are the owner's words,
+ * shown as plain text above and below the larger view; the owner sends no key for an empty one.
+ * `capturedAt` is the camera's local date-time as text, with no zone. The shooting details are
+ * an allowlist read from EXIF: `exposure` is the camera's own fraction of a second, and `camera`
+ * is make and model as one name. Unknown keys are dropped, so nothing outside this list reaches
+ * the gallery.
  */
 export const PhotoDetails = Schema.Struct({
   alt: boundedText(300),
   camera: boundedText(100),
+  caption: boundedText(PHOTO_CAPTION_LIMIT),
   capturedAt: boundedText(40),
   exposure: Schema.optionalKey(
     Schema.Struct({ denominator: ExifCount, numerator: ExifCount })
@@ -110,6 +119,7 @@ export const PhotoDetails = Schema.Struct({
   focalLengthMm: Schema.optionalKey(PositiveFinite),
   iso: Schema.optionalKey(ExifCount),
   lens: boundedText(100),
+  title: boundedText(PHOTO_TITLE_LIMIT),
 });
 export type PhotoDetails = typeof PhotoDetails.Type;
 

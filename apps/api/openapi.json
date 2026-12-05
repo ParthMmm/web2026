@@ -353,6 +353,10 @@
                               "type": "string",
                               "maxLength": 100
                             },
+                            "caption": {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
@@ -397,6 +401,10 @@
                             "lens": {
                               "type": "string",
                               "maxLength": 100
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 120
                             }
                           },
                           "additionalProperties": false
@@ -567,6 +575,10 @@
                               "type": "string",
                               "maxLength": 100
                             },
+                            "caption": {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
@@ -611,6 +623,10 @@
                             "lens": {
                               "type": "string",
                               "maxLength": 100
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 120
                             }
                           },
                           "additionalProperties": false
@@ -1320,6 +1336,10 @@
                                     "type": "string",
                                     "maxLength": 100
                                   },
+                                  "caption": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
                                   "capturedAt": {
                                     "type": "string",
                                     "maxLength": 40
@@ -1364,6 +1384,10 @@
                                   "lens": {
                                     "type": "string",
                                     "maxLength": 100
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 120
                                   }
                                 },
                                 "additionalProperties": false
@@ -1534,6 +1558,10 @@
                                     "type": "string",
                                     "maxLength": 100
                                   },
+                                  "caption": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
                                   "capturedAt": {
                                     "type": "string",
                                     "maxLength": 40
@@ -1578,6 +1606,10 @@
                                   "lens": {
                                     "type": "string",
                                     "maxLength": 100
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 120
                                   }
                                 },
                                 "additionalProperties": false
@@ -2118,6 +2150,10 @@
                               "type": "string",
                               "maxLength": 100
                             },
+                            "caption": {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
@@ -2162,6 +2198,10 @@
                             "lens": {
                               "type": "string",
                               "maxLength": 100
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 120
                             }
                           },
                           "additionalProperties": false
@@ -2332,6 +2372,10 @@
                               "type": "string",
                               "maxLength": 100
                             },
+                            "caption": {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
@@ -2376,6 +2420,10 @@
                             "lens": {
                               "type": "string",
                               "maxLength": 100
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 120
                             }
                           },
                           "additionalProperties": false
@@ -3143,6 +3191,10 @@
                               "type": "string",
                               "maxLength": 100
                             },
+                            "caption": {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
@@ -3187,6 +3239,10 @@
                             "lens": {
                               "type": "string",
                               "maxLength": 100
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 120
                             }
                           },
                           "additionalProperties": false
@@ -3357,6 +3413,10 @@
                               "type": "string",
                               "maxLength": 100
                             },
+                            "caption": {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
                             "capturedAt": {
                               "type": "string",
                               "maxLength": 40
@@ -3401,6 +3461,10 @@
                             "lens": {
                               "type": "string",
                               "maxLength": 100
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 120
                             }
                           },
                           "additionalProperties": false
@@ -3652,6 +3716,10 @@
                           "type": "string",
                           "maxLength": 100
                         },
+                        "caption": {
+                          "type": "string",
+                          "maxLength": 1000
+                        },
                         "capturedAt": {
                           "type": "string",
                           "maxLength": 40
@@ -3696,6 +3764,10 @@
                         "lens": {
                           "type": "string",
                           "maxLength": 100
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 120
                         }
                       },
                       "additionalProperties": false
@@ -3904,6 +3976,10 @@
                     "type": "string",
                     "maxLength": 100
                   },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
                   "capturedAt": {
                     "type": "string",
                     "maxLength": 40
@@ -3948,6 +4024,10 @@
                   "lens": {
                     "type": "string",
                     "maxLength": 100
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
                   }
                 },
                 "additionalProperties": false

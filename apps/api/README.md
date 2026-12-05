@@ -14,7 +14,7 @@ Every owner call needs `Authorization: Bearer <OWNER_TOKEN>`. Every call is safe
 | `photos.originalUpload` | `POST /v1/photos/{photoId}/original/upload-url` | `{ url, method, headers, expiresAt }`: a presigned R2 PUT for the original. `PhotoAlreadyDraft` (409) once the photo is past upload |
 | `photos.put` | `PUT /v1/photos/{photoId}/{kind}` with the raw bytes and `Content-Length` | 204. For derivatives, and for an original of at most 100 MB |
 | `photos.finalize` | `POST /v1/photos/{photoId}/finalize` | `Draft` view, or the view of a photo that is already past upload |
-| `photos.publish` | `POST /v1/photos/{photoId}/publish` with `{ alt?, capturedAt?, film?, iso?, exposure?, fNumber?, focalLengthMm?, camera?, lens? }` | `Published` view |
+| `photos.publish` | `POST /v1/photos/{photoId}/publish` with `{ title?, caption?, alt?, capturedAt?, film?, iso?, exposure?, fNumber?, focalLengthMm?, camera?, lens? }` | `Published` view |
 | `photos.unpublish` | `POST /v1/photos/{photoId}/unpublish` | `Draft` view |
 | `tags.create` | `POST /v1/tags` with `{ label }` | `{ id, label }`. A label that matches an existing tag returns that tag |
 | `tags.list` | `GET /v1/tags` | `{ tags }`, in label order without case |
@@ -32,7 +32,7 @@ Every owner call needs `Authorization: Bearer <OWNER_TOKEN>`. Every call is safe
 
 A view is one of `Uploading`, `Draft`, `Published` or `Unpublishing`. `Published` adds `publishedAt` and `details`. `Unpublishing` means public removal started and has not finished; another `unpublish` finishes it. `publish` and `unpublish` answer `PhotoNotDraft` (409) while the photo is `Uploading`.
 
-`publish` details are all optional: `alt` up to 300 characters, `capturedAt` up to 40 (the camera's local date-time, with no zone), `film` up to 64, and the shooting details read from EXIF. These are `iso` (a whole number), `exposure` (`{ numerator, denominator }`, whole numbers of a second, such as `1/250`), `fNumber` and `focalLengthMm` (positive numbers), and `camera` and `lens` (up to 100 characters each). Integers stop at 4,294,967,295, the EXIF limit. The schema drops any other key, so nothing outside this list reaches the gallery. Publishing a published photo again replaces its details and keeps its first `publishedAt`.
+`publish` details are all optional: `title` up to 120 and `caption` up to 1,000 (UTF-16 units, as a JavaScript string's `length` counts them; the site shows both as plain text), `alt` up to 300 characters, `capturedAt` up to 40 (the camera's local date-time, with no zone), `film` up to 64, and the shooting details read from EXIF. These are `iso` (a whole number), `exposure` (`{ numerator, denominator }`, whole numbers of a second, such as `1/250`), `fNumber` and `focalLengthMm` (positive numbers), and `camera` and `lens` (up to 100 characters each). Integers stop at 4,294,967,295, the EXIF limit. The schema drops any other key, so nothing outside this list reaches the gallery. Publishing a published photo again replaces its details and keeps its first `publishedAt`.
 
 `begin` with a new manifest for a `Draft` reopens it for upload, so the desktop can send re-rendered derivatives. Objects it already holds under the new manifest count as uploaded. The next `finalize` removes the objects of the old manifest. `begin` with a new manifest for a `Published` or `Unpublishing` photo answers `PhotoManifestConflict`; unpublish it first.
 
