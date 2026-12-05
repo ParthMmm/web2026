@@ -20,10 +20,11 @@ use std::{
 };
 
 mod albums;
+mod tags;
 
 pub use albums::AlbumToSync;
 
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 9;
 
 /// Content identity: the BLAKE3 hash of the original's bytes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -165,7 +166,7 @@ pub struct Catalog {
 
 impl Catalog {
     pub fn open(path: &Path) -> Result<Self> {
-        let connection = Connection::open(path)
+        let mut connection = Connection::open(path)
             .with_context(|| format!("Couldn't open the library catalog at {}", path.display()))?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "foreign_keys", true)?;
@@ -266,7 +267,7 @@ impl Catalog {
             )?;
         }
         if version < 6 {
-            // `key` is the label lowercased with single spaces (`tags::tag_key`), so two
+            // `key` is the label in NFC, lowercased, with single spaces (`tags::tag_key`), so two
             // spellings of one label are one tag, as the photo API keeps them.
             connection.execute_batch(
                 "BEGIN;
@@ -319,6 +320,14 @@ impl Catalog {
                 PRAGMA user_version = 8;
                 COMMIT;",
             )?;
+        }
+        if version < 9 {
+            // Tag keys became NFC (`tags::tag_key`): a key kept before then may not be the one
+            // a lookup computes now.
+            let transaction = connection.transaction()?;
+            tags::rekey(&transaction)?;
+            transaction.pragma_update(None, "user_version", 9)?;
+            transaction.commit()?;
         }
         Ok(Self { connection })
     }
