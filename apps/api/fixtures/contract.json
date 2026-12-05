@@ -296,6 +296,50 @@
         "_tag": "TagNotFound",
         "tagIds": [7]
       }
+    },
+    {
+      "status": 404,
+      "body": {
+        "_tag": "AlbumNotFound",
+        "albumId": 2
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "_tag": "AlbumTitleTaken",
+        "albumId": 2
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "_tag": "AlbumPhotoAlreadyMember",
+        "albumId": 2,
+        "photoId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "_tag": "AlbumFull",
+        "albumId": 2,
+        "limit": 2000
+      }
+    },
+    {
+      "status": 422,
+      "body": {
+        "_tag": "AlbumOrderMismatch",
+        "albumId": 2,
+        "duplicate": [],
+        "extra": [
+          "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        ],
+        "missing": [
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ]
+      }
     }
   ],
   "invalidBegins": [
@@ -548,6 +592,47 @@
     },
     "set": {
       "tagIds": [1, 3]
+    }
+  },
+  "albums": {
+    "album": {
+      "id": 2,
+      "photoCount": 2,
+      "title": "Coast walks"
+    },
+    "list": {
+      "albums": [
+        {
+          "id": 2,
+          "photoCount": 2,
+          "title": "Coast walks"
+        },
+        {
+          "id": 1,
+          "photoCount": 0,
+          "title": "Fog"
+        }
+      ]
+    },
+    "photos": {
+      "id": 2,
+      "photoIds": [
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "title": "Coast walks"
+    },
+    "create": {
+      "title": "Coast walks"
+    },
+    "add": {
+      "photoId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "order": {
+      "photoIds": [
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ]
     }
   }
 }

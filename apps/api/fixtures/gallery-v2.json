@@ -18,6 +18,20 @@
         ],
         "photoCount": 2,
         "label": "Sea"
+      },
+      "albums/2": {
+        "pageCount": 1,
+        "pageSize": 48,
+        "pages": [
+          "v2/albums/2/page-1-38d130f6d681d5e42fdfe3510ac01def01370b19b86325622b03ca5aed123caf.json"
+        ],
+        "photoCount": 2,
+        "cover": {
+          "height": 320,
+          "path": "photos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/w480-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp",
+          "width": 480
+        },
+        "title": "Coast walks"
       }
     },
     "version": 2

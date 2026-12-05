@@ -6,6 +6,7 @@ import { D1Client } from "@effect/sql-d1";
 import { Cause, Effect, Exit, Layer } from "effect";
 import { Digest } from "effect/crypto";
 
+import { Albums } from "../../src/photos/albums.ts";
 import { r2Blobs } from "../../src/photos/blobs-r2.ts";
 import { Blobs, PublicBlobs } from "../../src/photos/blobs.ts";
 import { Photos } from "../../src/photos/photos.ts";
@@ -64,6 +65,7 @@ export default {
         Photos.layer,
         Publishing.layer,
         Tags.layer,
+        Albums.layer,
         PublicGallery.layer
       ).pipe(
         Layer.provideMerge(blobs),

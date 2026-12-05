@@ -5,8 +5,11 @@ import type { SqlClient } from "effect/sql";
 import { BlobUnavailable, PublicBlobs } from "../blobs.ts";
 import type { BlobKey, Expected } from "../blobs.ts";
 import { ByteCount, Sha256 } from "../domain.ts";
-import type { StorageUnavailable, Tag, TagId } from "../domain.ts";
+import type { AlbumId, StorageUnavailable, Tag, TagId } from "../domain.ts";
 import {
+  albumListKey,
+  albumPages,
+  coverOf,
   encodeGalleryIndex,
   encodeGalleryPage,
   galleryIndex,
@@ -19,6 +22,8 @@ import type {
   GalleryListKey,
   GalleryPage,
 } from "../gallery-manifest.ts";
+import { makeAlbumLedger } from "./album-ledger.ts";
+import type { PublishedMember } from "./album-ledger.ts";
 import {
   GALLERY_INDEX_KEY,
   GALLERY_PAGE_PREFIXES,
@@ -55,6 +60,31 @@ const byTag = (
   return [...lists.values()];
 };
 
+interface AlbumEntries {
+  readonly albumId: AlbumId;
+  readonly title: string;
+  readonly entries: GalleryEntry[];
+}
+
+/** Each album that holds a published photo, ordered as the ledger lists them, with its photos in album order. */
+const byAlbum = (
+  entries: readonly GalleryEntry[],
+  members: readonly PublishedMember[]
+): readonly AlbumEntries[] => {
+  const entryOf = new Map(entries.map((entry) => [entry.photoId, entry]));
+  const lists = new Map<AlbumId, AlbumEntries>();
+  for (const { albumId, photoId, title } of members) {
+    const entry = entryOf.get(photoId);
+    if (entry === undefined) {
+      continue;
+    }
+    const list = lists.get(albumId) ?? { albumId, entries: [], title };
+    list.entries.push(entry);
+    lists.set(albumId, list);
+  }
+  return [...lists.values()];
+};
+
 /**
  * Derives the public gallery from D1 and writes it: the pages the bucket lacks, then the index,
  * then the removal of pages the index no longer names. Another call can change D1 between the
@@ -76,6 +106,7 @@ export const makeGalleryWriter: Effect.Effect<
   const pageSize = yield* GalleryPageSize;
   const ledger = yield* makeLedger;
   const tagLedger = yield* makeTagLedger;
+  const albumLedger = yield* makeAlbumLedger;
 
   const hashed = (bytes: Uint8Array) =>
     digest.digestHex(Digest.sha256, bytes).pipe(
@@ -140,20 +171,26 @@ export const makeGalleryWriter: Effect.Effect<
     return files;
   });
 
+  const pageFiles = (
+    list: GalleryListKey,
+    pages: readonly GalleryPageValue[]
+  ) =>
+    Effect.all(pages.map((page, index) => pageFile(list, page, index + 1, 0)));
+
   const listPages = (list: GalleryListKey, entries: readonly GalleryEntry[]) =>
-    Effect.all(
-      galleryPages(entries, pageSize).map((page, index) =>
-        pageFile(list, page, index + 1, 0)
-      )
-    );
+    pageFiles(list, galleryPages(entries, pageSize));
 
   const writePass = Effect.fnUntraced(function* writePass(written: number) {
     const entries = yield* ledger.published;
     const tags = byTag(entries, yield* tagLedger.published);
+    const albums = byAlbum(entries, yield* albumLedger.published);
     const lists = yield* Effect.all([
       listPages("all", entries),
       ...tags.map(({ entries: tagged, tag }) =>
         listPages(tagListKey(tag.id), tagged)
+      ),
+      ...albums.map(({ albumId, entries: members }) =>
+        pageFiles(albumListKey(albumId), albumPages(members, pageSize))
       ),
     ]);
     const files = yield* withoutRemovedKeys(lists.flat());
@@ -180,6 +217,21 @@ export const makeGalleryWriter: Effect.Effect<
             photoCount,
             tagId: tag.id,
           })),
+          albums.flatMap(({ albumId, entries: members, title }) => {
+            const [first] = members;
+            return first === undefined
+              ? []
+              : [
+                  {
+                    albumId,
+                    cover: coverOf(first),
+                    pageSize,
+                    pages: keysOf(albumListKey(albumId)),
+                    photoCount: members.length,
+                    title,
+                  },
+                ];
+          }),
           yield* DateTime.now
         )
       )

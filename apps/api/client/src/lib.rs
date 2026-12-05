@@ -198,8 +198,8 @@ pub struct GalleryList {
     pub photo_count: u32,
 }
 
-/// The lists the gallery index names: `all`, and `tags/<id>` for each tag a published photo
-/// carries. This client reads only `all`; it keeps every other list as JSON, so a list a later
+/// The lists the gallery index names: `all`, `tags/<id>` for each tag a published photo
+/// carries, and `albums/<id>` for each album that holds one. This client reads only `all`; it keeps every other list as JSON, so a list a later
 /// version adds never fails a read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GalleryLists {
@@ -242,6 +242,31 @@ pub struct TagList {
 pub struct PhotoTags {
     pub photo_id: String,
     pub tags: Vec<Tag>,
+}
+
+/// One of the owner's albums, with how many photos it holds, drafts included. Titles match as
+/// tag labels do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Album {
+    pub id: u64,
+    pub photo_count: u32,
+    pub title: String,
+}
+
+/// Every album, ordered by title without case.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlbumList {
+    pub albums: Vec<Album>,
+}
+
+/// An album and its photos in album order, drafts included.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbumPhotos {
+    pub id: u64,
+    pub photo_ids: Vec<String>,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,6 +333,26 @@ pub enum ApiError {
     },
     TagNotFound {
         tag_ids: Vec<u64>,
+    },
+    AlbumNotFound {
+        album_id: u64,
+    },
+    AlbumTitleTaken {
+        album_id: u64,
+    },
+    AlbumPhotoAlreadyMember {
+        album_id: u64,
+        photo_id: String,
+    },
+    AlbumFull {
+        album_id: u64,
+        limit: u32,
+    },
+    AlbumOrderMismatch {
+        album_id: u64,
+        duplicate: Vec<String>,
+        extra: Vec<String>,
+        missing: Vec<String>,
     },
 }
 
@@ -543,6 +588,71 @@ impl Client {
     pub fn remove_photo_tag(&self, photo_id: &str, tag_id: u64) -> Result<PhotoTags, ClientError> {
         let url = self.url(&format!("/v1/photos/{photo_id}/tags/{tag_id}"));
         decode(self.send(|| Ok(self.http.delete(&url)))?)
+    }
+
+    /// The album titled `title`, made when no album has that title yet.
+    pub fn create_album(&self, title: &str) -> Result<Album, ClientError> {
+        let body = serde_json::json!({ "title": title });
+        decode(self.send(|| Ok(self.http.post(self.url("/v1/albums")).json(&body)))?)
+    }
+
+    pub fn albums(&self) -> Result<AlbumList, ClientError> {
+        decode(self.send(|| Ok(self.http.get(self.url("/v1/albums"))))?)
+    }
+
+    pub fn album(&self, album_id: u64) -> Result<AlbumPhotos, ClientError> {
+        let url = self.url(&format!("/v1/albums/{album_id}"));
+        decode(self.send(|| Ok(self.http.get(&url)))?)
+    }
+
+    /// Fails with `AlbumTitleTaken` when another album has the title.
+    pub fn rename_album(&self, album_id: u64, title: &str) -> Result<Album, ClientError> {
+        let url = self.url(&format!("/v1/albums/{album_id}"));
+        let body = serde_json::json!({ "title": title });
+        decode(self.send(|| Ok(self.http.patch(&url).json(&body)))?)
+    }
+
+    /// Removes the album; its photos stay. Removing one that is gone succeeds.
+    pub fn delete_album(&self, album_id: u64) -> Result<(), ClientError> {
+        let url = self.url(&format!("/v1/albums/{album_id}"));
+        let response = self.send(|| Ok(self.http.delete(&url)))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(failure(response))
+        }
+    }
+
+    /// Puts the photo last in the album. Fails with `AlbumPhotoAlreadyMember` when it is there.
+    pub fn add_album_photo(
+        &self,
+        album_id: u64,
+        photo_id: &str,
+    ) -> Result<AlbumPhotos, ClientError> {
+        let url = self.url(&format!("/v1/albums/{album_id}/photos"));
+        let body = serde_json::json!({ "photoId": photo_id });
+        decode(self.send(|| Ok(self.http.post(&url).json(&body)))?)
+    }
+
+    /// Takes the photo out of the album. Taking out a photo it lacks succeeds.
+    pub fn remove_album_photo(
+        &self,
+        album_id: u64,
+        photo_id: &str,
+    ) -> Result<AlbumPhotos, ClientError> {
+        let url = self.url(&format!("/v1/albums/{album_id}/photos/{photo_id}"));
+        decode(self.send(|| Ok(self.http.delete(&url)))?)
+    }
+
+    /// Puts the album's photos in the order of `photo_ids`, which names each of them once.
+    pub fn order_album(
+        &self,
+        album_id: u64,
+        photo_ids: &[String],
+    ) -> Result<AlbumPhotos, ClientError> {
+        let url = self.url(&format!("/v1/albums/{album_id}/order"));
+        let body = serde_json::json!({ "photoIds": photo_ids });
+        decode(self.send(|| Ok(self.http.put(&url).json(&body)))?)
     }
 
     /// One page of every photo in photo ID order. `limit` is 1 to 200; the API defaults to 100.

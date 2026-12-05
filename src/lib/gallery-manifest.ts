@@ -7,12 +7,12 @@
 
 import type { Exposure, GalleryIndex, Photo, Size, SizeKey } from "./gallery";
 import { HEX_64 } from "./gallery";
-import type { ListKey, TagChoice } from "./gallery-tags";
-import { isTagList } from "./gallery-tags";
+import type { AlbumChoice, ListKey, TagChoice } from "./gallery-tags";
+import { isAlbumList, isTagList } from "./gallery-tags";
 
 const SIZE_FILE = /^w(?:480|1200|2400)-[0-9a-f]{64}\.webp$/u;
 const PAGE_PATH =
-  /^v2\/(?<list>all|tags\/[1-9]\d*)\/page-(?<number>[1-9]\d*)-[0-9a-f]{64}\.json$/u;
+  /^v2\/(?<list>all|(?:tags|albums)\/[1-9]\d*)\/page-(?<number>[1-9]\d*)-[0-9a-f]{64}\.json$/u;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -20,7 +20,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isDimension = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value > 0;
 
-const parseSize = (value: unknown, id: string, key: SizeKey): Size | null => {
+/** A size whose path is one photo's `key` WebP; `id` is that photo's, or any
+    photo ID when `null`, as for an album's cover. */
+const parseSize = (
+  value: unknown,
+  id: string | null,
+  key: SizeKey
+): Size | null => {
   if (
     !(isRecord(value) && isDimension(value.width) && isDimension(value.height))
   ) {
@@ -34,7 +40,8 @@ const parseSize = (value: unknown, id: string, key: SizeKey): Size | null => {
   const valid =
     rest.length === 0 &&
     folder === "photos" &&
-    photoId === id &&
+    photoId !== undefined &&
+    (id === null ? HEX_64.test(photoId) : photoId === id) &&
     file !== undefined &&
     SIZE_FILE.test(file) &&
     file.startsWith(`${key}-`);
@@ -178,7 +185,8 @@ const parseList = (value: unknown, list: ListKey): GalleryIndex | null => {
   return valid ? { pageSize, pages, photoCount } : null;
 };
 
-/** A tag with no published photo has no list; it reads as an empty one. */
+/** A tag or album with no published photo has no list; it reads as an
+    empty one. */
 const NO_PHOTOS: GalleryIndex = { pageSize: 1, pages: [], photoCount: 0 };
 
 const listsOf = (value: unknown) =>
@@ -227,6 +235,33 @@ export const parseTags = (value: unknown): TagChoice[] => {
     );
 };
 
+/** The albums the index lists, by title without case. An album list that
+    does not follow the contract, or whose cover is not a published WebP,
+    is left out, and the rest still show. */
+export const parseAlbums = (value: unknown): AlbumChoice[] => {
+  const lists = listsOf(value) ?? {};
+  return Object.entries(lists)
+    .flatMap(([key, entry]): AlbumChoice[] => {
+      if (!isAlbumList(key) || !isRecord(entry)) {
+        return [];
+      }
+      const list = key;
+      const parsed = parseList(entry, list);
+      const cover = parseSize(entry.cover, null, "w480");
+      const { title } = entry;
+      return parsed !== null &&
+        parsed.photoCount > 0 &&
+        cover !== null &&
+        typeof title === "string" &&
+        title.trim() !== ""
+        ? [{ cover, list, photoCount: parsed.photoCount, title }]
+        : [];
+    })
+    .toSorted((a, b) =>
+      a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+    );
+};
+
 /** A page's photos, or `null` when the value does not follow the contract.
     A partly valid page is a failed load, not a shorter one. */
 export const parsePage = (value: unknown): Photo[] | null => {
@@ -258,15 +293,22 @@ const parsedBody = async <T>(
   }
 };
 
-/** One list of the index a response holds, with the tags it lists, or
-    `null` when its body is not JSON or does not follow the contract. */
+/** One list of the index a response holds, with the tags and albums it
+    lists, or `null` when its body is not JSON or does not follow the
+    contract. */
 export const indexOf = (
   response: Response,
   list: ListKey
-): Promise<{ index: GalleryIndex; tags: TagChoice[] } | null> =>
+): Promise<{
+  index: GalleryIndex;
+  tags: TagChoice[];
+  albums: AlbumChoice[];
+} | null> =>
   parsedBody(response, (value) => {
     const index = parseIndex(value, list);
-    return index === null ? null : { index, tags: parseTags(value) };
+    return index === null
+      ? null
+      : { albums: parseAlbums(value), index, tags: parseTags(value) };
   });
 
 /** The photos a page response holds, or `null` as for `indexOf`. */

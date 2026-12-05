@@ -5,6 +5,7 @@ import { Config, Effect, Layer, Schema } from "effect";
 import { HttpRouter } from "effect/http";
 
 import { photosApp } from "./http/handlers.ts";
+import { Albums } from "./photos/albums.ts";
 import { r2Blobs } from "./photos/blobs-r2.ts";
 import { Blobs, PublicBlobs } from "./photos/blobs.ts";
 import { PhotoDatabase, PrivateBucket, PublicBucket } from "./photos/infra.ts";
@@ -45,7 +46,8 @@ export default Cloudflare.Worker(
     const owner = Layer.mergeAll(
       Photos.layer,
       Publishing.layer,
-      Tags.layer
+      Tags.layer,
+      Albums.layer
     ).pipe(
       Layer.provide([
         Layer.succeed(Blobs, r2Blobs(privateBucket)),

@@ -5,6 +5,16 @@ import fixtures from "../fixtures/contract.json" with { type: "json" };
 import gallery from "../fixtures/gallery-v2.json" with { type: "json" };
 import { BeginRequest, Unauthorized } from "../src/http/contract.ts";
 import {
+  AddAlbumPhoto,
+  Album,
+  AlbumFull,
+  AlbumList,
+  AlbumNotFound,
+  AlbumOrderMismatch,
+  AlbumPhotoAlreadyMember,
+  AlbumPhotos,
+  AlbumTitleTaken,
+  CreateAlbum,
   FinalizeRejected,
   HashMismatch,
   LengthMismatch,
@@ -16,6 +26,7 @@ import {
   PhotoPage,
   PhotoTags,
   PhotoView,
+  SetAlbumOrder,
   SetPhotoTags,
   StorageUnavailable,
   Tag,
@@ -35,6 +46,11 @@ const errors = [
   FinalizeRejected,
   StorageUnavailable,
   TagNotFound,
+  AlbumNotFound,
+  AlbumTitleTaken,
+  AlbumPhotoAlreadyMember,
+  AlbumFull,
+  AlbumOrderMismatch,
 ];
 
 /** One JSON document from fixtures/contract.json, which the Rust client tests share. */
@@ -45,6 +61,7 @@ type FixtureDocument =
   | (typeof fixtures)["publish"]
   | (typeof fixtures)["page"]
   | (typeof fixtures)["tags"][keyof (typeof fixtures)["tags"]]
+  | (typeof fixtures)["albums"][keyof (typeof fixtures)["albums"]]
   | (typeof gallery)["index"]
   | (typeof gallery)["page"];
 
@@ -65,6 +82,13 @@ it("every shared view fixture decodes and re-encodes to the same JSON", () => {
   expect(roundTrip(TagList, list)).toEqual(list);
   expect(roundTrip(PhotoTags, photo)).toEqual(photo);
   expect(roundTrip(SetPhotoTags, set)).toEqual(set);
+  const { albums } = fixtures;
+  expect(roundTrip(Album, albums.album)).toEqual(albums.album);
+  expect(roundTrip(AlbumList, albums.list)).toEqual(albums.list);
+  expect(roundTrip(AlbumPhotos, albums.photos)).toEqual(albums.photos);
+  expect(roundTrip(CreateAlbum, albums.create)).toEqual(albums.create);
+  expect(roundTrip(AddAlbumPhoto, albums.add)).toEqual(albums.add);
+  expect(roundTrip(SetAlbumOrder, albums.order)).toEqual(albums.order);
   expect(fixtures.views.map((view) => view._tag)).toEqual([
     "Uploading",
     "Uploading",
@@ -100,7 +124,17 @@ it("the gallery index schema refuses another version, a page count that does not
   const { index } = gallery;
   const { all } = index.lists;
   const sea = index.lists["tags/1"];
+  const coast = index.lists["albums/2"];
   for (const invalid of [
+    { ...index, lists: { ...index.lists, "albums/2": { ...sea } } },
+    {
+      ...index,
+      lists: { ...index.lists, "albums/2": { ...coast, title: undefined } },
+    },
+    {
+      ...index,
+      lists: { ...index.lists, "albums/2": { ...coast, cover: undefined } },
+    },
     { ...index, lists: { ...index.lists, "tags/1": { ...sea, label: 1 } } },
     { ...index, lists: { ...index.lists, "tags/1": { ...all } } },
     {

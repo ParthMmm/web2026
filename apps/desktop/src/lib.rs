@@ -2,6 +2,7 @@
 #[cfg(all(test, feature = "desktop"))]
 extern crate self as photo_prototype;
 
+pub mod albums;
 pub mod api;
 pub mod catalog;
 pub mod cloud;

@@ -12,6 +12,17 @@ import {
 } from "effect/http-api";
 
 import {
+  AddAlbumPhoto,
+  Album,
+  AlbumFull,
+  AlbumId,
+  AlbumList,
+  AlbumNotFound,
+  AlbumOrderMismatch,
+  AlbumPhotoAlreadyMember,
+  AlbumPhotos,
+  AlbumTitleTaken,
+  CreateAlbum,
   CreateTag,
   Draft,
   FinalizeRejected,
@@ -32,6 +43,8 @@ import {
   PhotoView,
   photoIdOf,
   Published,
+  RenameAlbum,
+  SetAlbumOrder,
   SetPhotoTags,
   StorageUnavailable,
   Tag,
@@ -182,7 +195,67 @@ export const TagsGroup = HttpApiGroup.make("tags")
   .middleware(OwnerAuth)
   .middleware(RequestLog);
 
+const AlbumParams = {
+  albumId: Schema.NumberFromString.pipe(Schema.decodeTo(AlbumId)),
+};
+
+/** The owner's albums. Only an album's published photos reach the public gallery, in album order. */
+export const AlbumsGroup = HttpApiGroup.make("albums")
+  .add(
+    HttpApiEndpoint.post("create", "/v1/albums", {
+      error: [StorageUnavailable],
+      payload: CreateAlbum,
+      success: Album,
+    }),
+    HttpApiEndpoint.get("list", "/v1/albums", {
+      error: [StorageUnavailable],
+      success: AlbumList,
+    }),
+    HttpApiEndpoint.get("get", "/v1/albums/:albumId", {
+      error: [AlbumNotFound, StorageUnavailable],
+      params: AlbumParams,
+      success: AlbumPhotos,
+    }),
+    HttpApiEndpoint.patch("rename", "/v1/albums/:albumId", {
+      error: [AlbumNotFound, AlbumTitleTaken, StorageUnavailable],
+      params: AlbumParams,
+      payload: RenameAlbum,
+      success: Album,
+    }),
+    HttpApiEndpoint.delete("remove", "/v1/albums/:albumId", {
+      error: [StorageUnavailable],
+      params: AlbumParams,
+      success: HttpApiSchema.NoContent,
+    }),
+    HttpApiEndpoint.post("add", "/v1/albums/:albumId/photos", {
+      error: [
+        AlbumNotFound,
+        PhotoNotFound,
+        AlbumPhotoAlreadyMember,
+        AlbumFull,
+        StorageUnavailable,
+      ],
+      params: AlbumParams,
+      payload: AddAlbumPhoto,
+      success: AlbumPhotos,
+    }),
+    HttpApiEndpoint.delete("drop", "/v1/albums/:albumId/photos/:photoId", {
+      error: [AlbumNotFound, StorageUnavailable],
+      params: { ...AlbumParams, photoId: PhotoId },
+      success: AlbumPhotos,
+    }),
+    HttpApiEndpoint.put("order", "/v1/albums/:albumId/order", {
+      error: [AlbumNotFound, AlbumOrderMismatch, StorageUnavailable],
+      params: AlbumParams,
+      payload: SetAlbumOrder,
+      success: AlbumPhotos,
+    })
+  )
+  .middleware(OwnerAuth)
+  .middleware(RequestLog);
+
 export const Api = HttpApi.make("PhotoUpload")
   .annotate(OpenApi.Title, "Photo upload API")
   .add(PhotosGroup)
-  .add(TagsGroup);
+  .add(TagsGroup)
+  .add(AlbumsGroup);

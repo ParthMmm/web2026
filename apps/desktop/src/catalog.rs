@@ -19,7 +19,11 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const SCHEMA_VERSION: i64 = 6;
+mod albums;
+
+pub use albums::AlbumToSync;
+
+const SCHEMA_VERSION: i64 = 7;
 
 /// Content identity: the BLAKE3 hash of the original's bytes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -256,6 +260,32 @@ impl Catalog {
                 );
                 CREATE INDEX photo_tags_by_tag ON photo_tags(tag_id);
                 PRAGMA user_version = 6;
+                COMMIT;",
+            )?;
+        }
+        if version < 7 {
+            // An album's `key` is its title as `albums::album_key` gives it. `revision` counts
+            // changes, so a sync marks the album Synced only when nothing changed while it ran.
+            // A deleted album the server holds stays, hidden, until a transfer lane removes it.
+            connection.execute_batch(
+                "BEGIN;
+                CREATE TABLE albums (
+                    id INTEGER PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    key TEXT NOT NULL UNIQUE,
+                    server_id INTEGER,
+                    sync TEXT NOT NULL,
+                    revision INTEGER NOT NULL DEFAULT 0,
+                    deleted INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE album_photos (
+                    album_id INTEGER NOT NULL REFERENCES albums(id),
+                    photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+                    position INTEGER NOT NULL,
+                    PRIMARY KEY (album_id, photo_id)
+                );
+                CREATE INDEX album_photos_by_photo ON album_photos(photo_id);
+                PRAGMA user_version = 7;
                 COMMIT;",
             )?;
         }

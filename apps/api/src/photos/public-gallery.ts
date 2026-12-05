@@ -52,6 +52,7 @@ export class PublicGallery extends Context.Service<
               galleryIndex(
                 { pageSize: GALLERY_PAGE_SIZE, pages: [], photoCount: 0 },
                 [],
+                [],
                 now
               )
             );

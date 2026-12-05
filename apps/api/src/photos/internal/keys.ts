@@ -28,8 +28,12 @@ export const finalPrefix = (photoId: PhotoId): string =>
 
 // Public keys equal the URL paths under the gallery base, so the bucket could later serve them directly.
 export const GALLERY_INDEX_KEY = BlobKey.make("v2/index.json");
-/** Every list's pages live under one of these: `all`'s, and each tag's. */
-export const GALLERY_PAGE_PREFIXES = ["v2/all/", "v2/tags/"] as const;
+/** Every list's pages live under one of these: `all`'s, each tag's, and each album's. */
+export const GALLERY_PAGE_PREFIXES = [
+  "v2/all/",
+  "v2/tags/",
+  "v2/albums/",
+] as const;
 
 /** Page `number` of `list`, counted from 1, named by the SHA-256 of its bytes. */
 export const galleryPageKey = (

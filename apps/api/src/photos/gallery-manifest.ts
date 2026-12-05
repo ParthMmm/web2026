@@ -1,7 +1,7 @@
 import { Array as Arr, Context, DateTime, Order, Schema } from "effect";
 
 import { PhotoDetails, PhotoId } from "./domain.ts";
-import type { DerivativeKind, Manifest, TagId } from "./domain.ts";
+import type { AlbumId, DerivativeKind, Manifest, TagId } from "./domain.ts";
 import { publicKey } from "./internal/keys.ts";
 
 /*
@@ -12,8 +12,10 @@ import { publicKey } from "./internal/keys.ts";
  * list. A page holds up to `pageSize` photos in gallery order. A page's path
  * carries the SHA-256 of its bytes, so a path never changes what it serves: a
  * visitor's cached index can point at a page that is gone, never at a newer
- * one. The index has a short max-age. A later list, such as `albums/<id>`,
- * adds a key under `lists` with the same shape.
+ * one. The index has a short max-age. `albums/<id>` holds an album's
+ * published photos in the owner's order, with the album's title and the
+ * first photo's smallest size as its cover; an album with no published photo
+ * has no list. A later list adds a key under `lists` with the same shape.
  */
 
 /** Photos per page. The gallery shows about 15 per screen on a laptop. */
@@ -48,14 +50,17 @@ type GalleryPhotoValue = typeof GalleryPhoto.Type;
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /** A list's name in the index and in its page paths. */
-export type GalleryListKey = "all" | `tags/${number}`;
+export type GalleryListKey = "all" | `tags/${number}` | `albums/${number}`;
 
 export const tagListKey = (tagId: TagId): GalleryListKey => `tags/${tagId}`;
+
+export const albumListKey = (albumId: AlbumId): `albums/${number}` =>
+  `albums/${albumId}`;
 
 /** Relative to the gallery base URL, like a photo's size paths. */
 const PagePath = Schema.String.check(
   Schema.isPattern(
-    /^v2\/(?:all|tags\/[1-9]\d*)\/page-[1-9]\d*-[0-9a-f]{64}\.json$/u
+    /^v2\/(?:all|(?:tags|albums)\/[1-9]\d*)\/page-[1-9]\d*-[0-9a-f]{64}\.json$/u
   )
 );
 
@@ -87,12 +92,23 @@ export const TagGalleryList = Schema.Struct({
   label: Schema.String,
 }).check(pagesFit);
 
+/** An album's list carries its title and cover, so the gallery can show the album without another read. */
+export const AlbumGalleryList = Schema.Struct({
+  ...listFields,
+  cover: GallerySize,
+  title: Schema.String,
+}).check(pagesFit);
+
 export const GalleryIndex = Schema.Struct({
   generatedAt: Schema.DateTimeUtcFromString,
   lists: Schema.StructWithRest(Schema.Struct({ all: GalleryList }), [
     Schema.Record(
       Schema.TemplateLiteral(["tags/", Schema.Number]),
       TagGalleryList
+    ),
+    Schema.Record(
+      Schema.TemplateLiteral(["albums/", Schema.Number]),
+      AlbumGalleryList
     ),
   ]),
   version: Schema.Literal(2),
@@ -163,6 +179,16 @@ export const galleryPages = (
     (photos) => ({ photos })
   );
 
+/** An album's published photos, in the order given, cut into pages of `pageSize`. */
+export const albumPages = (
+  entries: readonly GalleryEntry[],
+  pageSize: number
+): readonly GalleryPageValue[] =>
+  Arr.chunksOf(entries.map(photoOf), pageSize).map((photos) => ({ photos }));
+
+/** The cover an album's list shows: its first photo's smallest size. */
+export const coverOf = (entry: GalleryEntry) => photoOf(entry).sizes.w480;
+
 /** One list's pages as the writer stored them. */
 export interface WrittenList {
   readonly pages: readonly string[];
@@ -177,13 +203,20 @@ const listOf = ({ pageSize, pages, photoCount }: WrittenList) => ({
   photoCount,
 });
 
-/** The index naming `all` and each tag's list, in the order given. */
+export interface WrittenAlbum extends WrittenList {
+  readonly albumId: AlbumId;
+  readonly title: string;
+  readonly cover: typeof GallerySize.Type;
+}
+
+/** The index naming `all`, each tag's list and each album's list, in the order given. */
 export const galleryIndex = (
   all: WrittenList,
   tags: readonly (WrittenList & {
     readonly tagId: TagId;
     readonly label: string;
   })[],
+  albums: readonly WrittenAlbum[],
   generatedAt: DateTime.Utc
 ): GalleryIndexValue => {
   const tagLists = Object.fromEntries(
@@ -192,7 +225,17 @@ export const galleryIndex = (
       { ...listOf(tag), label: tag.label },
     ])
   );
-  return { generatedAt, lists: { ...tagLists, all: listOf(all) }, version: 2 };
+  const albumLists = Object.fromEntries(
+    albums.map((album) => [
+      albumListKey(album.albumId),
+      { ...listOf(album), cover: album.cover, title: album.title },
+    ])
+  );
+  return {
+    generatedAt,
+    lists: { ...tagLists, ...albumLists, all: listOf(all) },
+    version: 2,
+  };
 };
 
 const encodeIndexJson = Schema.encodeSync(Schema.fromJsonString(GalleryIndex));

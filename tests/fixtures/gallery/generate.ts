@@ -2,7 +2,8 @@
    images at the three published sizes, the pages that list them, and the
    v2/index.json that names the pages. Pages hold 3 photos, so the seven
    photos fill three pages and the page loads more than one. Each tag a seed
-   carries gets its own list, as the API writes one per tag. No real photos.
+   carries gets its own list, as the API writes one per tag, and each album
+   one in its own order, with its first photo as cover. No real photos.
    Run from the repo root:
 
      bun tests/fixtures/gallery/generate.ts
@@ -47,6 +48,14 @@ interface Seed {
 /** The fixture's tags: Fields on four photos, so it fills two pages, and
     Film on one. */
 const TAGS = { 2: "Fields", 5: "Film" } as const;
+
+/** The fixture's albums, each an ordered list of seed indexes. Green doors
+    lists an older photo first, so its order is not the gallery's; Square has
+    one photo. */
+const ALBUMS = {
+  4: { members: [5, 0, 3, 1], title: "Green doors" },
+  9: { members: [2], title: "Square" },
+} as const;
 
 const SEEDS: Seed[] = [
   {
@@ -205,8 +214,27 @@ const writeList = (list: string, members: typeof photos) => {
   };
 };
 
+const albumLists = Object.entries(ALBUMS).map(([id, { members, title }]) => {
+  const chosen = members.map((index) => {
+    const member = photos[index];
+    if (member === undefined) {
+      throw new Error(`Album ${id} names seed ${index}, which does not exist.`);
+    }
+    return member;
+  });
+  return [
+    `albums/${id}`,
+    {
+      ...writeList(`albums/${id}`, chosen),
+      cover: chosen[0]?.photo.sizes.w480,
+      title,
+    },
+  ] as const;
+});
+
 const lists = {
   all: writeList("all", photos),
+  ...Object.fromEntries(albumLists),
   ...Object.fromEntries(
     Object.entries(TAGS).map(([id, label]) => [
       `tags/${id}`,
