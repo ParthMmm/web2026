@@ -234,18 +234,14 @@ fn a_description_saved_on_a_published_photo_becomes_its_public_alt_text() {
 }
 
 #[test]
-fn a_tag_on_a_published_photo_that_the_api_refuses_shows_a_publish_retry() {
+fn a_tag_on_a_published_photo_that_the_api_drops_shows_a_publish_retry() {
     let Connected {
         mut rt,
         api,
         cloud_ids,
         ..
-    } = connected(1, 1, 4);
-    api.fault(
-        Route::SetTags,
-        Action::Status(400, serde_json::json!({"_tag": "HttpApiDecodeError"})),
-        1,
-    );
+    } = connected(1, 1, 2);
+    api.fault(Route::SetTags, unavailable(), 2);
     press(&mut rt, "tag-input");
     rt.paste("Harbour");
     super::key(&mut rt, rune::Key::Enter);
