@@ -2,9 +2,9 @@ import { Effect, Schema } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
 import type { BlobBody } from "../photos/blobs.ts";
-import { PhotoId, Sha256, TagId } from "../photos/domain.ts";
+import { AlbumId, PhotoId, Sha256, TagId } from "../photos/domain.ts";
 import type { StorageUnavailable } from "../photos/domain.ts";
-import { tagListKey } from "../photos/gallery-manifest.ts";
+import { albumListKey, tagListKey } from "../photos/gallery-manifest.ts";
 import type { GalleryListKey } from "../photos/gallery-manifest.ts";
 import { PublicGallery } from "../photos/public-gallery.ts";
 
@@ -16,10 +16,11 @@ const DERIVATIVE_FILE =
   /^(?<kind>w480|w1200|w2400)-(?<sha256>[0-9a-f]{64})\.webp$/u;
 const PAGE_FILE =
   /^page-(?<number>[1-9]\d{0,8})-(?<sha256>[0-9a-f]{64})\.json$/u;
-/** A tag ID as a path names it: digits with no leading zero, so one tag has one path. */
-const TAG_SEGMENT = /^[1-9]\d{0,9}$/u;
+/** A tag or album ID as a path names it: digits with no leading zero, so one list has one path. */
+const ID_SEGMENT = /^[1-9]\d{0,9}$/u;
 const isPhotoId = Schema.is(PhotoId);
 const isTagId = Schema.is(TagId);
+const isAlbumId = Schema.is(AlbumId);
 const isSha256 = Schema.is(Sha256);
 const isDerivativeKind = Schema.is(Schema.Literals(["w480", "w1200", "w2400"]));
 
@@ -75,8 +76,17 @@ export const galleryRoutes = HttpRouter.addAll(
     const tagPage = HttpRouter.params.pipe(
       Effect.flatMap(({ file, tagId }) => {
         const id = Number(tagId);
-        return TAG_SEGMENT.test(tagId ?? "") && isTagId(id)
+        return ID_SEGMENT.test(tagId ?? "") && isTagId(id)
           ? servePage(tagListKey(id), file)
+          : Effect.succeed(refused(404));
+      })
+    );
+
+    const albumPage = HttpRouter.params.pipe(
+      Effect.flatMap(({ albumId, file }) => {
+        const id = Number(albumId);
+        return ID_SEGMENT.test(albumId ?? "") && isAlbumId(id)
+          ? servePage(albumListKey(id), file)
           : Effect.succeed(refused(404));
       })
     );
@@ -97,6 +107,7 @@ export const galleryRoutes = HttpRouter.addAll(
       HttpRouter.route("GET", "/gallery/v2/index.json", index),
       HttpRouter.route("GET", "/gallery/v2/all/:file", allPage),
       HttpRouter.route("GET", "/gallery/v2/tags/:tagId/:file", tagPage),
+      HttpRouter.route("GET", "/gallery/v2/albums/:albumId/:file", albumPage),
       HttpRouter.route("GET", "/gallery/photos/:photoId/:file", derivative),
     ];
   })

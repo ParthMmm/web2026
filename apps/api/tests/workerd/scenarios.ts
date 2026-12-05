@@ -3,6 +3,7 @@ import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { Effect, Schema, Stream } from "effect";
 import { Digest } from "effect/crypto";
 
+import { Albums } from "../../src/photos/albums.ts";
 import { Blobs, PublicBlobs } from "../../src/photos/blobs.ts";
 import { Sha256, variantKinds } from "../../src/photos/domain.ts";
 import type {
@@ -11,6 +12,7 @@ import type {
   VariantKind,
 } from "../../src/photos/domain.ts";
 import {
+  albumListKey,
   GalleryIndex,
   GalleryPage,
   tagListKey,
@@ -27,7 +29,7 @@ export interface PhotosScenario {
   readonly run: Effect.Effect<
     void,
     unknown,
-    Photos | Publishing | Tags | PublicGallery | Blobs | PublicBlobs
+    Photos | Publishing | Tags | Albums | PublicGallery | Blobs | PublicBlobs
   >;
 }
 
@@ -314,6 +316,77 @@ export const photosScenarios: readonly PhotosScenario[] = [
         photos.map((photo) => photo.id),
         [shown.photoId]
       );
+    }),
+  },
+  {
+    name: "D1 keeps one album per title, orders and removes members in place, refuses a duplicate member, and lists only published members in album order",
+    run: Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const first = yield* asDraft(11);
+      const second = yield* asDraft(12);
+      const hidden = yield* asDraft(13);
+      const album = yield* albums.create(" Coast  Walks ");
+      deepStrictEqual(yield* albums.create("coast walks"), album);
+      for (const { photoId } of [first, hidden, second]) {
+        yield* albums.add(album.id, photoId);
+      }
+      const twice = yield* Effect.flip(albums.add(album.id, first.photoId));
+      strictEqual(twice._tag, "AlbumPhotoAlreadyMember");
+      yield* Publishing.use((publishing) =>
+        Effect.forEach([first, second], ({ photoId }) =>
+          publishing.publish(photoId, {})
+        )
+      );
+      const ordered = yield* albums.order(album.id, [
+        second.photoId,
+        hidden.photoId,
+        first.photoId,
+      ]);
+      deepStrictEqual(ordered.photoIds, [
+        second.photoId,
+        hidden.photoId,
+        first.photoId,
+      ]);
+      deepStrictEqual((yield* albums.drop(album.id, hidden.photoId)).photoIds, [
+        second.photoId,
+        first.photoId,
+      ]);
+      deepStrictEqual((yield* albums.add(album.id, hidden.photoId)).photoIds, [
+        second.photoId,
+        first.photoId,
+        hidden.photoId,
+      ]);
+
+      const gallery = yield* PublicGallery;
+      const index = yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(GalleryIndex)
+      )(yield* textOf((yield* gallery.index).body));
+      const list = index.lists[albumListKey(album.id)];
+      strictEqual(list?.photoCount, 2);
+      strictEqual(list?.title, "Coast Walks");
+      const [path] = list?.pages ?? [];
+      const { number, sha256 } =
+        /page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u.exec(path ?? "")
+          ?.groups ?? {};
+      const page = yield* gallery.page(
+        albumListKey(album.id),
+        Number(number),
+        Sha256.make(sha256 ?? "")
+      );
+      ok(page !== null, `the index names ${path}, which is missing`);
+      const { photos } = yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(GalleryPage)
+      )(yield* textOf(page.body));
+      deepStrictEqual(
+        photos.map((photo) => photo.id),
+        [second.photoId, first.photoId]
+      );
+
+      yield* albums.remove(album.id);
+      const after = yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(GalleryIndex)
+      )(yield* textOf((yield* gallery.index).body));
+      strictEqual(after.lists[albumListKey(album.id)], undefined);
     }),
   },
 ];

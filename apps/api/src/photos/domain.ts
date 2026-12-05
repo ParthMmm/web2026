@@ -219,6 +219,64 @@ export const SetPhotoTags = Schema.Struct({
   tagIds: Schema.Array(TagId).check(Schema.isMaxLength(MAX_PAGE)),
 });
 
+/** The largest album ID D1 hands out that a URL path still names in ten digits. */
+const MAX_ALBUM_ID = 9_999_999_999;
+
+export const AlbumId = Schema.Int.check(
+  Schema.isBetween({ maximum: MAX_ALBUM_ID, minimum: 1 })
+).pipe(Schema.brand("AlbumId"));
+export type AlbumId = typeof AlbumId.Type;
+
+/** The longest album title, in characters, once trimmed and single-spaced. */
+export const ALBUM_TITLE_LIMIT = 100;
+
+/** The most photos one album holds: one order call names them all. */
+export const ALBUM_PHOTO_LIMIT = 2000;
+
+/** The key two spellings of one title share, as with tags: the normalized title, lowercased. */
+export const albumKey = tagKey;
+
+/** A title the owner sends. The Worker keeps it normalized; one with no words, or too long, is refused. */
+export const AlbumTitle = Schema.String.check(
+  Schema.makeFilter((title) => {
+    const length = labelLength(title);
+    return length >= 1 && length <= ALBUM_TITLE_LIMIT
+      ? undefined
+      : `an album title holds 1 to ${ALBUM_TITLE_LIMIT} characters once trimmed`;
+  })
+);
+
+/** An album and how many photos it holds, drafts included. Only the owner sees it. */
+export const Album = Schema.Struct({
+  id: AlbumId,
+  photoCount: Schema.Int,
+  title: Schema.String,
+});
+export type Album = typeof Album.Type;
+
+/** Every album, ordered by title without case. */
+export const AlbumList = Schema.Struct({ albums: Schema.Array(Album) });
+export type AlbumList = typeof AlbumList.Type;
+
+/** An album and its photos in album order, drafts included. */
+export const AlbumPhotos = Schema.Struct({
+  id: AlbumId,
+  photoIds: Schema.Array(PhotoId),
+  title: Schema.String,
+});
+export type AlbumPhotos = typeof AlbumPhotos.Type;
+
+export const CreateAlbum = Schema.Struct({ title: AlbumTitle });
+
+export const RenameAlbum = Schema.Struct({ title: AlbumTitle });
+
+export const AddAlbumPhoto = Schema.Struct({ photoId: PhotoId });
+
+/** Every photo of the album, once each, in the order it should hold them. */
+export const SetAlbumOrder = Schema.Struct({
+  photoIds: Schema.Array(PhotoId).check(Schema.isMaxLength(ALBUM_PHOTO_LIMIT)),
+});
+
 const Dimensions = Schema.Struct({ height: Schema.Int, width: Schema.Int });
 
 export const Problem = Schema.Union([
@@ -245,6 +303,44 @@ export class TagNotFound extends Schema.TaggedError<TagNotFound>()(
   "TagNotFound",
   { tagIds: Schema.Array(TagId) },
   { httpApiStatus: 404 }
+) {}
+
+export class AlbumNotFound extends Schema.TaggedError<AlbumNotFound>()(
+  "AlbumNotFound",
+  { albumId: AlbumId },
+  { httpApiStatus: 404 }
+) {}
+
+/** Another album has this title, matched as tags match. */
+export class AlbumTitleTaken extends Schema.TaggedError<AlbumTitleTaken>()(
+  "AlbumTitleTaken",
+  { albumId: AlbumId },
+  { httpApiStatus: 409 }
+) {}
+
+export class AlbumPhotoAlreadyMember extends Schema.TaggedError<AlbumPhotoAlreadyMember>()(
+  "AlbumPhotoAlreadyMember",
+  { albumId: AlbumId, photoId: PhotoId },
+  { httpApiStatus: 409 }
+) {}
+
+/** The album holds its most photos already. */
+export class AlbumFull extends Schema.TaggedError<AlbumFull>()(
+  "AlbumFull",
+  { albumId: AlbumId, limit: Schema.Int },
+  { httpApiStatus: 409 }
+) {}
+
+/** An order that names a photo the album lacks, leaves one out, or names one twice. */
+export class AlbumOrderMismatch extends Schema.TaggedError<AlbumOrderMismatch>()(
+  "AlbumOrderMismatch",
+  {
+    albumId: AlbumId,
+    duplicate: Schema.Array(PhotoId),
+    extra: Schema.Array(PhotoId),
+    missing: Schema.Array(PhotoId),
+  },
+  { httpApiStatus: 422 }
 ) {}
 
 export class PhotoManifestConflict extends Schema.TaggedError<PhotoManifestConflict>()(

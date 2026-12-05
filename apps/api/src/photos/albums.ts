@@ -1,0 +1,248 @@
+import { Context, Effect, Layer, Option } from "effect";
+import type { Digest } from "effect/crypto";
+import type { SqlClient } from "effect/sql";
+
+import type { PublicBlobs } from "./blobs.ts";
+import {
+  ALBUM_PHOTO_LIMIT,
+  albumKey,
+  AlbumFull,
+  AlbumNotFound,
+  AlbumOrderMismatch,
+  AlbumPhotoAlreadyMember,
+  AlbumTitleTaken,
+  normalizeTagLabel,
+  PhotoNotFound,
+} from "./domain.ts";
+import type {
+  Album,
+  AlbumId,
+  AlbumList,
+  AlbumPhotos,
+  PhotoId,
+  StorageUnavailable,
+} from "./domain.ts";
+import { makeAlbumLedger } from "./internal/album-ledger.ts";
+import { makeGalleryWriter } from "./internal/gallery-writer.ts";
+import { makeLedger } from "./internal/ledger.ts";
+import { storage } from "./internal/storage.ts";
+
+/** What an order names wrongly, against the album's members. Empty lists when it matches. */
+const orderProblems = (
+  members: readonly PhotoId[],
+  photoIds: readonly PhotoId[]
+) => {
+  const memberSet = new Set(members);
+  const seen = new Set<PhotoId>();
+  const duplicate = new Set<PhotoId>();
+  for (const photoId of photoIds) {
+    if (seen.has(photoId)) {
+      duplicate.add(photoId);
+    }
+    seen.add(photoId);
+  }
+  return {
+    duplicate: [...duplicate],
+    extra: [...seen].filter((photoId) => !memberSet.has(photoId)),
+    missing: members.filter((photoId) => !seen.has(photoId)),
+  };
+};
+
+/**
+ * The owner's albums: each an ordered list of photos. A title is matched as a tag label is, so
+ * making an album whose title exists answers the existing one. Any photo the API holds can be a
+ * member; only Published members reach the public gallery, in album order. A change that moves
+ * a Published member, or renames an album that has one, rewrites the public gallery before the
+ * call answers.
+ */
+export class Albums extends Context.Service<
+  Albums,
+  {
+    readonly create: (
+      title: string
+    ) => Effect.Effect<Album, StorageUnavailable>;
+    readonly list: Effect.Effect<AlbumList, StorageUnavailable>;
+    readonly get: (
+      albumId: AlbumId
+    ) => Effect.Effect<AlbumPhotos, AlbumNotFound | StorageUnavailable>;
+    readonly rename: (
+      albumId: AlbumId,
+      title: string
+    ) => Effect.Effect<
+      Album,
+      AlbumNotFound | AlbumTitleTaken | StorageUnavailable
+    >;
+    /** Removes the album; its photos stay. Removing one that is gone changes nothing. */
+    readonly remove: (
+      albumId: AlbumId
+    ) => Effect.Effect<void, StorageUnavailable>;
+    /** Puts the photo last in the album. */
+    readonly add: (
+      albumId: AlbumId,
+      photoId: PhotoId
+    ) => Effect.Effect<
+      AlbumPhotos,
+      | AlbumNotFound
+      | PhotoNotFound
+      | AlbumPhotoAlreadyMember
+      | AlbumFull
+      | StorageUnavailable
+    >;
+    /** Takes the photo out; the photos after it move up. Removing a photo it lacks changes nothing. */
+    readonly drop: (
+      albumId: AlbumId,
+      photoId: PhotoId
+    ) => Effect.Effect<AlbumPhotos, AlbumNotFound | StorageUnavailable>;
+    /** Puts the members in the order of `photoIds`, which names each member once and nothing else. */
+    readonly order: (
+      albumId: AlbumId,
+      photoIds: readonly PhotoId[]
+    ) => Effect.Effect<
+      AlbumPhotos,
+      AlbumNotFound | AlbumOrderMismatch | StorageUnavailable
+    >;
+  }
+>()("@web2026/api/Albums") {
+  static readonly layer: Layer.Layer<
+    Albums,
+    never,
+    PublicBlobs | SqlClient.SqlClient | Digest.Digest
+  > = Layer.effect(
+    Albums,
+    Effect.gen(function* buildAlbums() {
+      const ledger = yield* makeLedger;
+      const albumLedger = yield* makeAlbumLedger;
+      const writeGallery = yield* makeGalleryWriter;
+
+      const requireAlbum = Effect.fnUntraced(function* requireAlbum(
+        albumId: AlbumId
+      ) {
+        const found = yield* albumLedger.find(albumId).pipe(storage);
+        if (Option.isNone(found)) {
+          return yield* new AlbumNotFound({ albumId });
+        }
+        return found.value;
+      });
+
+      const albumPhotos = Effect.fnUntraced(function* albumPhotos(
+        albumId: AlbumId
+      ) {
+        const album = yield* requireAlbum(albumId);
+        const photoIds = yield* albumLedger.members(albumId).pipe(storage);
+        return { id: album.id, photoIds, title: album.title };
+      });
+
+      // D1's triggers raise the gallery version when a change touches a Published member or the
+      // title of an album that has one, so a change that moved it rewrites the gallery. A
+      // publish that lands between the reads only makes this write again what it would write.
+      const rewritingIfPublic = <A, E>(
+        change: Effect.Effect<A, E | StorageUnavailable>
+      ) =>
+        Effect.gen(function* rewriteIfPublic() {
+          const before = yield* ledger.galleryVersion.pipe(storage);
+          const result = yield* change;
+          const after = yield* ledger.galleryVersion.pipe(storage);
+          if (after !== before) {
+            yield* writeGallery;
+          }
+          return result;
+        });
+
+      const create = (title: string) =>
+        albumLedger
+          .create(normalizeTagLabel(title), albumKey(title))
+          .pipe(storage, Effect.withSpan("Albums.create"));
+
+      const list = albumLedger.all.pipe(
+        storage,
+        Effect.map((albums): AlbumList => ({ albums })),
+        Effect.withSpan("Albums.list")
+      );
+
+      const get = (albumId: AlbumId) =>
+        albumPhotos(albumId).pipe(Effect.withSpan("Albums.get"));
+
+      const rename = (albumId: AlbumId, title: string) =>
+        Effect.gen(function* renameAlbum() {
+          yield* requireAlbum(albumId);
+          const key = albumKey(title);
+          const holder = yield* albumLedger.holder(key, albumId).pipe(storage);
+          if (Option.isSome(holder)) {
+            return yield* new AlbumTitleTaken({ albumId: holder.value });
+          }
+          yield* rewritingIfPublic(
+            albumLedger
+              .rename(albumId, normalizeTagLabel(title), key)
+              .pipe(storage)
+          );
+          return yield* requireAlbum(albumId);
+        }).pipe(
+          Effect.withSpan("Albums.rename"),
+          Effect.annotateLogs({ albumId })
+        );
+
+      const remove = (albumId: AlbumId) =>
+        rewritingIfPublic(albumLedger.remove(albumId).pipe(storage)).pipe(
+          Effect.withSpan("Albums.remove"),
+          Effect.annotateLogs({ albumId })
+        );
+
+      const add = (albumId: AlbumId, photoId: PhotoId) =>
+        Effect.gen(function* addAlbumPhoto() {
+          const album = yield* requireAlbum(albumId);
+          const photo = yield* ledger.find(photoId).pipe(storage);
+          if (Option.isNone(photo)) {
+            return yield* new PhotoNotFound({ photoId });
+          }
+          if (album.photoCount >= ALBUM_PHOTO_LIMIT) {
+            return yield* new AlbumFull({ albumId, limit: ALBUM_PHOTO_LIMIT });
+          }
+          const added = yield* rewritingIfPublic(
+            albumLedger.add(albumId, photoId).pipe(storage)
+          );
+          if (!added) {
+            return yield* new AlbumPhotoAlreadyMember({ albumId, photoId });
+          }
+          return yield* albumPhotos(albumId);
+        }).pipe(
+          Effect.withSpan("Albums.add"),
+          Effect.annotateLogs({ albumId, photoId })
+        );
+
+      const drop = (albumId: AlbumId, photoId: PhotoId) =>
+        Effect.gen(function* dropAlbumPhoto() {
+          yield* requireAlbum(albumId);
+          yield* rewritingIfPublic(
+            albumLedger.drop(albumId, photoId).pipe(storage)
+          );
+          return yield* albumPhotos(albumId);
+        }).pipe(
+          Effect.withSpan("Albums.drop"),
+          Effect.annotateLogs({ albumId, photoId })
+        );
+
+      const order = (albumId: AlbumId, photoIds: readonly PhotoId[]) =>
+        Effect.gen(function* orderAlbum() {
+          yield* requireAlbum(albumId);
+          const members = yield* albumLedger.members(albumId).pipe(storage);
+          const problems = orderProblems(members, photoIds);
+          if (
+            problems.duplicate.length > 0 ||
+            problems.extra.length > 0 ||
+            problems.missing.length > 0
+          ) {
+            return yield* new AlbumOrderMismatch({ albumId, ...problems });
+          }
+          yield* rewritingIfPublic(
+            albumLedger.order(albumId, photoIds).pipe(storage)
+          );
+          return yield* albumPhotos(albumId);
+        }).pipe(
+          Effect.withSpan("Albums.order"),
+          Effect.annotateLogs({ albumId })
+        );
+
+      return Albums.of({ add, create, drop, get, list, order, remove, rename });
+    })
+  );
+}

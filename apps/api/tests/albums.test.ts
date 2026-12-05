@@ -1,0 +1,266 @@
+import { expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+
+import { Albums } from "../src/photos/albums.ts";
+import { AlbumId, PhotoId } from "../src/photos/domain.ts";
+import { albumListKey } from "../src/photos/gallery-manifest.ts";
+import type { GalleryIndex } from "../src/photos/gallery-manifest.ts";
+import { Publishing } from "../src/photos/publishing.ts";
+import {
+  draft,
+  galleryVersion,
+  harness,
+  listedIn,
+  PAGE_SIZE,
+  published,
+  readIndex,
+  snapshot,
+} from "./support/gallery.ts";
+
+const albumKeys = (index: typeof GalleryIndex.Type) =>
+  Object.keys(index.lists).filter((key) => key.startsWith("albums/"));
+
+it.effect(
+  "makes one album per title, whatever its case and spacing, lists albums by title, and renames one",
+  () =>
+    Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const trip = yield* albums.create("  Lisbon \t Trip ");
+      const again = yield* albums.create("lisbon trip");
+      const fog = yield* albums.create("Fog");
+
+      expect(trip).toMatchObject({ photoCount: 0, title: "Lisbon Trip" });
+      expect(again).toEqual(trip);
+      expect(yield* albums.list).toEqual({ albums: [fog, trip] });
+
+      const renamed = yield* albums.rename(trip.id, "Porto");
+      expect(renamed).toEqual({ ...trip, title: "Porto" });
+      expect(yield* albums.rename(trip.id, "PORTO")).toMatchObject({
+        title: "PORTO",
+      });
+      const taken = yield* Effect.flip(albums.rename(trip.id, "fog"));
+      expect(taken).toMatchObject({ _tag: "AlbumTitleTaken", albumId: fog.id });
+
+      yield* albums.remove(fog.id);
+      yield* albums.remove(fog.id);
+      expect((yield* albums.list).albums.map(({ id }) => id)).toEqual([
+        trip.id,
+      ]);
+      const gone = yield* Effect.flip(albums.get(fog.id));
+      expect(gone).toMatchObject({ _tag: "AlbumNotFound" });
+    }).pipe(Effect.provide(harness().layer))
+);
+
+it.effect(
+  "adds photos last, refuses a photo twice, removes one and closes the gap, and keeps an order across reads",
+  () =>
+    Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const album = yield* albums.create("Walks");
+      const [a, b, c, d] = yield* Effect.forEach([1, 2, 3, 4], draft);
+      if (
+        a === undefined ||
+        b === undefined ||
+        c === undefined ||
+        d === undefined
+      ) {
+        return yield* Effect.die(new Error("four photos"));
+      }
+      for (const photoId of [a, b, c, d]) {
+        yield* albums.add(album.id, photoId);
+      }
+      expect((yield* albums.get(album.id)).photoIds).toEqual([a, b, c, d]);
+
+      const twice = yield* Effect.flip(albums.add(album.id, b));
+      expect(twice).toMatchObject({
+        _tag: "AlbumPhotoAlreadyMember",
+        photoId: b,
+      });
+      expect((yield* albums.get(album.id)).photoIds).toEqual([a, b, c, d]);
+
+      expect((yield* albums.order(album.id, [d, b, a, c])).photoIds).toEqual([
+        d,
+        b,
+        a,
+        c,
+      ]);
+      for (const _ of [1, 2, 3]) {
+        expect((yield* albums.get(album.id)).photoIds).toEqual([d, b, a, c]);
+      }
+
+      expect((yield* albums.drop(album.id, b)).photoIds).toEqual([d, a, c]);
+      expect((yield* albums.drop(album.id, b)).photoIds).toEqual([d, a, c]);
+      const [listed] = (yield* albums.list).albums;
+      expect(listed?.photoCount).toBe(3);
+
+      // A photo added after a removal goes after the rest, never into the gap.
+      expect((yield* albums.add(album.id, b)).photoIds).toEqual([d, a, c, b]);
+      expect((yield* albums.order(album.id, [b, c, a, d])).photoIds).toEqual([
+        b,
+        c,
+        a,
+        d,
+      ]);
+    }).pipe(Effect.provide(harness().layer))
+);
+
+it.effect(
+  "refuses an order that names a photo twice, leaves one out, or names one the album lacks, and changes nothing",
+  () =>
+    Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const album = yield* albums.create("Walks");
+      const [a, b, outsider] = yield* Effect.forEach([1, 2, 3], draft);
+      if (a === undefined || b === undefined || outsider === undefined) {
+        return yield* Effect.die(new Error("three photos"));
+      }
+      yield* albums.add(album.id, a);
+      yield* albums.add(album.id, b);
+
+      const duplicated = yield* Effect.flip(albums.order(album.id, [b, a, b]));
+      expect(duplicated).toMatchObject({
+        _tag: "AlbumOrderMismatch",
+        duplicate: [b],
+        extra: [],
+        missing: [],
+      });
+      const short = yield* Effect.flip(albums.order(album.id, [b]));
+      expect(short).toMatchObject({ duplicate: [], extra: [], missing: [a] });
+      const extra = yield* Effect.flip(
+        albums.order(album.id, [b, a, outsider])
+      );
+      expect(extra).toMatchObject({
+        duplicate: [],
+        extra: [outsider],
+        missing: [],
+      });
+      expect((yield* albums.get(album.id)).photoIds).toEqual([a, b]);
+    }).pipe(Effect.provide(harness().layer))
+);
+
+it.effect("refuses an unknown album or photo", () =>
+  Effect.gen(function* run() {
+    const albums = yield* Albums;
+    const album = yield* albums.create("Walks");
+    const photoId = yield* draft(1);
+    const missingAlbum = AlbumId.make(999);
+    const missingPhoto = PhotoId.make("f".repeat(64));
+
+    const calls: Effect.Effect<unknown, { readonly _tag: string }>[] = [
+      albums.get(missingAlbum),
+      albums.rename(missingAlbum, "x"),
+      albums.add(missingAlbum, photoId),
+      albums.drop(missingAlbum, photoId),
+      albums.order(missingAlbum, []),
+    ];
+    for (const call of calls) {
+      expect(yield* Effect.flip(call)).toMatchObject({
+        _tag: "AlbumNotFound",
+      });
+    }
+    expect(
+      yield* Effect.flip(albums.add(album.id, missingPhoto))
+    ).toMatchObject({ _tag: "PhotoNotFound" });
+  }).pipe(Effect.provide(harness().layer))
+);
+
+it.effect(
+  "an album of drafts rewrites nothing public and is absent from the index; changing a draft member of a public album rewrites nothing either",
+  () => {
+    const { layer, publicBlobs } = harness();
+    return Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const shown = yield* published(1);
+      const [hidden, other] = yield* Effect.forEach([2, 3], draft);
+      if (hidden === undefined || other === undefined) {
+        return yield* Effect.die(new Error("two drafts"));
+      }
+      const secret = yield* albums.create("Secret");
+      const open = yield* albums.create("Open");
+      yield* albums.add(open.id, shown);
+      const before = snapshot(publicBlobs.objects);
+      const version = yield* galleryVersion;
+
+      yield* albums.add(secret.id, hidden);
+      yield* albums.add(secret.id, other);
+      yield* albums.order(secret.id, [other, hidden]);
+      yield* albums.rename(secret.id, "Still secret");
+      yield* albums.add(open.id, hidden);
+      yield* albums.drop(open.id, hidden);
+      yield* albums.remove(secret.id);
+
+      expect(snapshot(publicBlobs.objects)).toEqual(before);
+      expect(yield* galleryVersion).toBe(version);
+      const index = yield* readIndex;
+      expect(albumKeys(index)).toEqual([albumListKey(open.id)]);
+      expect(index.lists[albumListKey(open.id)]?.photoCount).toBe(1);
+      expect(JSON.stringify(index)).not.toContain(hidden);
+      expect(JSON.stringify(index)).not.toContain("secret");
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "an album's list holds only its published photos in album order and page size, with its title and first photo as cover; publishing and unpublishing a member move it in and out",
+  () => {
+    const { layer, publicBlobs } = harness();
+    return Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const publishing = yield* Publishing;
+      const [a, b, c] = yield* Effect.forEach([1, 2, 3], published);
+      const late = yield* draft(4);
+      if (a === undefined || b === undefined || c === undefined) {
+        return yield* Effect.die(new Error("three photos"));
+      }
+      const album = yield* albums.create("Coast");
+      // Oldest first: the gallery's own order would be newest first.
+      for (const photoId of [a, late, b, c]) {
+        yield* albums.add(album.id, photoId);
+      }
+      const list = albumListKey(album.id);
+
+      expect(yield* listedIn(list)).toEqual([a, b, c]);
+      const entry = (yield* readIndex).lists[list];
+      expect(entry).toMatchObject({
+        pageCount: 2,
+        pageSize: PAGE_SIZE,
+        photoCount: 3,
+        title: "Coast",
+      });
+      expect(entry?.cover.path).toContain(`photos/${a}/w480-`);
+
+      yield* albums.order(album.id, [c, late, a, b]);
+      expect(yield* listedIn(list)).toEqual([c, a, b]);
+      expect((yield* readIndex).lists[list]?.cover.path).toContain(
+        `photos/${c}/`
+      );
+
+      yield* publishing.publish(late, { capturedAt: "2026-10-04T09:00:00" });
+      expect(yield* listedIn(list)).toEqual([c, late, a, b]);
+      yield* publishing.unpublish(c);
+      expect(yield* listedIn(list)).toEqual([late, a, b]);
+
+      yield* albums.rename(album.id, "Shore");
+      expect((yield* readIndex).lists[list]?.title).toBe("Shore");
+
+      yield* albums.drop(album.id, a);
+      expect(yield* listedIn(list)).toEqual([late, b]);
+
+      const listed = new Set<string>(
+        Object.values((yield* readIndex).lists).flatMap((item) => item.pages)
+      );
+      const stored = [...publicBlobs.objects.keys()].filter(
+        (key) => key.startsWith("v2/") && key !== "v2/index.json"
+      );
+      expect(stored.toSorted()).toEqual([...listed].toSorted());
+
+      yield* albums.remove(album.id);
+      expect(albumKeys(yield* readIndex)).toEqual([]);
+      expect(
+        [...publicBlobs.objects.keys()].filter((key) =>
+          key.startsWith("v2/albums/")
+        )
+      ).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  }
+);
