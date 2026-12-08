@@ -235,6 +235,9 @@ fn spawn<T: Send + 'static>(
     let handle = handle.clone();
     std::thread::spawn(move || {
         let answer = work();
+        // `update`, not `update_if`: its frame runs `poll`, which owns the timed wakes. An
+        // `update_if` that returned false would run no `poll`, so a landing that needs one
+        // would also have to `wake_after(Duration::ZERO)`.
         handle.update(move |gallery: &mut Gallery, tx| land(gallery, answer, tx));
     });
 }
