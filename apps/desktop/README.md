@@ -78,7 +78,7 @@ With no address or token, the inspector says the app is not connected, and the a
 
 Two transfer lanes do the network work for uploads, publishes, and unpublishes, apart from the two image lanes, so a call never holds an encoder or delays a preview.
 
-Upload tests (`tests/upload.rs`) run the library against an in-process fake API (`tests/support/mod.rs`) that follows the Worker's contract and injects faults. They cover:
+Upload tests (`tests/upload/`) run the library against an in-process fake API (`tests/support/mod.rs`) that follows the Worker's contract and injects faults. They cover:
 
 - the whole path to a draft, and the state after a reopen;
 - a restart mid-upload, which sends the original only once;
@@ -132,7 +132,7 @@ The grid virtualizes rows. Columns follow the window width (square tiles, at lea
 
 Two worker lanes allow at most two encoder processes. The background lane runs, in priority order: clearing failures, queuing and preparing uploads, scanning, importing, grid repairs, then larger web sizes. It waits while an interactive preview is pending or running. The interactive lane renders the selected photo's desktop rendition. The latest pending preview replaces older ones. A running background job is never cancelled midway through a write.
 
-Library tests (`tests/library.rs`) cover:
+Library tests (`tests/library/`) cover:
 
 - persistence across restarts, and originals left unchanged;
 - nested and overlapping imports;
