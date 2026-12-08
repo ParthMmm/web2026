@@ -131,9 +131,8 @@ pub struct Gallery {
     pub(super) images: Option<ImageCache>,
     pub(super) thumbnails: ImageSlots,
     visible_rows: Range<usize>,
-    /// The window's and the grid viewport's sizes, from their last layout.
+    /// The window's size, from its last layout.
     pub(super) window_size: [f32; 2],
-    pub(super) grid_size: Option<[f32; 2]>,
     pub(super) benchmark: Option<Benchmark>,
     /// The library and the door to everything outside the process. `Demo` for a demo
     /// gallery, which starts nothing.
@@ -238,7 +237,6 @@ impl Gallery {
             thumbnails: pictures::thumbnail_slots(),
             visible_rows: 0..0,
             window_size: [WINDOW_SIZE.0, WINDOW_SIZE.1],
-            grid_size: None,
             benchmark,
             backend,
             waker: None,

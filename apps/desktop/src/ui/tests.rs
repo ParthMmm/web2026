@@ -20,6 +20,7 @@ mod albums;
 mod cloud;
 mod goldens;
 mod import;
+mod layout;
 mod service;
 mod tags;
 mod wakes;

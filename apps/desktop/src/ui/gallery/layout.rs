@@ -2,7 +2,10 @@
 //! and the zoom and panel toggles that change them.
 
 use super::Gallery;
-use crate::ui::benchmark;
+use crate::ui::{
+    benchmark,
+    view::{STATUS_BAR_HEIGHT, TITLE_BAR_HEIGHT},
+};
 
 /// Grid geometry. The grid is virtualised by row, so tiles have exact sizes
 /// computed here rather than left to flex layout.
@@ -60,31 +63,43 @@ impl Gallery {
         }
     }
 
-    /// The grid's viewport is measured again after the change, and the menu
-    /// bar names what each View toggle will do next.
+    /// The menu bar names what each View toggle will do next.
     pub(super) fn layout_changed(&mut self) {
-        self.grid_size = None;
         self.update_menu();
     }
 
-    /// The grid's geometry for the current window. The benchmark's scripted
-    /// scroll assumes a fixed column count and hides the sidebar, so its
-    /// geometry stays what `benchmark.py` measured.
-    pub(in crate::ui) fn layout(&self) -> GridLayout {
+    /// Which panels show beside the grid. The benchmark hides the sidebar and keeps the
+    /// inspector, as `benchmark.py` measured.
+    fn panels(&self) -> (bool, bool) {
         let benchmarking = self.benchmark.is_some();
         let show_sidebar = !benchmarking && !self.sidebar_hidden;
         let show_inspector = benchmarking
             || (!self.inspector_hidden
                 && !self.photos.is_empty()
                 && self.window_size[0] >= MIN_WIDTH_FOR_INSPECTOR);
-        let [grid_width, grid_height] = self.grid_size.unwrap_or_else(|| {
-            let sidebar = if show_sidebar { SIDEBAR_WIDTH } else { 0.0 };
-            let inspector = if show_inspector { INSPECTOR_WIDTH } else { 0.0 };
-            [
-                self.window_size[0] - sidebar - inspector,
-                self.window_size[1],
-            ]
-        });
+        (show_sidebar, show_inspector)
+    }
+
+    /// The grid's viewport: the window less the title bar, the status bar and the panels
+    /// that show. Computed, not measured, so the frame right after a panel toggle, a zoom or
+    /// a resize lays out the grid it will show.
+    pub(in crate::ui) fn grid_size(&self) -> [f32; 2] {
+        let (show_sidebar, show_inspector) = self.panels();
+        let sidebar = if show_sidebar { SIDEBAR_WIDTH } else { 0.0 };
+        let inspector = if show_inspector { INSPECTOR_WIDTH } else { 0.0 };
+        [
+            self.window_size[0] - sidebar - inspector,
+            self.window_size[1] - TITLE_BAR_HEIGHT - STATUS_BAR_HEIGHT,
+        ]
+    }
+
+    /// The grid's geometry for the current window. The benchmark's scripted
+    /// scroll assumes a fixed column count, so its geometry stays what
+    /// `benchmark.py` measured.
+    pub(in crate::ui) fn layout(&self) -> GridLayout {
+        let benchmarking = self.benchmark.is_some();
+        let (show_sidebar, show_inspector) = self.panels();
+        let [grid_width, grid_height] = self.grid_size();
         let min_tile = self.min_tile_width;
         let usable = (grid_width - GRID_GUTTER * 2.0).max(min_tile);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

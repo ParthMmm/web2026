@@ -55,14 +55,6 @@ fn grid(s: &Gallery, look: &Look, layout: GridLayout) -> El {
             stick_bottom: false,
         })
         .scroll_edge_fade(EDGE_FADE)
-        .on_layout_tx(|s: &mut Gallery, rect, tx| {
-            let size = Some([rect[2], rect[3]]);
-            if s.grid_size == size {
-                tx.live_only();
-            } else {
-                s.grid_size = size;
-            }
-        })
         .child(
             col()
                 .key("grid-rows")

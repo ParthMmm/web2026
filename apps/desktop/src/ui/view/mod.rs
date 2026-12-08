@@ -32,7 +32,7 @@ pub(super) use viewer::viewer;
 
 pub(super) const GRID_KEY: &str = "photo-grid";
 pub(super) const TITLE_BAR_HEIGHT: f32 = 44.0;
-const STATUS_BAR_HEIGHT: f32 = 24.0;
+pub(super) const STATUS_BAR_HEIGHT: f32 = 24.0;
 const PROGRESS_WIDTH: f32 = 120.0;
 
 pub(super) fn view(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
