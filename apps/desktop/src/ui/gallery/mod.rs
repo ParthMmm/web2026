@@ -17,7 +17,7 @@ use super::{
     MenuState,
     benchmark::Benchmark,
     demo,
-    frames::FrameLog,
+    frames::SharedFrameLog,
     images::ImageSlots,
     service::{Backend, LibraryState, Shown},
 };
@@ -38,7 +38,6 @@ pub(super) use pictures::Previews;
 use rune::{AppHandle, ImageCache, Tx, Waker};
 pub(super) use selection::{Destination, TagName};
 use std::{
-    cell::RefCell,
     ops::Range,
     path::{Path, PathBuf},
     rc::Rc,
@@ -146,7 +145,7 @@ pub struct Gallery {
 impl Gallery {
     pub(super) fn new(
         options: GalleryOptions,
-        frames: Rc<RefCell<FrameLog>>,
+        frames: SharedFrameLog,
         handle: AppHandle<Self>,
     ) -> Self {
         let benchmark = options
@@ -210,7 +209,7 @@ impl Gallery {
     fn blank(
         backend: Backend,
         library_root: PathBuf,
-        frames: Rc<RefCell<FrameLog>>,
+        frames: SharedFrameLog,
         benchmark: Option<Benchmark>,
     ) -> Self {
         let benchmarking = benchmark.is_some();

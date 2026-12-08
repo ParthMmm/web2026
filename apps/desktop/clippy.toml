@@ -1,0 +1,17 @@
+# Rules the code keeps, checked by `scripts/check` (clippy runs with `-D warnings`). A module
+# that is allowed to break one says so with a scoped `#[allow(..)]` and the reason.
+
+disallowed-methods = [
+    { path = "std::thread::spawn", reason = "the window starts work through its `Backend` (src/ui/service.rs); the library starts its own lanes (`library::start_lane`)" },
+    { path = "std::thread::Builder::spawn", reason = "the library starts its lanes through `library::start_lane`; the window starts work through its `Backend`" },
+    { path = "std::thread::scope", reason = "threads start only behind a door: the window's `Backend` or the library's lanes" },
+    { path = "std::process::Command::new", reason = "other programs run only behind a door: src/ui/service.rs, the library's libvips (src/derivative.rs), the Keychain (src/api.rs), sips (src/photos.rs)" },
+]
+
+disallowed-types = [
+    { path = "std::cell::RefCell", reason = "state lives in `Gallery` and changes in handlers, landings and `poll`, not behind a shared cell" },
+    { path = "std::sync::OnceLock", reason = "no process-wide state: a test can't reset it" },
+    { path = "std::sync::LazyLock", reason = "no process-wide state: a test can't reset it" },
+    { path = "std::cell::OnceCell", reason = "state lives in `Gallery` and changes in handlers, landings and `poll`, not behind a shared cell" },
+    { path = "std::thread::LocalKey", reason = "no thread-local state (`thread_local!`)" },
+]

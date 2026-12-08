@@ -120,6 +120,7 @@ impl Backend {
     }
 
     /// Shows `source` in Finder.
+    #[allow(clippy::disallowed_methods, reason = "the door runs `open`")]
     pub(super) fn reveal(&mut self, source: PathBuf) {
         if let Self::Live { handle, .. } = self {
             spawn(
@@ -202,6 +203,7 @@ impl Backend {
 }
 
 /// Runs `work` on its own thread and lands its answer on the UI thread through `land`.
+#[allow(clippy::disallowed_methods, reason = "the door's one thread spawn")]
 fn spawn<T: Send + 'static>(
     handle: &AppHandle<Gallery>,
     work: impl FnOnce() -> Result<T, String> + Send + 'static,

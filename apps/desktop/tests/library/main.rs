@@ -1,5 +1,7 @@
 // These tests run the real libvips 8.18.3: `cargo test --features desktop,vips`.
 #![cfg(feature = "vips")]
+// Tests run vips and a fake vips themselves.
+#![allow(clippy::disallowed_methods)]
 
 use exif::{Field, In, Rational, Tag, Value, experimental::Writer};
 use image::{ImageEncoder, Rgb, RgbImage, codecs::jpeg::JpegEncoder};

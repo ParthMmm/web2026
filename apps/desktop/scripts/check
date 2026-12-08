@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The gate: what passes before a push. One line per step; on a failure, the end of its output,
-# and exit 1. The shape step covers the window's code (src/ui); src/library.rs is older and
-# over the limit.
+# The gate: what passes before a push, and what CI runs (.github/workflows/desktop.yml). One line
+# per step; on a failure, the end of its output, and exit 1. Steps: format, code shape (src and
+# tests), Rune pins, build, clippy with the rules in clippy.toml, then every test and golden.
 #
 # The library, upload, publish and album tests run the real libvips 8.18.3 (the `vips` feature).
 # They run when `vips` is on PATH and are skipped, with a line saying so, when it isn't;
@@ -29,7 +29,8 @@ if ! command -v vips >/dev/null; then
   features=desktop
 fi
 step format cargo fmt --check
-step shape python3 -I scripts/code-shape.py src/ui
+step shape python3 -I scripts/code-shape.py src tests
 step pins scripts/rune-pins
+step build cargo build --locked --features desktop --bins --quiet
 step clippy cargo clippy --locked --features desktop,vips --all-targets --quiet -- -D warnings
 step test cargo test --locked --features "$features" --quiet

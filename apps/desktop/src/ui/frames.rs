@@ -1,5 +1,5 @@
 use rune::{FrameEncoded, FrameOutcome};
-use std::{collections::VecDeque, time::Instant};
+use std::{collections::VecDeque, rc::Rc, time::Instant};
 
 /// Frames kept for the performance panel: about two seconds at 120 Hz.
 const RECENT_FRAMES: usize = 240;
@@ -16,6 +16,17 @@ pub(super) struct FrameSample {
     /// CPU time to build and encode the frame: events, poll, view, layout,
     /// paint, then the renderer's prepare and draw. Not GPU time.
     pub(super) cpu_ms: f64,
+}
+
+/// The frame log, shared by `App::on_frame_encoded`, which records each frame, and the gallery,
+/// which reads it. Both run on the UI thread, and the view never writes it.
+#[allow(clippy::disallowed_types)]
+pub(super) type SharedFrameLog = Rc<std::cell::RefCell<FrameLog>>;
+
+/// A new, empty shared frame log.
+#[allow(clippy::disallowed_types)]
+pub(super) fn shared() -> SharedFrameLog {
+    Rc::new(std::cell::RefCell::new(FrameLog::default()))
 }
 
 /// The window's drawn frames, from `App::on_frame_encoded`.

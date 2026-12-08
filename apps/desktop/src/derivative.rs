@@ -1,4 +1,5 @@
-//! Web derivatives rendered by the pinned libvips helper.
+//! Web derivatives rendered by the pinned libvips helper. The library's one door to `vips`.
+#![allow(clippy::disallowed_methods)]
 
 use anyhow::{Context, Result};
 use std::{

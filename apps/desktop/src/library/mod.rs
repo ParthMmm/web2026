@@ -90,6 +90,14 @@ impl Shared {
     }
 }
 
+/// Starts one of the library's lanes on its own named thread: the one place the library starts
+/// a thread.
+#[allow(clippy::disallowed_methods, reason = "the library's lanes start here")]
+fn start_lane(name: String, run: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+    std::thread::Builder::new().name(name).spawn(run)?;
+    Ok(())
+}
+
 pub struct Library {
     root: PathBuf,
     connection: Connection,
@@ -193,22 +201,22 @@ impl Library {
         // waits while an interactive preview is pending or running; a running
         // background job is never cancelled halfway through a write.
         let background = (shared.clone(), sender.clone());
-        std::thread::Builder::new()
-            .name("library-background".into())
-            .spawn(move || run_background(&background.0, &background.1))?;
+        start_lane("library-background".into(), move || {
+            run_background(&background.0, &background.1);
+        })?;
         let uploads_enabled = api.is_ok();
         if let Ok((api, _)) = api {
             for lane in 0..transfer::TRANSFER_LANES {
                 let (shared, api, sender) = (shared.clone(), api.clone(), sender.clone());
-                std::thread::Builder::new()
-                    .name(format!("library-transfer-{lane}"))
-                    .spawn(move || transfer::run_transfers(&shared, &api, &sender))?;
+                start_lane(format!("library-transfer-{lane}"), move || {
+                    transfer::run_transfers(&shared, &api, &sender);
+                })?;
             }
         }
         let interactive = shared.clone();
-        std::thread::Builder::new()
-            .name("library-interactive".into())
-            .spawn(move || run_interactive(&interactive, &sender))?;
+        start_lane("library-interactive".into(), move || {
+            run_interactive(&interactive, &sender);
+        })?;
         Ok(Self {
             root: options.root,
             connection,

@@ -2,13 +2,9 @@
 //! read from the window's frame log every quarter second while the panel shows.
 
 use super::Gallery;
-use crate::ui::frames::FrameLog;
+use crate::ui::frames::SharedFrameLog;
 use rune::Tx;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 const PERFORMANCE_REFRESH: Duration = Duration::from_millis(250);
 
@@ -16,11 +12,11 @@ pub(in crate::ui) struct Performance {
     /// The panel's line while it shows.
     pub(in crate::ui) line: Option<PerformanceLine>,
     /// What `App::on_frame_encoded` records, shared with that hook.
-    pub(in crate::ui) frames: Rc<RefCell<FrameLog>>,
+    pub(in crate::ui) frames: SharedFrameLog,
 }
 
 impl Performance {
-    pub(super) fn new(frames: Rc<RefCell<FrameLog>>) -> Self {
+    pub(super) fn new(frames: SharedFrameLog) -> Self {
         Self { line: None, frames }
     }
 }

@@ -8,6 +8,8 @@
 //! hold until the test releases it. A test can also change the owner token it accepts.
 
 #![allow(dead_code)]
+// The fake photo API serves each test from its own threads.
+#![allow(clippy::disallowed_methods)]
 
 pub mod flow;
 pub mod fuji;

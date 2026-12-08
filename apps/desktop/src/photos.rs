@@ -70,6 +70,7 @@ pub fn cleanup_import(paths: &[PathBuf]) {
 }
 
 #[cfg(target_os = "macos")]
+// The door to the Photos picker and `sips`.
 #[allow(deprecated, unexpected_cfgs)]
 mod macos {
     use super::*;
@@ -418,6 +419,7 @@ mod macos {
         }
     }
 
+    #[allow(clippy::disallowed_methods, reason = "the door runs `sips`")]
     fn copy_selected_file(
         source: &Path,
         destination: &Path,

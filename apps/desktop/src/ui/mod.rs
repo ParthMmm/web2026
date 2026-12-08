@@ -17,9 +17,8 @@ mod view;
 
 use gallery::{Gallery, GalleryOptions};
 
-use frames::FrameLog;
 use rune::{AppSpec, Chrome, KeyEvent, MacWindowOptions, MenuItem, Tx, WindowOptions};
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
 /// The window's object, shown in the toolbar.
 pub(super) const APP_NAME: &str = "Photo prototype";
@@ -41,7 +40,7 @@ pub fn run(library_root: PathBuf, inputs: Vec<PathBuf>) {
         .any(|arg| arg.starts_with("--") && arg != "--native");
     let benchmark_seconds = benchmark::seconds_from_env().filter(|_| !headless);
     let benchmarking = benchmark_seconds.is_some();
-    let frames = Rc::new(RefCell::new(FrameLog::default()));
+    let frames = frames::shared();
     let app = app();
     let handle = app.handle();
     let recorder = frames.clone();
