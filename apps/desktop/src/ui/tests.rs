@@ -21,6 +21,7 @@ mod cloud;
 mod goldens;
 mod service;
 mod tags;
+mod wakes;
 
 /// Scenes the goldens draw again in another way: the light appearance, and the smallest
 /// window `run` allows. Each writes `goldens/<scene>.<variant>.txt`, as `--scene <scene>` with

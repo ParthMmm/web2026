@@ -42,12 +42,8 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
-    time::Duration,
 };
 pub(super) use tags::TagInput;
-
-const BUSY_POLL: Duration = Duration::from_millis(16);
-const IDLE_POLL: Duration = Duration::from_millis(100);
 
 pub(super) enum Thumbnail {
     Pending,
@@ -284,25 +280,20 @@ impl Gallery {
         );
     }
 
-    /// Runs before every frame and on every wake. Returns whether anything the
-    /// view shows changed.
+    /// Runs before every frame and on every wake. Returns whether anything the view shows
+    /// changed. Library events and finished decodes wake the window, so only the benchmark and
+    /// the performance panel ask for timed wakes.
     pub(super) fn poll(&mut self, tx: &mut Tx) -> bool {
         let landings = self.backend.take_landings();
         let mut changed = !landings.is_empty();
         for land in landings {
             land(self, tx);
         }
-        let busy = self.drain(tx);
+        changed |= self.drain(tx);
         self.update_menu();
-        changed |= busy.received;
         changed |= self.settle_images();
         changed |= self.step_benchmark(tx);
         changed |= self.poll_performance(tx);
-        tx.wake_after(if busy.outstanding {
-            BUSY_POLL
-        } else {
-            IDLE_POLL
-        });
         changed
     }
 

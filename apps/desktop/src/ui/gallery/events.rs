@@ -11,13 +11,6 @@ use std::path::PathBuf;
 
 const EVENTS_PER_TICK: usize = 32;
 
-#[derive(Default)]
-pub(super) struct Drained {
-    pub(super) received: bool,
-    /// Work is still running, so the next poll should come soon.
-    pub(super) outstanding: bool,
-}
-
 impl Gallery {
     pub(super) fn library_opened(
         &mut self,
@@ -60,10 +53,11 @@ impl Gallery {
         self.request_visible();
     }
 
-    /// Applies queued library events.
-    pub(super) fn drain(&mut self, tx: &mut Tx) -> Drained {
+    /// Applies queued library events. Returns whether there were any. The library calls the
+    /// window's waker for each event it sends, so nothing here needs a timed wake.
+    pub(super) fn drain(&mut self, tx: &mut Tx) -> bool {
         let Some(library) = self.backend.library() else {
-            return Drained::default();
+            return false;
         };
         let events: Vec<Event> = (0..EVENTS_PER_TICK)
             .map_while(|_| library.try_recv().ok())
@@ -78,18 +72,7 @@ impl Gallery {
         if received {
             self.request_visible();
         }
-        let outstanding = received
-            || self.benchmark.is_some()
-            || self.imports.progress().is_some()
-            || self
-                .previews
-                .current
-                .as_ref()
-                .is_some_and(|preview| preview.image.is_none() && preview.error.is_none());
-        Drained {
-            received,
-            outstanding,
-        }
+        received
     }
 
     pub(in crate::ui) fn apply(&mut self, event: Event, tx: &mut Tx) {

@@ -6,6 +6,8 @@ use crate::ui::benchmark::Totals;
 use rune::Tx;
 use std::time::Duration;
 
+const WAITING_POLL: Duration = Duration::from_millis(16);
+
 impl Gallery {
     /// Advances the benchmark script. Returns whether it moved anything.
     pub(super) fn step_benchmark(&mut self, tx: &mut Tx) -> bool {
@@ -30,6 +32,9 @@ impl Gallery {
             return false;
         };
         let Some(step) = benchmark.step(photos) else {
+            // No photo to scroll to yet. Poll at the display's pace anyway: the report's poll
+            // gaps measure the window, not the wait for the first photo.
+            tx.wake_after(WAITING_POLL);
             return false;
         };
         #[allow(clippy::cast_precision_loss)]
