@@ -254,8 +254,10 @@ fn tile(s: &Gallery, photo: &GalleryPhoto, look: &Look, layout: GridLayout) -> E
         .child(hit)
         .children(ring);
     match dragged {
+        // Raised, so it paints over the tiles it crosses and they don't take the pointer.
         Some((dx, dy)) => {
             tile.offset(dx, dy)
+                .raise()
                 .opacity(0.85)
                 .shadow(4.0, 12.0, Color::BLACK.alpha(0.3))
         }

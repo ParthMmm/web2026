@@ -241,3 +241,23 @@ fn a_plain_click_still_selects_a_tile_in_an_album() {
         "a click moves nothing"
     );
 }
+
+#[test]
+fn a_dragged_tile_draws_over_the_tiles_it_crosses() {
+    let rt = window(scene("album-dragging"));
+    let (dragged, ..) = rt.state.albums.dragging.clone().unwrap();
+    let key = &rt
+        .state
+        .photos
+        .iter()
+        .find(|p| p.record.id == dragged)
+        .unwrap()
+        .key;
+    // The dragged tile sits over its right-hand neighbour here (goldens/album-dragging.txt).
+    let picked = rt.element_at(750.0, 200.0).expect("a tile is there");
+    assert!(
+        picked.path().contains(&format!("/{key}/")),
+        "the neighbour is on top: {}",
+        picked.path()
+    );
+}
