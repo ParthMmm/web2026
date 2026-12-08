@@ -17,5 +17,6 @@ step() {
 }
 step format cargo fmt --check
 step shape python3 -I scripts/code-shape.py src/ui
+step pins scripts/rune-pins
 step clippy cargo clippy --locked --features desktop --all-targets --quiet -- -D warnings
 step test cargo test --locked --features desktop --quiet

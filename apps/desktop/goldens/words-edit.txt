@@ -3,29 +3,29 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
   title-bar	toolbar	title-bar	-	-	-	0,0,1200,44	#0d0d0dff	-	1.00
    toggle-sidebar	button	toggle-sidebar	Hide sidebar (⌃⌘S)	-	Hide sidebar (⌃⌘S)	12,10,24,24	#ffffff1c	-	1.00
     icon	icon	icon	-	-	-	16,14,16,16	#00000000	#edededff	1.00
-   title	group	title	-	-	-	248,12.6,97,18.8	#00000000	-	1.00
-    #0	text	-	-	All photos	-	248,12.6,74,18.8	#00000000	#edededff	1.00
-    photo-count	text	photo-count	-	24	-	330,14.5,15,15	#00000000	#7f7f7fff	1.00
-   #2	group	-	-	-	-	345,22,529,0	#00000000	-	1.00
-   title-bar-commands	group	title-bar-commands	-	-	-	874,10,316,24	#00000000	-	1.00
-    zoom	group	zoom	-	-	-	874,10,132,24	#00000000	-	1.00
-     zoom-out	button	zoom-out	Smaller photos (⌘−)	-	Smaller photos (⌘−)	874,12,20,20	#00000000	-	1.00
-      icon	icon	icon	-	-	-	876,14,16,16	#00000000	#9a9a9aff	1.00
-     zoom-slider	slider	zoom-slider	Photo size	-	Photo size (⌘+ and ⌘−)	896,10,88,24	#00000000	-	1.00
-      #0	group	-	-	-	-	896,20,88,4	#ffffff24	-	1.00
-      #1	group	-	-	-	-	896,20,23.2,4	#9a9a9aff	-	1.00
-      zoom-knob	group	zoom-knob	-	-	-	913.2,16,12,12	#f2f2f2ff	-	1.00
-     zoom-in	button	zoom-in	Larger photos (⌘+)	-	Larger photos (⌘+)	986,12,20,20	#00000000	-	1.00
-      icon	icon	icon	-	-	-	988,14,16,16	#00000000	#9a9a9aff	1.00
-    toggle-info	button	toggle-info	Hide info (⌘I)	-	Hide info (⌘I)	1018,10,24,24	#ffffff1c	-	1.00
-     icon	icon	icon	-	-	-	1022,14,16,16	#00000000	#edededff	1.00
-    performance-toggle	button	performance-toggle	Show performance (⌥⌘P)	-	Show performance (⌥⌘P)	1048,10,24,24	#00000000	-	1.00
-     icon	icon	icon	-	-	-	1052,14,16,16	#00000000	#9a9a9aff	1.00
-    #3	group	-	-	-	-	1082,14,1,16	#ffffff14	-	1.00
-    import	group	import	-	-	-	1093,10,97,24	#e5483aff	-	1.00
-     import-files	button	import-files	Import	-	Import files or folders (⌘O)	1093,10,75,24	#00000000	-	1.00
-      #0	icon	-	-	-	-	1101,15,14,14	#00000000	#ffffffff	1.00
-      #1	text	-	-	Import	-	1119,12,41,20	#00000000	#ffffffff	1.00
+   title	group	title	-	-	-	248,12.6,96,18.8	#00000000	-	1.00
+    #0	text	-	-	All photos	-	248,12.6,73.6,18.8	#00000000	#edededff	1.00
+    photo-count	text	photo-count	-	24	-	329.6,14.5,14.4,15	#00000000	#7f7f7fff	1.00
+   #2	group	-	-	-	-	344,22,530.5,0	#00000000	-	1.00
+   title-bar-commands	group	title-bar-commands	-	-	-	874.5,10,315.5,24	#00000000	-	1.00
+    zoom	group	zoom	-	-	-	874.5,10,132,24	#00000000	-	1.00
+     zoom-out	button	zoom-out	Smaller photos (⌘−)	-	Smaller photos (⌘−)	874.5,12,20,20	#00000000	-	1.00
+      icon	icon	icon	-	-	-	876.5,14,16,16	#00000000	#9a9a9aff	1.00
+     zoom-slider	slider	zoom-slider	Photo size	-	Photo size (⌘+ and ⌘−)	896.5,10,88,24	#00000000	-	1.00
+      #0	group	-	-	-	-	896.5,20,88,4	#ffffff24	-	1.00
+      #1	group	-	-	-	-	896.5,20,23.2,4	#9a9a9aff	-	1.00
+      zoom-knob	group	zoom-knob	-	-	-	913.6,16,12,12	#f2f2f2ff	-	1.00
+     zoom-in	button	zoom-in	Larger photos (⌘+)	-	Larger photos (⌘+)	986.5,12,20,20	#00000000	-	1.00
+      icon	icon	icon	-	-	-	988.5,14,16,16	#00000000	#9a9a9aff	1.00
+    toggle-info	button	toggle-info	Hide info (⌘I)	-	Hide info (⌘I)	1018.5,10,24,24	#ffffff1c	-	1.00
+     icon	icon	icon	-	-	-	1022.5,14,16,16	#00000000	#edededff	1.00
+    performance-toggle	button	performance-toggle	Show performance (⌥⌘P)	-	Show performance (⌥⌘P)	1048.5,10,24,24	#00000000	-	1.00
+     icon	icon	icon	-	-	-	1052.5,14,16,16	#00000000	#9a9a9aff	1.00
+    #3	group	-	-	-	-	1082.5,14,1,16	#ffffff14	-	1.00
+    import	group	import	-	-	-	1093.5,10,96.5,24	#e5483aff	-	1.00
+     import-files	button	import-files	Import	-	Import files or folders (⌘O)	1093.5,10,74.5,24	#00000000	-	1.00
+      #0	icon	-	-	-	-	1101.5,15,14,14	#00000000	#ffffffff	1.00
+      #1	text	-	-	Import	-	1119.5,12,40.5,20	#00000000	#ffffffff	1.00
      import-more	button	import-more	More import sources	-	-	1168,10,22,24	#00000000	-	1.00
       #0	icon	-	-	-	-	1173,16,12,12	#00000000	#ffffffff	1.00
   panes	group	panes	-	-	-	0,44,1200,752	#00000000	-	1.00
@@ -35,21 +35,21 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
       sidebar-list	list	sidebar-list	Library	-	-	0,52,232,184	#00000000	-	1.00
        library	group	library	Library	-	-	8,52,216,118	#00000000	-	1.00
         section-header	heading	section-header	Library	-	-	8,52,216,28	#00000000	-	1.00
-         section-title	group	section-title	-	-	-	16,59,40,18	#00000000	-	1.00
-          #0	text	-	-	Library	-	16,59,40,18	#00000000	#9a9a9aff	1.00
-         spacer	group	spacer	-	-	-	56,68,160,0	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,59,39.9,18	#00000000	-	1.00
+          #0	text	-	-	Library	-	16,59,39.9,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	55.9,68,160.1,0	#00000000	-	1.00
         all-photos	listitem	all-photos	All photos	-	-	8,82,216,28	#ffffff1c	-	1.00
          icon	icon	icon	-	-	-	16,88,16,16	#00000000	#edededff	1.00
-         label	text	label	-	All photos	-	38,86,158,20	#00000000	#edededff	1.00
-         detail	text	detail	-	24	-	202,90,14,12	#00000000	#7f7f7fff	1.00
+         label	text	label	-	All photos	-	38,86,158.5,20	#00000000	#edededff	1.00
+         detail	text	detail	-	24	-	202.5,90,13.5,12	#00000000	#7f7f7fff	1.00
         drafts	listitem	drafts	Drafts	-	-	8,112,216,28	#00000000	-	1.00
          icon	icon	icon	-	-	-	16,118,16,16	#00000000	#9a9a9aff	1.00
-         label	text	label	-	Drafts	-	38,116,165,20	#00000000	#9a9a9aff	1.00
-         detail	text	detail	-	6	-	209,120,7,12	#00000000	#7f7f7fff	1.00
+         label	text	label	-	Drafts	-	38,116,165.1,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	6	-	209.1,120,6.9,12	#00000000	#7f7f7fff	1.00
         published	listitem	published	Published	-	-	8,142,216,28	#00000000	-	1.00
          icon	icon	icon	-	-	-	16,148,16,16	#00000000	#9a9a9aff	1.00
-         label	text	label	-	Published	-	38,146,165,20	#00000000	#9a9a9aff	1.00
-         detail	text	detail	-	2	-	209,150,7,12	#00000000	#7f7f7fff	1.00
+         label	text	label	-	Published	-	38,146,165.2,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	2	-	209.2,150,6.8,12	#00000000	#7f7f7fff	1.00
        albums	group	albums	Albums	-	-	8,170,216,58	#00000000	-	1.00
         section-header	heading	section-header	Albums	-	-	8,170,216,28	#00000000	-	1.00
          section-title	group	section-title	-	-	-	16,177,43,18	#00000000	-	1.00
@@ -63,9 +63,9 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
      sidebar-footer	group	sidebar-footer	-	-	-	0,756,232,40	#00000000	-	1.00
       library-size	group	library-size	-	-	-	8,764,216,24	#00000000	-	1.00
        #0	icon	-	-	-	-	16,769,14,14	#00000000	#7f7f7fff	1.00
-       #1	group	-	-	-	-	38,764,158,24	#00000000	-	1.00
-        #0	text	-	-	275 MB of originals	-	38,764,158,12	#00000000	#9a9a9aff	1.00
-        #1	text	-	-	Left where they are, not copied	-	38,776,158,12	#00000000	#7f7f7fff	1.00
+       #1	group	-	-	-	-	38,764,157.8,24	#00000000	-	1.00
+        #0	text	-	-	275 MB of originals	-	38,764,157.8,12	#00000000	#9a9a9aff	1.00
+        #1	text	-	-	Left where they are, not copied	-	38,776,157.8,12	#00000000	#7f7f7fff	1.00
    grid-region	group	grid-region	-	-	-	232,44,668,752	#060606ff	-	1.00
     photo-grid	group	photo-grid	-	-	-	232,44,668,752	#00000000	-	1.00
      grid-rows	group	grid-rows	-	-	-	232,44,668,1712	#00000000	-	1.00
@@ -168,7 +168,7 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
         hit	button	hit	DSCF4149.JPG	-	-	676,1548,208,208	#00000000	-	1.00
    inspector	group	inspector	-	-	-	900,44,300,752	#0d0d0dff	-	1.00
     inspector-header	group	inspector-header	-	-	-	900,44,300,44	#00000000	-	1.00
-     #0	text	-	-	Info	-	916,58.5,22,15	#00000000	#9a9a9aff	1.00
+     #0	text	-	-	Info	-	916,58.5,21.8,15	#00000000	#9a9a9aff	1.00
     inspector-scroll	group	inspector-scroll	-	-	-	900,88,300,708	#00000000	-	1.00
      inspector-content	group	inspector-content	-	-	-	900,88,300,884.9	#00000000	-	1.00
       inspector-preview	group	inspector-preview	-	-	-	912,100,276,184	#141414ff	-	1.00
@@ -179,37 +179,37 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
       cloud	group	cloud	-	-	-	912,341.9,276,344.5	#00000000	-	1.00
        cloud-state	group	cloud-state	-	-	-	922,351.9,256,20	#00000000	-	1.00
         #0	icon	-	-	-	-	922,354.9,14,14	#00000000	#edededff	1.00
-        #1	text	-	-	Published	-	944,351.9,134,20	#00000000	#edededff	1.00
-        unpublish-photo	button	unpublish-photo	Unpublish	-	Take it out of the public gallery (⇧⌘P)	1086,351.9,92,20	#131313ff	-	1.00
-         icon	icon	icon	-	-	-	1096,354.9,14,14	#00000000	#edededff	1.00
-         label	text	label	-	Unpublish	-	1116,355.9,52,12	#00000000	#edededff	1.00
+        #1	text	-	-	Published	-	944,351.9,134.1,20	#00000000	#edededff	1.00
+        unpublish-photo	button	unpublish-photo	Unpublish	-	Take it out of the public gallery (⇧⌘P)	1086.1,351.9,91.9,20	#131313ff	-	1.00
+         icon	icon	icon	-	-	-	1096.1,354.9,14,14	#00000000	#edededff	1.00
+         label	text	label	-	Unpublish	-	1116.1,355.9,51.9,12	#00000000	#edededff	1.00
        public-state	text	public-state	-	Public. Anyone can see it in the gallery.	-	922,377.9,256,12	#00000000	#9a9a9aff	1.00
        words-section	group	words-section	-	-	-	922,395.9,256,280.5	#00000000	-	1.00
         #0	group	-	-	-	-	922,401.9,256,44	#00000000	-	1.00
          #0	group	-	-	-	-	922,401.9,256,12	#00000000	-	1.00
-          #0	text	-	-	Title	-	922,401.9,212,12	#00000000	#9a9a9aff	1.00
-          photo-title-count	text	photo-title-count	-	22 / 120	-	1134,401.9,44,12	#00000000	#7f7f7fff	1.00
+          #0	text	-	-	Title	-	922,401.9,212.2,12	#00000000	#9a9a9aff	1.00
+          photo-title-count	text	photo-title-count	-	22 / 120	-	1134.2,401.9,43.8,12	#00000000	#7f7f7fff	1.00
          photo-title	textbox	photo-title	-	-	-	922,417.9,256,28	#060606ff	-	1.00
           value	group	value	-	-	-	922,417.9,248,28	#00000000	-	1.00
            #0	group	-	-	-	-	922,431.9,2,0	#00000000	-	1.00
            input	textbox	input	Title	Tram 28 at golden hour	-	930,423.9,240,16	#00000000	#edededff	1.00
         #1	group	-	-	-	-	922,453.9,256,67	#00000000	-	1.00
          #0	group	-	-	-	-	922,453.9,256,12	#00000000	-	1.00
-          #0	text	-	-	Description	-	922,453.9,212,12	#00000000	#9a9a9aff	1.00
-          description-count	text	description-count	-	35 / 300	-	1134,453.9,44,12	#00000000	#7f7f7fff	1.00
+          #0	text	-	-	Description	-	922,453.9,212.2,12	#00000000	#9a9a9aff	1.00
+          description-count	text	description-count	-	35 / 300	-	1134.2,453.9,43.8,12	#00000000	#7f7f7fff	1.00
          description	textbox	description	-	-	-	922,469.9,256,51	#060606ff	-	1.00
           scroll	group	scroll	-	-	-	930,477.9,240,35	#00000000	-	1.00
            input	textbox	input	Description	Low sun on the tram lines in Alfama	-	930,477.9,240,17.5	#00000000	#edededff	1.00
         #2	group	-	-	-	-	922,528.9,256,119.5	#00000000	-	1.00
          #0	group	-	-	-	-	922,528.9,256,12	#00000000	-	1.00
-          #0	text	-	-	Caption	-	922,528.9,205,12	#00000000	#9a9a9aff	1.00
-          photo-caption-count	text	photo-caption-count	-	90 / 1000	-	1127,528.9,51,12	#00000000	#7f7f7fff	1.00
+          #0	text	-	-	Caption	-	922,528.9,205.6,12	#00000000	#9a9a9aff	1.00
+          photo-caption-count	text	photo-caption-count	-	90 / 1000	-	1127.6,528.9,50.4,12	#00000000	#7f7f7fff	1.00
          photo-caption	textbox	photo-caption	-	-	-	922,544.9,256,103.5	#060606ff	-	1.00
           scroll	group	scroll	-	-	-	930,552.9,240,87.5	#00000000	-	1.00
            input	textbox	input	Caption	The last climb of the evening past Sé cathedral.\n\nShot from the steps on Rua Augusto Rosa.	-	930,552.9,240,87.5	#00000000	#edededff	1.00
         #3	group	-	-	-	-	922,656.4,256,20	#00000000	-	1.00
-         save-words	button	save-words	Save	-	Save, and publish again with the new words (⌘↩)	1132,656.4,46,20	#00000000	-	1.00
-          label	text	label	-	Save	-	1142,660.4,26,12	#00000000	#edededff	1.00
+         save-words	button	save-words	Save	-	Save, and publish again with the new words (⌘↩)	1132.4,656.4,45.6,20	#00000000	-	1.00
+          label	text	label	-	Save	-	1142.4,660.4,25.6,12	#00000000	#edededff	1.00
       photo-tags	group	photo-tags	-	-	-	912,698.4,276,48	#00000000	-	1.00
        #0	text	-	-	Tags	-	916,698.4,268,12	#00000000	#9a9a9aff	1.00
        tag-input	textbox	tag-input	-	-	-	916,718.4,268,28	#060606ff	-	1.00
@@ -219,17 +219,17 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
          input	textbox	input	Add a tag		-	946,724.4,230,16	#00000000	#edededff	1.00
       exposure-readout	group	exposure-readout	Exposure	-	-	912,758.4,276,45.5	#161616ff	-	1.00
        #0	group	-	-	-	-	912,758.4,69,45.5	#00000000	-	1.00
-        #0	text	-	-	f/2.8	-	927.5,766.4,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	APERTURE	-	923.5,784,46,11.9	#00000000	#9a9a9aff	1.00
+        #0	text	-	-	f/2.8	-	927.8,766.4,37.5,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	APERTURE	-	923.7,784,45.6,11.9	#00000000	#9a9a9aff	1.00
        #1	group	-	-	-	-	981,758.4,69,45.5	#00000000	-	1.00
-        #0	text	-	-	1/125 s	-	989,766.4,53,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	SHUTTER	-	995.5,784,40,11.9	#00000000	#9a9a9aff	1.00
+        #0	text	-	-	1/125 s	-	989.3,766.4,52.5,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	SHUTTER	-	995.5,784,39.9,11.9	#00000000	#9a9a9aff	1.00
        #2	group	-	-	-	-	1050,758.4,69,45.5	#00000000	-	1.00
-        #0	text	-	-	400	-	1073,766.4,23,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	ISO	-	1075.5,784,18,11.9	#00000000	#9a9a9aff	1.00
+        #0	text	-	-	400	-	1073.3,766.4,22.5,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	ISO	-	1076,784,17.1,11.9	#00000000	#9a9a9aff	1.00
        #3	group	-	-	-	-	1119,758.4,69,45.5	#00000000	-	1.00
-        #0	text	-	-	56 mm	-	1134.5,766.4,38,15.6	#00000000	#edededff	1.00
-        #1	text	-	-	FOCAL	-	1139,784,29,11.9	#00000000	#9a9a9aff	1.00
+        #0	text	-	-	56 mm	-	1134.8,766.4,37.5,15.6	#00000000	#edededff	1.00
+        #1	text	-	-	FOCAL	-	1139.3,784,28.5,11.9	#00000000	#9a9a9aff	1.00
       details	group	details	-	-	-	912,815.9,276,145	#00000000	-	1.00
        #0	group	-	-	-	-	912,815.9,276,145	#00000000	-	1.00
         #0	group	-	-	-	-	912,815.9,276,30	#00000000	-	1.00

@@ -4,7 +4,7 @@ A macOS photo library built with [Rune](https://github.com/anomalyco/rune) and r
 
 ## Run on macOS
 
-Requires Xcode with its Metal toolchain, Rust, and **libvips 8.18.3**. The app checks `vips --version` before any Vips import or preview, rejects other versions, and caches a successful check for the process. Rune and rune-kit are pre-release and pinned to `dev` revision `3e0cf8fe58d592cdda1ec5533461192edcfcdb47`. `Cargo.lock` started from that revision's own lock file.
+Requires Rust (the toolchain `rust-toolchain.toml` names), **libvips 8.18.3**, and on macOS the Xcode command-line tools; Rune ships its Metal shaders precompiled. The app checks `vips --version` before any Vips import or preview, rejects other versions, and caches a successful check for the process. Rune and rune-kit are pre-release and pinned to one `dev` revision in `Cargo.toml`, which also copies Rune's `[patch.crates-io]` list at that revision; `scripts/rune-pins` fails when any of those lines disagree.
 
 If Homebrew still provides 8.18.3, install it with `brew install vips`, then verify and pin it:
 
