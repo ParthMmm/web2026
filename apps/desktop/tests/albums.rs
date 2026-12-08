@@ -1,3 +1,6 @@
+// These tests run the real libvips 8.18.3: `cargo test --features desktop,vips`.
+#![cfg(feature = "vips")]
+
 //! Albums, driven through the library the way the window drives it, against an in-process photo
 //! API: the catalog keeps each album's photos in order, and a transfer lane sends the album to
 //! the server with only the photos the server holds.

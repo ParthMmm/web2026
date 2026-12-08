@@ -8,6 +8,9 @@ publish = false
 
 [features]
 desktop = ["dep:rune", "dep:rune-kit"]
+# Builds the tests that run the real libvips 8.18.3 (the library, upload, publish, album and
+# tag tests, and the window's cloud press tests). `scripts/check` turns it on when vips is on PATH.
+vips = []
 
 [dependencies]
 anyhow = "=1.0.102"

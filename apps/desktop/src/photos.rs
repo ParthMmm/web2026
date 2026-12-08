@@ -2,15 +2,11 @@ use anyhow::{Context, Result, bail};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::mpsc::{self, Receiver, SyncSender},
+    sync::mpsc::Receiver,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 const MAX_SESSION_ATTEMPTS: u32 = 100;
-const JPEG_TYPE_IDENTIFIER: &str = "public.jpeg";
-const IMAGE_TYPE_IDENTIFIER: &str = "public.image";
-const COMPATIBLE_REPRESENTATION_MODE: isize = 2;
-const STATE_IVAR: &str = "photoImportState";
 
 /// What one use of the Photos picker brought back.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -93,8 +89,16 @@ mod macos {
     use std::{
         ffi::{CStr, c_char, c_void},
         path::Path,
-        sync::{Arc, Mutex, OnceLock},
+        sync::{
+            Arc, Mutex, OnceLock,
+            mpsc::{self, SyncSender},
+        },
     };
+
+    const JPEG_TYPE_IDENTIFIER: &str = "public.jpeg";
+    const IMAGE_TYPE_IDENTIFIER: &str = "public.image";
+    const COMPATIBLE_REPRESENTATION_MODE: isize = 2;
+    const STATE_IVAR: &str = "photoImportState";
 
     #[link(name = "PhotosUI", kind = "framework")]
     unsafe extern "C" {}

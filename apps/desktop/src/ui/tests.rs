@@ -18,6 +18,8 @@ const STEPS: usize = 3;
 const STEP: f64 = 0.5;
 
 mod albums;
+/// Press tests on a real library: they run libvips, so they build with the `vips` feature.
+#[cfg(feature = "vips")]
 mod cloud;
 mod tags;
 

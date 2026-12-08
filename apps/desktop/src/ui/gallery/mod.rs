@@ -258,7 +258,7 @@ impl Gallery {
 
     /// The gallery on an open library, as the window shows it once the library lands, for
     /// press tests whose presses run real calls against a fixture service.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "vips"))]
     pub(super) fn with_library(library: crate::Library) -> Self {
         let mut gallery = Self::blank(
             LibraryState::Opening,

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # The gate: what passes before a push. One line per step; on a failure, the end of its output,
 # and exit 1. The shape step covers the window's code (src/ui); src/library.rs is older and
-# over the limit. Usage: scripts/check
+# over the limit.
+#
+# The library, upload, publish and album tests run the real libvips 8.18.3 (the `vips` feature).
+# They run when `vips` is on PATH and are skipped, with a line saying so, when it isn't;
+# PHOTO_REQUIRE_VIPS=1 (as CI sets) makes a missing vips a failure. Usage: scripts/check
 set -uo pipefail
 cd "$(dirname "$0")/.."
 step() {
@@ -15,8 +19,17 @@ step() {
     exit 1
   fi
 }
+features=desktop,vips
+if ! command -v vips >/dev/null; then
+  if [ -n "${PHOTO_REQUIRE_VIPS:-}" ]; then
+    echo "FAIL  vips: PHOTO_REQUIRE_VIPS is set and vips is not on PATH (brew install vips)"
+    exit 1
+  fi
+  echo "skip  vips: no vips on PATH, so the library, upload, publish and album tests don't run"
+  features=desktop
+fi
 step format cargo fmt --check
 step shape python3 -I scripts/code-shape.py src/ui
 step pins scripts/rune-pins
-step clippy cargo clippy --locked --features desktop --all-targets --quiet -- -D warnings
-step test cargo test --locked --features desktop --quiet
+step clippy cargo clippy --locked --features desktop,vips --all-targets --quiet -- -D warnings
+step test cargo test --locked --features "$features" --quiet

@@ -1,3 +1,6 @@
+// These tests run the real libvips 8.18.3: `cargo test --features desktop,vips`.
+#![cfg(feature = "vips")]
+
 //! Uploads, driven through the library the way the window drives it, against an in-process
 //! photo API that injects faults.
 
