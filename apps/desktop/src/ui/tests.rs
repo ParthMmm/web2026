@@ -6,12 +6,10 @@
 //! with `PHOTO_PROTOTYPE_UPDATE_GOLDENS=1 cargo test --features desktop goldens` and read the
 //! diff.
 
-use super::{demo, gallery::Gallery, gallery::WINDOW_SIZE, look, on_key, poll, setup, view::view};
+use super::{demo, gallery::Gallery, gallery::WINDOW_SIZE};
 use crate::cloud::{CloudFailure, CloudId, CloudState, CloudStep};
-use rune::{
-    Env, Key, KeyEvent, Mods, PhysicalInput, PopupItem, Runtime, ScrollBars, text::TextSystem,
-};
-use std::{fmt::Write as _, path::PathBuf, sync::Arc};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PopupItem, Runtime, ScrollBars};
+use std::{fmt::Write as _, path::PathBuf};
 
 /// 1.5 s, as `--snap --at 1.5`, in steps long enough to be quick.
 const STEPS: usize = 3;
@@ -29,14 +27,25 @@ fn window(apply: fn(&mut Gallery)) -> Runtime<Gallery> {
     runtime(gallery)
 }
 
-/// The real view, `poll` and keys on `gallery`, settled.
+/// The real app on `gallery`, as a headless render builds it (its view, `poll`, keys, `setup`,
+/// fonts and chrome), settled. Only the app's own fonts load, so a golden written on one host
+/// matches the same tree on another.
 fn runtime(gallery: Gallery) -> Runtime<Gallery> {
-    runtime_waking(gallery, Arc::new(|| {}))
+    rune::text::set_system_fonts(false);
+    let mut rt = super::app()
+        .init(move || gallery)
+        .headless_runtime(WINDOW_SIZE, Env::new(true, 1.0));
+    rt.set_system_scroll_bars(ScrollBars::Always);
+    settle(&mut rt);
+    rt
 }
 
 /// As `runtime`, with `waker` standing in for the host's wake-up.
+#[cfg(feature = "vips")]
 fn runtime_waking(gallery: Gallery, waker: rune::Waker) -> Runtime<Gallery> {
-    let text = TextSystem::new(look::FONTS, look::FAMILIES);
+    use super::{look, on_key, poll, setup, view::view};
+    rune::text::set_system_fonts(false);
+    let text = rune::text::TextSystem::new(look::FONTS, look::FAMILIES);
     let mut rt = Runtime::with_text(gallery, view, WINDOW_SIZE, Env::new(true, 1.0), text);
     rt.poll = Some(poll);
     rt.on_key = Some(on_key);

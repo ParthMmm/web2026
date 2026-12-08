@@ -42,17 +42,7 @@ pub fn run(library_root: PathBuf, inputs: Vec<PathBuf>) {
     let benchmark_seconds = benchmark::seconds_from_env().filter(|_| !headless);
     let benchmarking = benchmark_seconds.is_some();
     let frames = Rc::new(RefCell::new(FrameLog::default()));
-    let spec = AppSpec {
-        min_size: Some(MIN_WINDOW_SIZE),
-        setup: Some(setup),
-        poll: Some(poll),
-        on_key: Some(on_key),
-        scenes: demo::SCENES,
-        fonts: look::FONTS,
-        families: look::FAMILIES,
-        ..AppSpec::new(APP_NAME, gallery::WINDOW_SIZE, Gallery::demo, view::view)
-    };
-    let app = rune::App::new(spec);
+    let app = app();
     let handle = app.handle();
     let recorder = frames.clone();
     let options = GalleryOptions {
@@ -68,13 +58,6 @@ pub fn run(library_root: PathBuf, inputs: Vec<PathBuf>) {
             } else {
                 Gallery::new(options, frames, handle)
             }
-        })
-        // One chrome band: the title bar spans the window, and the traffic
-        // lights sit on its centre line.
-        .chrome(Chrome {
-            full_size_content: true,
-            traffic_lights: Some((16.0, (view::TITLE_BAR_HEIGHT - 14.0) / 2.0)),
-            drag_regions: true,
         })
         .on_frame_encoded(move |frame| recorder.borrow_mut().record(frame));
     for item in menus(&MenuState::default()) {
@@ -97,6 +80,28 @@ pub fn run(library_root: PathBuf, inputs: Vec<PathBuf>) {
             );
     }
     app.run();
+}
+
+/// The window's hooks, fonts, scenes and chrome: what `run` opens and what the tests drive
+/// headless.
+fn app() -> rune::App<Gallery> {
+    let spec = AppSpec {
+        min_size: Some(MIN_WINDOW_SIZE),
+        setup: Some(setup),
+        poll: Some(poll),
+        on_key: Some(on_key),
+        scenes: demo::SCENES,
+        fonts: look::FONTS,
+        families: look::FAMILIES,
+        ..AppSpec::new(APP_NAME, gallery::WINDOW_SIZE, Gallery::demo, view::view)
+    };
+    // One chrome band: the title bar spans the window, and the traffic lights sit on its centre
+    // line.
+    rune::App::new(spec).chrome(Chrome {
+        full_size_content: true,
+        traffic_lights: Some((16.0, (view::TITLE_BAR_HEIGHT - 14.0) / 2.0)),
+        drag_regions: true,
+    })
 }
 
 fn setup(gallery: &mut Gallery, waker: rune::Waker) {

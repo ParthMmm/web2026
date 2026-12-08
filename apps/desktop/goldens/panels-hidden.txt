@@ -1,12 +1,12 @@
 kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
  window	group	window	-	-	-	0,0,1200,820	#060606ff	-	1.00
   title-bar	toolbar	title-bar	-	-	-	0,0,1200,44	#0d0d0dff	-	1.00
-   toggle-sidebar	button	toggle-sidebar	Show sidebar (⌃⌘S)	-	Show sidebar (⌃⌘S)	12,10,24,24	#00000000	-	1.00
-    icon	icon	icon	-	-	-	16,14,16,16	#00000000	#9a9a9aff	1.00
-   title	group	title	-	-	-	52,12.6,96,18.8	#00000000	-	1.00
-    #0	text	-	-	All photos	-	52,12.6,73.6,18.8	#00000000	#edededff	1.00
-    photo-count	text	photo-count	-	24	-	133.6,14.5,14.4,15	#00000000	#7f7f7fff	1.00
-   #2	group	-	-	-	-	148,22,726.5,0	#00000000	-	1.00
+   toggle-sidebar	button	toggle-sidebar	Show sidebar (⌃⌘S)	-	Show sidebar (⌃⌘S)	88,10,24,24	#00000000	-	1.00
+    icon	icon	icon	-	-	-	92,14,16,16	#00000000	#9a9a9aff	1.00
+   title	group	title	-	-	-	128,12.6,96,18.8	#00000000	-	1.00
+    #0	text	-	-	All photos	-	128,12.6,73.6,18.8	#00000000	#edededff	1.00
+    photo-count	text	photo-count	-	24	-	209.6,14.5,14.4,15	#00000000	#7f7f7fff	1.00
+   #2	group	-	-	-	-	224,22,650.5,0	#00000000	-	1.00
    title-bar-commands	group	title-bar-commands	-	-	-	874.5,10,315.5,24	#00000000	-	1.00
     zoom	group	zoom	-	-	-	874.5,10,132,24	#00000000	-	1.00
      zoom-out	button	zoom-out	Smaller photos (⌘−)	-	Smaller photos (⌘−)	874.5,12,20,20	#00000000	-	1.00

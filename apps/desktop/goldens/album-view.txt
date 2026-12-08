@@ -1,8 +1,8 @@
 kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
  window	group	window	-	-	-	0,0,1200,820	#060606ff	-	1.00
   title-bar	toolbar	title-bar	-	-	-	0,0,1200,44	#0d0d0dff	-	1.00
-   toggle-sidebar	button	toggle-sidebar	Hide sidebar (⌃⌘S)	-	Hide sidebar (⌃⌘S)	12,10,24,24	#ffffff1c	-	1.00
-    icon	icon	icon	-	-	-	16,14,16,16	#00000000	#edededff	1.00
+   toggle-sidebar	button	toggle-sidebar	Hide sidebar (⌃⌘S)	-	Hide sidebar (⌃⌘S)	88,10,24,24	#ffffff1c	-	1.00
+    icon	icon	icon	-	-	-	92,14,16,16	#00000000	#edededff	1.00
    title	group	title	-	-	-	248,12.6,58.4,18.8	#00000000	-	1.00
     #0	text	-	-	Coast	-	248,12.6,43.2,18.8	#00000000	#edededff	1.00
     photo-count	text	photo-count	-	3	-	299.2,14.5,7.2,15	#00000000	#7f7f7fff	1.00
