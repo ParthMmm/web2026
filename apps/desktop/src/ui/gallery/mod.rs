@@ -212,7 +212,6 @@ impl Gallery {
         frames: SharedFrameLog,
         benchmark: Option<Benchmark>,
     ) -> Self {
-        let benchmarking = benchmark.is_some();
         Self {
             library_root,
             photos: Vec::new(),
@@ -236,7 +235,7 @@ impl Gallery {
             status: String::new(),
             performance: Performance::new(frames),
             images: None,
-            thumbnails: pictures::thumbnail_slots(benchmarking),
+            thumbnails: pictures::thumbnail_slots(),
             visible_rows: 0..0,
             window_size: [WINDOW_SIZE.0, WINDOW_SIZE.1],
             grid_size: None,

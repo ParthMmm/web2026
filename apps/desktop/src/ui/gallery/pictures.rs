@@ -14,7 +14,6 @@ use std::{
 };
 
 const THUMBNAIL_CACHE_LIMIT: usize = 160;
-const BENCHMARK_THUMBNAIL_CACHE_LIMIT: usize = 64;
 const THUMBNAIL_DECODES: usize = 4;
 const PREVIEW_CACHE_LIMIT: usize = 2;
 const PREVIEW_DECODES: usize = 1;
@@ -43,14 +42,10 @@ impl Default for Previews {
     }
 }
 
-/// The grid's decoded thumbnails. A benchmark keeps fewer, as `benchmark.py` measured.
-pub(super) fn thumbnail_slots(benchmarking: bool) -> ImageSlots {
-    let limit = if benchmarking {
-        BENCHMARK_THUMBNAIL_CACHE_LIMIT
-    } else {
-        THUMBNAIL_CACHE_LIMIT
-    };
-    ImageSlots::new(limit, THUMBNAIL_DECODES)
+/// The grid's decoded thumbnails, the same for a benchmark run as for the window, so the run
+/// measures the memory the window uses.
+pub(super) fn thumbnail_slots() -> ImageSlots {
+    ImageSlots::new(THUMBNAIL_CACHE_LIMIT, THUMBNAIL_DECODES)
 }
 
 impl Gallery {

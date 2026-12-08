@@ -128,7 +128,7 @@ Schema v5 adds a photo's description. Schema v6 adds the `tags` and `photo_tags`
 
 ## Processing and memory bounds
 
-The grid virtualizes rows. Columns follow the window width (square tiles, at least the zoom's width, 6 px apart), and the inspector collapses below 760 px. Encoded renditions stay on disk. Decoded images go through `rune::ImageCache`, held in two bounded slot lists (`src/ui/images.rs`): at most **160 thumbnail / 2 viewer entries** interactively (**64 / 2** in benchmark mode), with at most **4 / 1 in-flight decodes**. Only visible rows, plus one row each side, request thumbnails. A pending decode is never evicted, including one for a row that scrolled off-screen. Available thumbnails stay visible until the larger preview arrives. Image work stays off the UI thread.
+The grid virtualizes rows. Columns follow the window width (square tiles, at least the zoom's width, 6 px apart), and the inspector collapses below 760 px. Encoded renditions stay on disk. Decoded images go through `rune::ImageCache`, held in two bounded slot lists (`src/ui/images.rs`): at most **160 thumbnail / 2 viewer entries**, in benchmark mode too, with at most **4 / 1 in-flight decodes**. Each entry is a library rendition (at most 480 px for the grid, 2400 px for the viewer), and `ImageCache` frees an image's pixels when its last handle drops, so the slots bound decoded memory to about 100 MB of thumbnails and 30 MB of previews. Only visible rows, plus one row each side, request thumbnails. A pending decode is never evicted, including one for a row that scrolled off-screen. Available thumbnails stay visible until the larger preview arrives. Image work stays off the UI thread.
 
 Two worker lanes allow at most two encoder processes. The background lane runs, in priority order: clearing failures, queuing and preparing uploads, scanning, importing, grid repairs, then larger web sizes. It waits while an interactive preview is pending or running. The interactive lane renders the selected photo's desktop rendition. The latest pending preview replaces older ones. A running background job is never cancelled midway through a write.
 
@@ -193,7 +193,7 @@ Output directories must be new. Each run creates its own library inside the outp
 | Sampled process-family RSS | 512 MiB |
 | Last-render age / maximum inter-render gap | 250 / 250 ms |
 | First presentation / last-presentation age / maximum presentation gap | 250 / 250 / 250 ms |
-| Thumbnail / viewer cache entries | 64 / 2 |
+| Thumbnail / viewer cache entries | 160 / 2 |
 | Thumbnail / viewer in-flight decodes | 4 / 1 |
 
 A pass also requires more than 100 measured presentation intervals, complete ordered frame coverage, at least three previews, matching attempted/file-ready/decoded counts, no import/preview/decode failures, and all warm requests hitting large derivatives. Decoded latency is reported separately, without a separate pass budget. These are prototype targets for this Mac, not universal guarantees.

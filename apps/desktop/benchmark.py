@@ -148,7 +148,7 @@ def run(name, command, env):
             "sampled_family_peak_rss_bytes": 512 * 1024 * 1024,
             "last_render_age_ms": 250, "max_render_gap_ms": 250,
             "first_present_ms": 250, "last_present_age_ms": 250, "max_present_gap_ms": 250,
-            "thumbnail_cache_peak_entries": 64, "preview_cache_peak_entries": 2,
+            "thumbnail_cache_peak_entries": 160, "preview_cache_peak_entries": 2,
             "thumbnail_peak_in_flight": 4, "preview_peak_in_flight": 1,
         }
         result["passed"] = gui_passed(result, count, name == "cold") and (not args.uploads or uploads_passed(result))
