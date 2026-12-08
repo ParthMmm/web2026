@@ -1,0 +1,124 @@
+kit-root	group	kit-root	-	-	-	0,0,560,420	#00000000	-	1.00
+ window	group	window	-	-	-	0,0,560,420	#060606ff	-	1.00
+  title-bar	toolbar	title-bar	-	-	-	0,0,560,44	#0d0d0dff	-	1.00
+   toggle-sidebar	button	toggle-sidebar	Hide sidebar (⌃⌘S)	-	Hide sidebar (⌃⌘S)	88,10,24,24	#ffffff1c	-	1.00
+    icon	icon	icon	-	-	-	92,14,16,16	#00000000	#edededff	1.00
+   title	group	title	-	-	-	248,12.6,0,18.8	#00000000	-	1.00
+    #0	text	-	-	Coast	-	248,12.6,0,18.8	#00000000	#edededff	1.00
+    photo-count	text	photo-count	-	3	-	256,14.5,7.2,15	#00000000	#7f7f7fff	1.00
+   #2	group	-	-	-	-	248,22,0,0	#00000000	-	1.00
+   title-bar-commands	group	title-bar-commands	-	-	-	248,10,315.5,24	#00000000	-	1.00
+    zoom	group	zoom	-	-	-	248,10,132,24	#00000000	-	1.00
+     zoom-out	button	zoom-out	Smaller photos (⌘−)	-	Smaller photos (⌘−)	248,12,20,20	#00000000	-	1.00
+      icon	icon	icon	-	-	-	250,14,16,16	#00000000	#9a9a9aff	1.00
+     zoom-slider	slider	zoom-slider	Photo size	-	Photo size (⌘+ and ⌘−)	270,10,88,24	#00000000	-	1.00
+      #0	group	-	-	-	-	270,20,88,4	#ffffff24	-	1.00
+      #1	group	-	-	-	-	270,20,23.2,4	#9a9a9aff	-	1.00
+      zoom-knob	group	zoom-knob	-	-	-	287.2,16,12,12	#f2f2f2ff	-	1.00
+     zoom-in	button	zoom-in	Larger photos (⌘+)	-	Larger photos (⌘+)	360,12,20,20	#00000000	-	1.00
+      icon	icon	icon	-	-	-	362,14,16,16	#00000000	#9a9a9aff	1.00
+    toggle-info	button	toggle-info	Hide info (⌘I)	-	Hide info (⌘I)	392,10,24,24	#ffffff1c	-	1.00
+     icon	icon	icon	-	-	-	396,14,16,16	#00000000	#edededff	1.00
+    performance-toggle	button	performance-toggle	Show performance (⌥⌘P)	-	Show performance (⌥⌘P)	422,10,24,24	#00000000	-	1.00
+     icon	icon	icon	-	-	-	426,14,16,16	#00000000	#9a9a9aff	1.00
+    #3	group	-	-	-	-	456,14,1,16	#ffffff14	-	1.00
+    import	group	import	-	-	-	467,10,96.5,24	#e5483aff	-	1.00
+     import-files	button	import-files	Import	-	Import files or folders (⌘O)	467,10,74.5,24	#00000000	-	1.00
+      #0	icon	-	-	-	-	475,15,14,14	#00000000	#ffffffff	1.00
+      #1	text	-	-	Import	-	493,12,40.5,20	#00000000	#ffffffff	1.00
+     import-more	button	import-more	More import sources	-	-	541.5,10,22,24	#00000000	-	1.00
+      #0	icon	-	-	-	-	546.5,16,12,12	#00000000	#ffffffff	1.00
+  panes	group	panes	-	-	-	0,44,560,352	#00000000	-	1.00
+   sidebar-pane	group	sidebar-pane	-	-	-	0,44,232,352	#0d0d0dff	-	1.00
+    sidebar	group	sidebar	-	-	-	0,52,232,344	#00000000	-	1.00
+     sidebar-scroll	group	sidebar-scroll	-	-	-	0,52,232,304	#00000000	-	1.00
+      sidebar-list	list	sidebar-list	Library	-	-	0,52,232,362	#00000000	-	1.00
+       library	group	library	Library	-	-	8,52,216,118	#00000000	-	1.00
+        section-header	heading	section-header	Library	-	-	8,52,216,28	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,59,39.9,18	#00000000	-	1.00
+          #0	text	-	-	Library	-	16,59,39.9,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	55.9,68,160.1,0	#00000000	-	1.00
+        all-photos	listitem	all-photos	All photos	-	-	8,82,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,88,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	All photos	-	38,86,158.5,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	24	-	202.5,90,13.5,12	#00000000	#7f7f7fff	1.00
+        drafts	listitem	drafts	Drafts	-	-	8,112,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,118,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Drafts	-	38,116,165.1,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	6	-	209.1,120,6.9,12	#00000000	#7f7f7fff	1.00
+        published	listitem	published	Published	-	-	8,142,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,148,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Published	-	38,146,165.2,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	2	-	209.2,150,6.8,12	#00000000	#7f7f7fff	1.00
+       albums	group	albums	Albums	-	-	8,170,216,178	#00000000	-	1.00
+        section-header	heading	section-header	Albums	-	-	8,170,216,28	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,177,43,18	#00000000	-	1.00
+          #0	text	-	-	Albums	-	16,177,43,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	59,186,157,0	#00000000	-	1.00
+        sidebar-album-1	listitem	sidebar-album-1	Coast	-	-	8,200,216,28	#ffffff1c	-	1.00
+         icon	icon	icon	-	-	-	16,206,16,16	#00000000	#edededff	1.00
+         label	text	label	-	Coast	-	38,204,165.3,20	#00000000	#edededff	1.00
+         detail	text	detail	-	3	-	209.3,208,6.8,12	#00000000	#7f7f7fff	1.00
+        sidebar-album-2	listitem	sidebar-album-2	Lisbon trams	-	-	8,230,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,236,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Lisbon trams	-	38,234,139.2,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	2	-	183.2,238,6.8,12	#00000000	#7f7f7fff	1.00
+         status	group	status	-	-	-	196,234,20,20	#00000000	-	1.00
+          status-mark	group	status-mark	-	-	-	196,234,20,20	#00000000	-	1.00
+           album-sync-2	img	album-sync-2	Syncing	-	Syncing	200,238,12,12	#00000000	#9a9a9aff	1.00
+        sidebar-album-3	listitem	sidebar-album-3	Night	-	-	8,260,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,266,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Night	-	38,264,141.8,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	1	-	185.8,268,4.2,12	#00000000	#7f7f7fff	1.00
+         status	group	status	-	-	-	196,264,20,20	#00000000	-	1.00
+          status-mark	group	status-mark	-	-	-	196,264,20,20	#00000000	-	1.00
+           album-sync-3	img	album-sync-3	Sync failed. Another album on the photo API has this title. Rename one of them, then retry.	-	Sync failed. Another album on the photo API has this title. Rename one of them, then retry.	200,268,12,12	#00000000	#d9a441ff	1.00
+        sidebar-album-4	listitem	sidebar-album-4	Portfolio	-	-	8,290,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,296,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Portfolio	-	38,294,138.6,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	0	-	182.6,298,7.4,12	#00000000	#7f7f7fff	1.00
+         status	group	status	-	-	-	196,294,20,20	#00000000	-	1.00
+          status-mark	group	status-mark	-	-	-	196,294,20,20	#00000000	-	1.00
+           album-sync-4	img	album-sync-4	Waiting to sync	-	Waiting to sync	200,298,12,12	#00000000	#7f7f7fff	1.00
+        new-album	textbox	new-album	-	-	-	8,320,216,28	#060606ff	-	1.00
+         value	group	value	-	-	-	8,320,208,28	#00000000	-	1.00
+          leading	group	leading	-	-	-	8,326,24,16	#00000000	-	1.00
+           #0	icon	-	-	-	-	16,326,16,16	#00000000	#9a9a9aff	1.00
+          input	textbox	input	New album		-	38,326,178,16	#00000000	#edededff	1.00
+       attention	group	attention	Needs attention	-	-	8,348,216,58	#00000000	-	1.00
+        section-header	heading	section-header	Needs attention	-	-	8,348,216,28	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,355,90.4,18	#00000000	-	1.00
+          #0	text	-	-	Needs attention	-	16,355,90.4,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	106.4,364,109.6,0	#00000000	-	1.00
+        cloud-problems	listitem	cloud-problems	Cloud problems	-	-	8,378,216,28	#00000000	-	1.00
+         icon	icon	icon	-	-	-	16,384,16,16	#00000000	#9a9a9aff	1.00
+         label	text	label	-	Cloud problems	-	38,382,167.8,20	#00000000	#9a9a9aff	1.00
+         detail	text	detail	-	1	-	211.8,386,4.2,12	#00000000	#7f7f7fff	1.00
+     sidebar-footer	group	sidebar-footer	-	-	-	0,356,232,40	#00000000	-	1.00
+      library-size	group	library-size	-	-	-	8,364,216,24	#00000000	-	1.00
+       #0	icon	-	-	-	-	16,369,14,14	#00000000	#7f7f7fff	1.00
+       #1	group	-	-	-	-	38,364,157.8,24	#00000000	-	1.00
+        #0	text	-	-	275 MB of originals	-	38,364,157.8,12	#00000000	#9a9a9aff	1.00
+        #1	text	-	-	Left where they are, not copied	-	38,376,157.8,12	#00000000	#7f7f7fff	1.00
+   grid-region	group	grid-region	-	-	-	232,44,328,352	#060606ff	-	1.00
+    photo-grid	group	photo-grid	-	-	-	232,44,328,352	#00000000	-	1.00
+     grid-rows	group	grid-rows	-	-	-	232,44,328,906	#00000000	-	1.00
+      row-photo-0dbea4b4a04d5770f8de4bd57c075163e50330357e00880ddb98daed7f4a1662	group	row-photo-0dbea4b4a04d5770f8de4bd57c075163e50330357e00880ddb98daed7f4a1662	-	-	-	232,44,328,302	#00000000	-	1.00
+       photo-0dbea4b4a04d5770f8de4bd57c075163e50330357e00880ddb98daed7f4a1662	group	photo-0dbea4b4a04d5770f8de4bd57c075163e50330357e00880ddb98daed7f4a1662	-	-	-	248,50,296,296	#141414ff	-	1.00
+        #0	group	-	-	-	-	248,50,296,296	#00000000	-	1.00
+        hit	button	hit	DSCF4400.JPG	-	-	248,50,296,296	#00000000	-	1.00
+      row-photo-cc7bc7ebcc9fbc15e3c312db1bc0cabdbd5b4ce7e468f5fb9c2efcb22b1fd839	group	row-photo-cc7bc7ebcc9fbc15e3c312db1bc0cabdbd5b4ce7e468f5fb9c2efcb22b1fd839	-	-	-	232,346,328,302	#00000000	-	1.00
+       photo-cc7bc7ebcc9fbc15e3c312db1bc0cabdbd5b4ce7e468f5fb9c2efcb22b1fd839	group	photo-cc7bc7ebcc9fbc15e3c312db1bc0cabdbd5b4ce7e468f5fb9c2efcb22b1fd839	-	-	-	248,352,296,296	#141414ff	-	1.00
+        #0	group	-	-	-	-	248,352,296,296	#00000000	-	1.00
+        cloud-mark	img	cloud-mark	Published	-	-	518,358,20,20	#3838389e	-	1.00
+         #0	icon	-	-	-	-	522,362,12,12	#00000000	#f7f7f7ff	1.00
+        hit	button	hit	DSCF4721.JPG	-	-	248,352,296,296	#00000000	-	1.00
+        ring	group	ring	-	-	-	245,349,302,302	#00000000	-	1.00
+      row-photo-21392e2bc7d63331f73629ef327528a4e93b07b10ce96b0189126801db1d02f4	group	row-photo-21392e2bc7d63331f73629ef327528a4e93b07b10ce96b0189126801db1d02f4	-	-	-	232,648,328,302	#00000000	-	1.00
+       photo-21392e2bc7d63331f73629ef327528a4e93b07b10ce96b0189126801db1d02f4	group	photo-21392e2bc7d63331f73629ef327528a4e93b07b10ce96b0189126801db1d02f4	-	-	-	248,654,296,296	#141414ff	-	1.00
+        #0	group	-	-	-	-	248,654,296,296	#00000000	-	1.00
+        cloud-mark	img	cloud-mark	Private draft	-	-	518,660,20,20	#3838389e	-	1.00
+         #0	icon	-	-	-	-	522,664,12,12	#00000000	#f7f7f7ff	1.00
+        hit	button	hit	DSCF4700.JPG	-	-	248,654,296,296	#00000000	-	1.00
+  status-bar	group	status-bar	-	-	-	0,396,560,24	#0d0d0dff	-	1.00
+   status	text	status	-	3 photos · 1 selected	-	14,400.8,532,14.4	#00000000	#9a9a9aff	1.00

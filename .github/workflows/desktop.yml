@@ -1,0 +1,34 @@
+name: Desktop
+
+on:
+  pull_request:
+    paths:
+      ["apps/desktop/**", "apps/api/client/**", ".github/workflows/desktop.yml"]
+  push:
+    paths:
+      ["apps/desktop/**", "apps/api/client/**", ".github/workflows/desktop.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  # The whole gate on the platform the app ships on, with libvips, so the library, upload,
+  # publish and album tests run. The toolchain comes from apps/desktop/rust-toolchain.toml.
+  check:
+    runs-on: macos-latest
+    env:
+      PHOTO_REQUIRE_VIPS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # The libvips the renditions need (8.18.3), from apps/desktop/ci/vips.rb: homebrew-core's
+      # vips has moved past it, and require_vips refuses any other version.
+      - name: Install libvips 8.18.3
+        run: |
+          brew tap-new --no-git local/desktop
+          cp apps/desktop/ci/vips.rb "$(brew --repository local/desktop)/Formula/vips.rb"
+          brew install --build-from-source local/desktop/vips
+      - run: vips --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop
+      - run: apps/desktop/scripts/check

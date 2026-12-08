@@ -22,20 +22,49 @@ mod cloud;
 mod service;
 mod tags;
 
+/// Scenes the goldens draw again in another way: the light appearance, and the smallest
+/// window `run` allows. Each writes `goldens/<scene>.<variant>.txt`, as `--scene <scene>` with
+/// `--theme light` or `--size 560x420` renders it.
+const VARIANTS: &[(&str, &str, Variant)] = &[
+    ("grid", "light", LIGHT),
+    ("viewer", "light", LIGHT),
+    ("failures", "light", LIGHT),
+    ("attention", "light", LIGHT),
+    ("grid", "narrow", NARROW),
+    ("viewer", "narrow", NARROW),
+    ("album-view", "narrow", NARROW),
+];
+
+/// The window's size and whether it is dark.
+#[derive(Clone, Copy)]
+struct Variant((f32, f32), bool);
+
+const DARK: Variant = Variant(WINDOW_SIZE, true);
+const LIGHT: Variant = Variant(WINDOW_SIZE, false);
+const NARROW: Variant = Variant(super::MIN_WINDOW_SIZE, true);
+
 fn window(apply: fn(&mut Gallery)) -> Runtime<Gallery> {
+    window_in(apply, DARK)
+}
+
+fn window_in(apply: fn(&mut Gallery), variant: Variant) -> Runtime<Gallery> {
     let mut gallery = Gallery::demo();
     apply(&mut gallery);
-    runtime(gallery)
+    runtime_in(gallery, variant)
 }
 
 /// The real app on `gallery`, as a headless render builds it (its view, `poll`, keys, `setup`,
 /// fonts and chrome), settled. Only the app's own fonts load, so a golden written on one host
 /// matches the same tree on another.
 fn runtime(gallery: Gallery) -> Runtime<Gallery> {
+    runtime_in(gallery, DARK)
+}
+
+fn runtime_in(gallery: Gallery, Variant(size, dark): Variant) -> Runtime<Gallery> {
     rune::text::set_system_fonts(false);
     let mut rt = super::app()
         .init(move || gallery)
-        .headless_runtime(WINDOW_SIZE, Env::new(true, 1.0));
+        .headless_runtime(size, Env::new(dark, 1.0));
     rt.set_system_scroll_bars(ScrollBars::Always);
     settle(&mut rt);
     rt
@@ -583,8 +612,8 @@ fn the_cloud_rows_hide_without_a_connection() {
 }
 
 /// The settled window's elements, one line each.
-fn tree(apply: fn(&mut Gallery)) -> String {
-    let rt = window(apply);
+fn tree(apply: fn(&mut Gallery), variant: Variant) -> String {
+    let rt = window_in(apply, variant);
     let mut out = String::new();
     for e in rt.elements().iter().filter(|e| !e.exiting) {
         let depth = e.path.matches('/').count();
@@ -643,8 +672,16 @@ fn goldens_every_scene_draws_as_its_golden() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::create_dir_all(&actual).unwrap();
     let mut differ = Vec::new();
-    for (name, apply) in demo::SCENES {
-        let got = tree(*apply);
+    let variants = VARIANTS
+        .iter()
+        .map(|(name, variant, shown)| (format!("{name}.{variant}"), scene(name), *shown));
+    let goldens: Vec<_> = demo::SCENES
+        .iter()
+        .map(|(name, apply)| ((*name).to_owned(), *apply, DARK))
+        .chain(variants)
+        .collect();
+    for (name, apply, shown) in &goldens {
+        let got = tree(*apply, *shown);
         let path = folder.join(format!("{name}.txt"));
         if update {
             std::fs::write(&path, &got).unwrap();
@@ -660,7 +697,7 @@ fn goldens_every_scene_draws_as_its_golden() {
         differ.is_empty(),
         "{} of {} scenes differ from goldens/ (now in target/goldens-actual/). If the change is meant, rewrite them with PHOTO_PROTOTYPE_UPDATE_GOLDENS=1 cargo test --features desktop goldens, and read the diff.\n{}",
         differ.len(),
-        demo::SCENES.len(),
+        goldens.len(),
         differ.join("\n")
     );
 }

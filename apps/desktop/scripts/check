@@ -5,7 +5,7 @@
 #
 # The library, upload, publish and album tests run the real libvips 8.18.3 (the `vips` feature).
 # They run when `vips` is on PATH and are skipped, with a line saying so, when it isn't;
-# PHOTO_REQUIRE_VIPS=1 (as CI sets) makes a missing vips a failure. Usage: scripts/check
+# PHOTO_REQUIRE_VIPS=1 makes a missing vips a failure; it is the default on macOS. Usage: scripts/check
 set -uo pipefail
 cd "$(dirname "$0")/.."
 step() {
@@ -20,9 +20,14 @@ step() {
   fi
 }
 features=desktop,vips
+# The app ships on macOS, so there a missing vips fails the gate unless PHOTO_REQUIRE_VIPS is set
+# empty. Elsewhere it skips the vips tests unless PHOTO_REQUIRE_VIPS is set.
+if [ -z "${PHOTO_REQUIRE_VIPS+set}" ] && [ "$(uname)" = Darwin ]; then
+  PHOTO_REQUIRE_VIPS=1
+fi
 if ! command -v vips >/dev/null; then
   if [ -n "${PHOTO_REQUIRE_VIPS:-}" ]; then
-    echo "FAIL  vips: PHOTO_REQUIRE_VIPS is set and vips is not on PATH (brew install vips)"
+    echo "FAIL  vips: PHOTO_REQUIRE_VIPS is set and vips is not on PATH (install libvips 8.18.3 from ci/vips.rb, as .github/workflows/desktop.yml does)"
     exit 1
   fi
   echo "skip  vips: no vips on PATH, so the library, upload, publish and album tests don't run"

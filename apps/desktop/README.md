@@ -150,10 +150,10 @@ Library tests (`tests/library/`) cover:
 
 ## Verify
 
+`apps/desktop/scripts/check` is the gate CI runs: format, file length, Rune pins, build, clippy and every test. With `vips` on PATH it also runs the library, upload, publish and album tests. The benchmarks below need the Mac and an authorized library:
+
 ```sh
-cargo fmt --manifest-path apps/desktop/Cargo.toml --all -- --check
-cargo test --locked --manifest-path apps/desktop/Cargo.toml --features desktop
-cargo check --locked --manifest-path apps/desktop/Cargo.toml --features desktop
+apps/desktop/scripts/check
 cargo build --release --locked --manifest-path apps/desktop/Cargo.toml --features desktop --bins
 python3 apps/desktop/benchmark.py "$HOME/Pictures" --mode pipeline --count 20 --output apps/desktop/benchmarks/local/pipeline-run
 caffeinate -dimsu python3 apps/desktop/benchmark.py "$HOME/Pictures" --count 200 --seconds 30 --output apps/desktop/benchmarks/local/gui-run
@@ -222,7 +222,7 @@ Draw p95 stayed under 3.1 ms and present p95 under 18 ms in every run. Raw repor
 
 ### Native UI check
 
-Any flag other than `--native` runs the window headless with the same renderer and a demo library: made-up photos with generated pixels, and no library on disk. So a render never shows real photos, and needs no import first. Each state the window can show has a named scene in `src/ui/demo.rs`:
+Any flag other than `--native` runs the window headless with the same renderer and a demo library: made-up photos with generated pixels, and no library on disk. So a render never shows real photos, and needs no import first. Each state the window can show has a named scene in `src/ui/demo/mod.rs`:
 
 ```sh
 B=apps/desktop/target/debug/photo-desktop
@@ -235,9 +235,9 @@ $B --script keys.json --snap stepped.png --at 1.5
 $B --tree tree.json --scene failures --at 1.5
 ```
 
-The upload scenes are `uploading`, `upload-draft`, `upload-failed`, `upload-failures`, and `not-connected`. The publish scenes are `published` (the **Published** destination open), `drafts` (the **Drafts** destination open), `multi-select` (four photos selected), `publishing`, `unpublishing`, `publish-failed`, `unpublish-failed`, `cloud-problems`, `description-edit`, and `description-long`. The word scenes are `words-edit` (a title and caption not yet saved), `words-saving` (published again with them), `words-saved`, `words-failed` (that publish stopped), `title-long`, and `caption-long`. The tag scenes are `tags`, `tag-filter` (a tag's photos), `tag-filter-empty`, `tag-typing`, and `tag-too-long`. The album scenes are `albums` (one album in each sync state), `album-view` (an album's photos in its order), and `album-typing` (a new album's title in the field). In the demo library, Upload, Publish, and Unpublish change nothing and start no thread; saved words, tags, and album changes stay in memory.
+The upload scenes are `uploading`, `upload-draft`, `upload-failed`, `upload-failures`, and `not-connected`. The publish scenes are `published` (the **Published** destination open), `drafts` (the **Drafts** destination open), `multi-select` (four photos selected), `publishing`, `unpublishing`, `publish-failed`, `unpublish-failed`, `cloud-problems`, `description-edit`, and `description-long`. The word scenes are `words-edit` (a title and caption not yet saved), `words-saving` (published again with them), `words-saved`, `words-failed` (that publish stopped), `title-long`, and `caption-long`. The tag scenes are `tags`, `tag-filter` (a tag's photos), `tag-filter-empty`, `tag-typing`, and `tag-too-long`. The album scenes are `albums` (one album in each sync state), `album-view` (an album's photos in its order), `album-dragging` (a tile mid-drag), and `album-typing` (a new album's title in the field). `viewer-failed` and `preview-failed` show a large rendition that could not be made, in the viewer and the inspector, and `photos-note` the status after a Photos import that left some photos behind. In the demo library, Upload, Publish, and Unpublish change nothing and start no thread; saved words, tags, and album changes stay in memory.
 
-Render at `--at 1.5`: Rune animates elements in, so earlier frames show them half in. `cargo test --features desktop` also presses the real view (`src/ui/tests.rs`) and compares every scene's element tree with `goldens/<scene>.txt`. After a change you meant to make, rewrite them with `PHOTO_PROTOTYPE_UPDATE_GOLDENS=1 cargo test --features desktop goldens`, read the diff, and commit them with the change. A refactor rewrites none. `scripts/check` runs format, file size, clippy with no warnings, and every test and golden.
+Render at `--at 1.5`: Rune animates elements in, so earlier frames show them half in. `cargo test --features desktop` also presses the real view (`src/ui/tests.rs`) and compares every scene's element tree with `goldens/<scene>.txt`. The scenes in `VARIANTS` there are also kept light (`<scene>.light.txt`, as `--theme light`) or at the smallest window (`<scene>.narrow.txt`, as `--size 560x420`). After a change you meant to make, rewrite them with the command at the top of `src/ui/tests.rs`, read the diff, and commit them with the change. A refactor rewrites none. `scripts/check` runs format, file size, the Rune pins, clippy with no warnings, and every test and golden.
 
 A headless run moves the wall clock and the animation clock together, so anything driven by time (the poll's wakes, the performance panel's refresh) also needs a real window. The benchmark above is that check.
 
