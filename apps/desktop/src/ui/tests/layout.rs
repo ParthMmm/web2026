@@ -111,3 +111,34 @@ fn rect(rt: &rune::Runtime<Gallery>, key: &str) -> [f32; 4] {
         .unwrap_or_else(|| panic!("no {key}"))
         .rect
 }
+
+/// Every 2 pt from the narrowest window to the default one, with the sidebar shown and
+/// hidden, so the zoom control leaves the bar before it can crowd the title at any width.
+#[test]
+fn the_title_bar_fits_every_window_size() {
+    let mut rt = window_in(scene("grid"), NARROW);
+    let mut misses = Vec::new();
+    for sidebar_hidden in [false, true] {
+        for width in (560..=1200).step_by(2) {
+            #[allow(clippy::cast_precision_loss)]
+            rt.set_viewport((width as f32, 600.0), 1.0);
+            rt.update(|s, _| s.sidebar_hidden = sidebar_hidden);
+            settle(&mut rt);
+            let bar = rect(&rt, "title-bar");
+            let commands = rect(&rt, "title-bar-commands");
+            let count = rect(&rt, "photo-count");
+            let at = format!("{width} pt window, sidebar hidden: {sidebar_hidden}");
+            if commands[0] + commands[2] > bar[0] + bar[2] {
+                misses.push(format!(
+                    "{at}: the commands run past the window, {commands:?}"
+                ));
+            }
+            if count[0] + count[2] > commands[0] {
+                misses.push(format!(
+                    "{at}: the photo count runs under the commands, {count:?} {commands:?}"
+                ));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{}", misses.join("\n"));
+}

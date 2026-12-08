@@ -20,6 +20,10 @@ const CONTROL: f32 = 24.0;
 const ZOOM_SLIDER_WIDTH: f32 = 88.0;
 const ZOOM_KNOB: f32 = 12.0;
 const IMPORT_HEIGHT: f32 = 24.0;
+/// The room from the title's start to the window's edge that the commands with the zoom
+/// control (316 pt) and a short title take. In less, the zoom control leaves the bar; View >
+/// Zoom In and Zoom Out still work.
+const ROOM_FOR_ZOOM: f32 = 460.0;
 
 pub(super) fn title_bar(s: &Gallery, look: &Look, layout: GridLayout, titlebar_inset: f32) -> El {
     let lights = titlebar_inset + PAST_LIGHTS;
@@ -30,6 +34,7 @@ pub(super) fn title_bar(s: &Gallery, look: &Look, layout: GridLayout, titlebar_i
     };
     let title_x = (sidebar + GRID_GUTTER).max(lights + SIDEBAR_TOGGLE_CLEARANCE);
     let benchmarking = s.benchmark.is_some();
+    let shows_zoom = !s.photos.is_empty() && s.window_size[0] - title_x >= ROOM_FOR_ZOOM;
     let toggle =
         |glyph, key: &'static str, label: &'static str, on: bool, press: fn(&mut Gallery)| {
             IconButton::new(glyph)
@@ -70,7 +75,7 @@ pub(super) fn title_bar(s: &Gallery, look: &Look, layout: GridLayout, titlebar_i
         .key("title-bar-commands")
         .gap(6.0)
         .center_y()
-        .children((!s.photos.is_empty()).then(|| zoom(s, look)))
+        .children(shows_zoom.then(|| zoom(s, look)))
         .child(toggle(
             &icons::PANEL_RIGHT,
             "toggle-info",
