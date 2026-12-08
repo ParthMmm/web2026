@@ -14,22 +14,24 @@ const PREVIEW_TAIL_SECONDS: u64 = 2;
 /// AppKit's pop-up menu window level, above normal windows.
 pub(super) const WINDOW_LEVEL: isize = 101;
 
-pub(super) fn seconds_from_env() -> Option<u64> {
-    match std::env::var("PHOTO_BENCH_SECONDS") {
-        Ok(value) => {
-            let seconds = value
-                .parse::<u64>()
-                .expect("PHOTO_BENCH_SECONDS must be a positive integer");
-            assert!(
-                seconds > 0,
-                "PHOTO_BENCH_SECONDS must be a positive integer"
-            );
-            Some(seconds)
-        }
-        Err(std::env::VarError::NotPresent) => None,
+/// `PHOTO_BENCH_SECONDS`: how long a benchmark run lasts, or none for a normal launch.
+pub(super) fn seconds_from_env() -> Result<Option<u64>, String> {
+    seconds(std::env::var("PHOTO_BENCH_SECONDS"))
+}
+
+fn seconds(value: Result<String, std::env::VarError>) -> Result<Option<u64>, String> {
+    let value = match value {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => return Ok(None),
         Err(std::env::VarError::NotUnicode(_)) => {
-            panic!("PHOTO_BENCH_SECONDS must be valid UTF-8")
+            return Err("PHOTO_BENCH_SECONDS must be valid UTF-8".into());
         }
+    };
+    match value.parse::<u64>() {
+        Ok(seconds) if seconds > 0 => Ok(Some(seconds)),
+        _ => Err(format!(
+            "PHOTO_BENCH_SECONDS must be a positive integer, not {value:?}"
+        )),
     }
 }
 
@@ -343,6 +345,18 @@ fn quantile(samples: &[f64], q: f64) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_bad_benchmark_length_is_an_error_not_a_panic() {
+        use std::env::VarError;
+        assert_eq!(super::seconds(Err(VarError::NotPresent)), Ok(None));
+        assert_eq!(super::seconds(Ok("30".into())), Ok(Some(30)));
+        for bad in ["0", "-3", "thirty", ""] {
+            let error = super::seconds(Ok(bad.into())).unwrap_err();
+            assert!(error.contains("positive integer"), "{bad}: {error}");
+        }
+        assert!(super::seconds(Err(VarError::NotUnicode("\u{fffd}".into()))).is_err());
+    }
+
     use super::*;
 
     fn frame(started: Instant, offset_ms: u64) -> FrameSample {

@@ -38,7 +38,13 @@ pub fn run(library_root: PathBuf, inputs: Vec<PathBuf>) {
     let headless = std::env::args()
         .skip(1)
         .any(|arg| arg.starts_with("--") && arg != "--native");
-    let benchmark_seconds = benchmark::seconds_from_env().filter(|_| !headless);
+    let benchmark_seconds = match benchmark::seconds_from_env() {
+        Ok(seconds) => seconds.filter(|_| !headless),
+        Err(error) => {
+            eprintln!("photo-desktop: {error}");
+            std::process::exit(2);
+        }
+    };
     let benchmarking = benchmark_seconds.is_some();
     let frames = frames::shared();
     let app = app();
