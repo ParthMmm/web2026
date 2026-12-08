@@ -3,7 +3,7 @@
 
 use super::super::{
     format,
-    gallery::{Gallery, Thumbnail},
+    gallery::{Gallery, GalleryPhoto, Thumbnail},
     icons,
     look::Look,
 };
@@ -94,17 +94,14 @@ pub(in crate::ui) fn viewer(s: &Gallery, look: &Look) -> Option<El> {
             .token_motion(look.motion.overlay)
             .modal(false, |s: &mut Gallery| s.close_overlay())
             .child(bar)
-            .child(stage(s, look, index))
+            .child(stage(s, look, index, photo))
             .child(filmstrip(s, look, index)),
     )
 }
 
 /// The photo, fitted whole, with step buttons at its sides and the camera settings floating
 /// over its lower edge.
-fn stage(s: &Gallery, look: &Look, index: usize) -> El {
-    let photo = s
-        .shown(index)
-        .expect("the viewer shows a photo in the grid");
+fn stage(s: &Gallery, look: &Look, index: usize, photo: &GalleryPhoto) -> El {
     let preview = s
         .previews
         .current
