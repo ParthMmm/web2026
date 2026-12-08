@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Runs Rune's own pin check (`scripts/check_rune_pins.py`, in the Rune checkout Cargo fetched for
-# the rev `rune` is pinned to) against Rune's manifest at that rev: every Rune dependency and every
-# `[patch.crates-io]` line must name the same URL and rev, the patch list must be Rune's, and
-# `Cargo.lock` must resolve them to one commit. A partial bump fails here.
+# Checks the Rune pins with Rune's own scripts/check_rune_pins.py, from the checkout Cargo fetched
+# for the pinned rev: every Rune crate and [patch.crates-io] entry has that one URL and rev, the
+# patches are exactly Rune's list at that rev, and Cargo.lock agrees. A partial bump fails here.
+# It finds the checkout through `cargo metadata --all-features` (Rune is behind the `desktop`
+# feature), which fetches it on a fresh machine. Each failure says why. Usage: scripts/rune-pins
 set -euo pipefail
 cd "$(dirname "$0")/.."
-rev=$(python3 -I -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["dependencies"]["rune"]["rev"])')
-checkout() { find "${CARGO_HOME:-$HOME/.cargo}/git/checkouts" -maxdepth 2 -path "*/rune-*/${rev:0:7}" -type d 2>/dev/null | head -1; }
-rune_root=$(checkout)
-if [ -z "$rune_root" ]; then
-    cargo fetch --quiet
-    rune_root=$(checkout)
-fi
-[ -n "$rune_root" ] || { echo "no Cargo checkout of Rune at $rev; run cargo fetch" >&2; exit 1; }
-if [ ! -f "$rune_root/scripts/check_rune_pins.py" ]; then
-    echo "Rune $rev has no scripts/check_rune_pins.py; pin a newer Rune" >&2
-    exit 1
-fi
-exec python3 -I "$rune_root/scripts/check_rune_pins.py" --rune-manifest "$rune_root/Cargo.toml"
+metadata=$(cargo metadata --format-version 1 --all-features --locked --offline 2>/dev/null || cargo metadata --format-version 1 --all-features --locked) || {
+  echo "cargo metadata failed (above); run cargo fetch, or fix Cargo.lock"
+  exit 1
+}
+manifest=$(python3 -I -c 'import json, sys
+packages = json.load(sys.stdin)["packages"]
+rune = next((p for p in packages if p["name"] == "rune" and (p.get("source") or "").startswith("git+")), None)
+sys.exit("no git dependency named rune in cargo metadata") if rune is None else print(rune["manifest_path"])' <<<"$metadata")
+# manifest is <checkout>/crates/rune/Cargo.toml.
+rune=$(dirname "$(dirname "$(dirname "$manifest")")")
+[ -f "$rune/scripts/check_rune_pins.py" ] || { echo "no scripts/check_rune_pins.py in $rune"; exit 1; }
+python3 -I "$rune/scripts/check_rune_pins.py" --rune-manifest "$rune/Cargo.toml"
