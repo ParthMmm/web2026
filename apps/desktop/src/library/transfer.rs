@@ -132,7 +132,7 @@ fn cancel(shared: &Shared, id: PhotoId) -> Option<Event> {
     }
     drop(catalog);
     *queue.cancelled.entry(id.clone()).or_default() += 1;
-    queue.prepares.retain(|queued| *queued != id);
+    queue.forget_prepare(&id);
     queue.transfers.retain(|transfer| transfer.id != id);
     drop(queue);
     let _ = fs::remove_dir_all(shared.upload_dir(&id));
@@ -200,7 +200,7 @@ pub(super) fn ask(shared: &Shared, mut requests: Vec<(CloudRequest, PhotoId)>) -
         drop(catalog);
         let mut queue = shared.queue();
         match step {
-            CloudStep::Upload => queue.prepares.push_back(id.clone()),
+            CloudStep::Upload => queue.prepare(id.clone()),
             CloudStep::Publish | CloudStep::Unpublish => {
                 queue.transfers.push(Transfer::now(id.clone()));
             }

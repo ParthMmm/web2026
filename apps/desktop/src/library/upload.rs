@@ -254,7 +254,7 @@ pub(super) fn send_prepared(
     let Ok(Some(manifest)) = shared.catalog().manifest(id) else {
         if let Some(event) = record(shared, claim, CloudState::Queued) {
             let _ = sender.send(event);
-            shared.queue().prepares.push_back(id.clone());
+            shared.queue().prepare(id.clone());
             shared.wake.notify_all();
         }
         return None;
