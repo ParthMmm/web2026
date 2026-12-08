@@ -12,7 +12,9 @@ use crate::{
         service::{self, Answer, Backend, Fixture},
     },
 };
-use std::{path::PathBuf, sync::mpsc::RecvError};
+use std::{
+    io, os::unix::process::ExitStatusExt, path::PathBuf, process::ExitStatus, sync::mpsc::RecvError,
+};
 
 fn on(fixture: Fixture) -> rune::Runtime<Gallery> {
     let mut gallery = Gallery::demo();
@@ -134,5 +136,56 @@ fn a_picker_that_closed_without_a_result_is_an_error() {
     assert_eq!(
         service::picked(Err(RecvError)),
         Err("the picker closed without a result".to_owned())
+    );
+}
+
+/// Shows the focused photo in Finder on a fixture that answers `open -R` with `answer`, and
+/// returns what the status bar says.
+fn reveal_answered(answer: io::Result<ExitStatus>) -> String {
+    let mut rt = on(Fixture::default().answer(Answer::Reveal(answer)));
+    rt.update_if(|gallery, _| {
+        gallery.reveal_selected();
+        true
+    });
+    settle(&mut rt);
+    rt.state.status().to_owned()
+}
+
+#[test]
+fn show_in_finder_says_when_finder_could_not_show_the_photo() {
+    // `open` ran, and exited 1: Finder showed nothing.
+    assert_eq!(
+        reveal_answered(Ok(ExitStatus::from_raw(1 << 8))),
+        "Couldn't show the original in Finder: open -R exit status: 1"
+    );
+    assert_eq!(
+        reveal_answered(Err(io::Error::from(io::ErrorKind::NotFound))),
+        format!(
+            "Couldn't show the original in Finder: open: {}",
+            io::Error::from(io::ErrorKind::NotFound)
+        )
+    );
+}
+
+#[test]
+fn show_in_finder_says_nothing_when_finder_shows_the_photo() {
+    assert_eq!(reveal_answered(Ok(ExitStatus::from_raw(0))), "");
+}
+
+#[test]
+fn a_menu_bar_the_platform_lacks_is_no_failure_but_a_rejected_one_is() {
+    use rune::MenuError;
+    assert_eq!(
+        service::menu_outcome(Err(MenuError::Unsupported), Vec::new()),
+        Ok(())
+    );
+    assert_eq!(service::menu_outcome(Ok(()), Vec::new()), Ok(()));
+    assert_eq!(
+        service::menu_outcome(Err(MenuError::Invalid("no title".into())), Vec::new()),
+        Err(MenuError::Invalid("no title".into()).to_string())
+    );
+    assert_eq!(
+        service::menu_outcome(Ok(()), vec![MenuError::Backend("NSMenu".into())]),
+        Err(MenuError::Backend("NSMenu".into()).to_string())
     );
 }

@@ -370,7 +370,10 @@ impl Gallery {
         if state == self.menu {
             return;
         }
-        self.backend.set_menu(super::menus(&state));
+        // A refused bar keeps the state, so `poll` doesn't retry it before every frame.
+        if let Err(error) = self.backend.set_menu(super::menus(&state)) {
+            self.set_status(format!("Couldn't update the menu bar: {error}"));
+        }
         self.menu = state;
     }
 
@@ -378,7 +381,11 @@ impl Gallery {
     pub(super) fn reveal_selected(&mut self) {
         if let Some(photo) = self.focused_photo() {
             let source = photo.record.source.clone();
-            self.backend.reveal(source);
+            self.backend.reveal(source, |gallery, shown| {
+                if let Err(error) = shown {
+                    gallery.set_status(format!("Couldn't show the original in Finder: {error}"));
+                }
+            });
         }
     }
 }

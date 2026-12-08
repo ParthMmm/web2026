@@ -16,8 +16,8 @@ use crate::{
     Library,
     photos::{self, PickResult},
 };
-use rune::{AppHandle, MenuItem, Tx};
-use std::{path::PathBuf, sync::mpsc::RecvError};
+use rune::{AppHandle, MenuError, MenuItem, Tx};
+use std::{io, path::PathBuf, process::ExitStatus, sync::mpsc::RecvError};
 
 /// What a fixture call lands on the next `poll`.
 pub(super) type Landing = Box<dyn FnOnce(&mut Gallery, &mut Tx)>;
@@ -112,28 +112,51 @@ impl Backend {
         }
     }
 
-    /// Replaces the native menu bar's items.
-    pub(super) fn set_menu(&self, items: Vec<MenuItem<Gallery>>) {
-        if let Self::Live { handle, .. } = self {
-            let _ = handle.set_menu(items);
+    /// Replaces the native menu bar's items. Returns why the bar refused them, or why an
+    /// earlier set failed to install.
+    pub(super) fn set_menu(&self, items: Vec<MenuItem<Gallery>>) -> Result<(), String> {
+        match self {
+            Self::Live { handle, .. } => {
+                menu_outcome(handle.set_menu(items), handle.take_menu_errors())
+            }
+            // Neither has a menu bar to refuse.
+            Self::Demo(_) => Ok(()),
+            #[cfg(test)]
+            Self::Fixture(_) => Ok(()),
         }
     }
 
-    /// Shows `source` in Finder.
+    /// Shows `source` in Finder. `land` gets whether Finder could.
     #[allow(clippy::disallowed_methods, reason = "the door runs `open`")]
-    pub(super) fn reveal(&mut self, source: PathBuf) {
-        if let Self::Live { handle, .. } = self {
-            spawn(
+    pub(super) fn reveal(
+        &mut self,
+        source: PathBuf,
+        land: impl FnOnce(&mut Gallery, Result<(), String>) + Send + 'static,
+    ) {
+        match self {
+            Self::Live { handle, .. } => spawn(
                 handle,
                 move || {
-                    let _ = std::process::Command::new("open")
-                        .arg("-R")
-                        .arg(source)
-                        .status();
-                    Ok(())
+                    open_outcome(
+                        std::process::Command::new("open")
+                            .arg("-R")
+                            .arg(source)
+                            .status(),
+                    )
                 },
-                |_, _: Result<(), String>, _| {},
-            );
+                move |gallery, shown, _| land(gallery, shown),
+            ),
+            Self::Demo(_) => {}
+            #[cfg(test)]
+            Self::Fixture(fixture) => {
+                let answer = fixture.take("show in Finder", |answer| match answer {
+                    Answer::Reveal(status) => Ok(status),
+                    other => Err(other),
+                });
+                fixture.land(answer.and_then(open_outcome), move |gallery, shown, _| {
+                    land(gallery, shown);
+                });
+            }
         }
     }
 
@@ -216,6 +239,31 @@ fn spawn<T: Send + 'static>(
     });
 }
 
+/// A platform with no menu bar (Linux) is no failure; any other refusal is.
+pub(super) fn menu_outcome(
+    set: Result<(), MenuError>,
+    deferred: Vec<MenuError>,
+) -> Result<(), String> {
+    match set {
+        Err(MenuError::Unsupported) | Ok(()) => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    deferred
+        .into_iter()
+        .find(|error| *error != MenuError::Unsupported)
+        .map_or(Ok(()), |error| Err(error.to_string()))
+}
+
+/// What `open -R` gave: Finder showed the file only when `open` ran and exited with success.
+pub(super) fn open_outcome(status: io::Result<ExitStatus>) -> Result<(), String> {
+    let status = status.map_err(|error| format!("open: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("open -R {status}"))
+    }
+}
+
 /// What the Import… panel sent. A panel that closed without sending chose nothing.
 pub(super) fn chosen_files(
     received: Result<Vec<PathBuf>, RecvError>,
@@ -248,6 +296,8 @@ pub(super) enum Answer {
     Files(Result<Vec<PathBuf>, RecvError>),
     /// What the Photos picker's channel gave.
     Photos(Result<PickResult, RecvError>),
+    /// What running `open -R` gave.
+    Reveal(io::Result<ExitStatus>),
 }
 
 #[cfg(test)]
