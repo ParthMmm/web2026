@@ -223,6 +223,8 @@ mod macos {
     }
 
     fn picker_delegate_class() -> &'static Class {
+        // The Objective-C runtime registers a class name once per process, so the class it
+        // made is kept once per process too. It holds no app state.
         static CLASS: OnceLock<usize> = OnceLock::new();
         let pointer = CLASS.get_or_init(|| unsafe {
             let mut declaration = ClassDecl::new("PhotoPrototypePickerDelegate", class!(NSObject))

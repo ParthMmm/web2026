@@ -5,7 +5,6 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    sync::OnceLock,
 };
 
 pub const REQUIRED_VIPS: &str = "vips-8.18.3";
@@ -51,12 +50,15 @@ impl DerivativeSize {
     }
 }
 
-/// Checks the helper version once per process before any image work.
-pub fn require_vips() -> Result<()> {
-    static VERIFIED: OnceLock<()> = OnceLock::new();
-    if VERIFIED.get().is_some() {
-        return Ok(());
-    }
+/// A `vips` on PATH that [`require_vips`] found to be the version renditions are made with.
+/// [`render`] takes one, so nothing renders with an unchecked libvips.
+#[derive(Debug)]
+pub struct Vips(());
+
+/// Checks that `vips` on PATH is the version the renditions are made with. `Library::open` runs
+/// it before any image work, so each library checks again and a test can change PATH between
+/// libraries.
+pub fn require_vips() -> Result<Vips> {
     let output = Command::new("vips")
         .arg("--version")
         .output()
@@ -67,8 +69,7 @@ pub fn require_vips() -> Result<()> {
         "Unsupported libvips: expected {REQUIRED_VIPS}, found {}. See apps/desktop/README.md",
         version.trim()
     );
-    let _ = VERIFIED.set(());
-    Ok(())
+    Ok(Vips(()))
 }
 
 /// Renders an upright, sRGB, metadata-free WebP no larger than `size.edge()`.
@@ -77,8 +78,12 @@ pub fn require_vips() -> Result<()> {
 /// sRGB. Untagged sources are treated as sRGB. `keep=none` strips EXIF, XMP,
 /// IPTC, and ICC from the output, which is correct because pixels are sRGB.
 /// Truncated JPEGs fail instead of producing a partially grey image.
-pub fn render(source: &Path, output: &Path, size: DerivativeSize) -> Result<(u32, u32)> {
-    require_vips()?;
+pub fn render(
+    _checked: &Vips,
+    source: &Path,
+    output: &Path,
+    size: DerivativeSize,
+) -> Result<(u32, u32)> {
     let temporary = temporary_path(output);
     let edge = size.edge().to_string();
     let result = Command::new("vips")

@@ -280,7 +280,7 @@ fn import_source(
     }
     let grid = shared.derivative_path(&id, DerivativeSize::Grid);
     let (grid_width, grid_height) =
-        derivative::render(path, &grid, DerivativeSize::Grid)?;
+        derivative::render(&shared.vips, path, &grid, DerivativeSize::Grid)?;
     let current_identity = fs::metadata(path)?;
     anyhow::ensure!(
         SourceStamp::read(path)? == stamp
@@ -351,7 +351,7 @@ fn ensure_grid(shared: &Shared, id: &PhotoId, source: &Path) -> Result<()> {
         return Ok(());
     }
     let output = shared.derivative_path(id, DerivativeSize::Grid);
-    let (width, height) = derivative::render(source, &output, DerivativeSize::Grid)?;
+    let (width, height) = derivative::render(&shared.vips, source, &output, DerivativeSize::Grid)?;
     shared.catalog().record_derivative(
         id,
         DerivativeSize::Grid,
@@ -405,7 +405,7 @@ pub(super) fn ensure_derivative(
         recorded.is_some_and(|recorded| recorded.stamp == current),
         "The original changed after import. Import it again to refresh this photo."
     );
-    let (width, height) = derivative::render(&photo.source, &output, size)?;
+    let (width, height) = derivative::render(&shared.vips, &photo.source, &output, size)?;
     shared.catalog().record_derivative(
         id,
         size,

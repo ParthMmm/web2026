@@ -17,7 +17,7 @@ use crate::{
     api::{Api, Connection, TokenSource},
     catalog::{Catalog, ImportFailure, PhotoId, PhotoRecord},
     cloud::{CloudState, CloudStep},
-    derivative::{self, DerivativeSize, RECIPE_VERSION},
+    derivative::{self, DerivativeSize, RECIPE_VERSION, Vips},
 };
 use anyhow::{Context, Result};
 pub use publish::{
@@ -45,6 +45,8 @@ pub use options::LibraryOptions;
 use queue::{ImportRequest, Queue};
 
 struct Shared {
+    /// The checked libvips every rendition is made with.
+    vips: Vips,
     queue: Mutex<Queue>,
     wake: Condvar,
     catalog: Mutex<Catalog>,
@@ -104,7 +106,7 @@ impl Library {
     /// Opens or creates the library, marks sources that are no longer on disk
     /// as missing, and schedules repairs for absent derivatives.
     pub fn open(options: LibraryOptions) -> Result<Self> {
-        derivative::require_vips()?;
+        let vips = derivative::require_vips()?;
         let derivatives = options.root.join("derivatives");
         fs::create_dir_all(&derivatives)
             .with_context(|| format!("Couldn't create {}", derivatives.display()))?;
@@ -132,6 +134,7 @@ impl Library {
         };
         let cloud_states = catalog.cloud_states()?;
         let shared = Arc::new(Shared {
+            vips,
             queue: Mutex::new(Queue::default()),
             wake: Condvar::new(),
             catalog: Mutex::new(catalog),
