@@ -230,14 +230,7 @@ pub fn film_photo(path: &Path, seed: u8) {
         ifd_num: In::PRIMARY,
         value,
     };
-    let mut note = b"FUJIFILM".to_vec();
-    note.extend_from_slice(&12_u32.to_le_bytes());
-    note.extend_from_slice(&1_u16.to_le_bytes());
-    note.extend_from_slice(&0x1401_u16.to_le_bytes());
-    note.extend_from_slice(&3_u16.to_le_bytes());
-    note.extend_from_slice(&1_u32.to_le_bytes());
-    note.extend_from_slice(&0x600_u16.to_le_bytes());
-    note.extend_from_slice(&[0; 6]);
+    let note = super::fuji::maker_note(0x600);
     let mut writer = Writer::new();
     let fields = [
         field(exif::Tag::MakerNote, Value::Undefined(note, 0)),
