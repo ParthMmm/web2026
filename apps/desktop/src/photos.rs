@@ -90,7 +90,7 @@ mod macos {
         ffi::{CStr, c_char, c_void},
         path::Path,
         sync::{
-            Arc, Mutex, OnceLock,
+            Arc, Mutex,
             mpsc::{self, SyncSender},
         },
     };
@@ -99,6 +99,7 @@ mod macos {
     const IMAGE_TYPE_IDENTIFIER: &str = "public.image";
     const COMPATIBLE_REPRESENTATION_MODE: isize = 2;
     const STATE_IVAR: &str = "photoImportState";
+    const DELEGATE_CLASS: &str = "PhotoPrototypePickerDelegate";
 
     #[link(name = "PhotosUI", kind = "framework")]
     unsafe extern "C" {}
@@ -223,11 +224,13 @@ mod macos {
     }
 
     fn picker_delegate_class() -> &'static Class {
-        // The Objective-C runtime registers a class name once per process, so the class it
-        // made is kept once per process too. It holds no app state.
-        static CLASS: OnceLock<usize> = OnceLock::new();
-        let pointer = CLASS.get_or_init(|| unsafe {
-            let mut declaration = ClassDecl::new("PhotoPrototypePickerDelegate", class!(NSObject))
+        // The Objective-C runtime keeps a class once it is registered, so the first picker
+        // registers it and later ones find it there. The UI thread is the only caller.
+        if let Some(class) = Class::get(DELEGATE_CLASS) {
+            return class;
+        }
+        unsafe {
+            let mut declaration = ClassDecl::new(DELEGATE_CLASS, class!(NSObject))
                 .expect("Photos picker delegate class name is unused");
             declaration.add_ivar::<*mut c_void>(STATE_IVAR);
             declaration.add_method(
@@ -238,9 +241,8 @@ mod macos {
                 sel!(picker:didFinishPicking:),
                 picker_did_finish_picking as extern "C" fn(&Object, Sel, id, id),
             );
-            declaration.register() as *const Class as usize
-        });
-        unsafe { &*(*pointer as *const Class) }
+            declaration.register()
+        }
     }
 
     fn abandon_import_if_picker_not_finished(state: &Arc<Mutex<ImportState>>) {
