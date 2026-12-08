@@ -293,7 +293,7 @@ impl Gallery {
         if let Some(words) = words {
             self.set_status(words);
         }
-        self.refilter();
+        self.filter_dirty = true;
         if !self
             .photos
             .iter()

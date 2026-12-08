@@ -19,6 +19,7 @@ mod albums;
 #[cfg(feature = "vips")]
 mod cloud;
 mod goldens;
+mod import;
 mod service;
 mod tags;
 mod wakes;

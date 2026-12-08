@@ -522,11 +522,11 @@ fn a_record_read_before_a_cloud_change_keeps_the_newer_state() {
         },
     ];
     rt.update_if(|gallery, tx| {
-        gallery.apply(
-            Event::CloudChanged {
+        gallery.apply_all(
+            vec![Event::CloudChanged {
                 id,
                 state: published.clone(),
-            },
+            }],
             tx,
         );
         true
@@ -534,7 +534,7 @@ fn a_record_read_before_a_cloud_change_keeps_the_newer_state() {
     settle(&mut rt);
     for event in events {
         rt.update_if(|gallery, tx| {
-            gallery.apply(event, tx);
+            gallery.apply_all(vec![event], tx);
             true
         });
         settle(&mut rt);

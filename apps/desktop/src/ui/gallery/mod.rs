@@ -104,6 +104,10 @@ pub struct Gallery {
     pub(super) destination: Destination,
     /// Indices into `photos` of the destination's photos, unless it is every photo.
     filtered: Vec<usize>,
+    /// Whether events moved photos out of path order, for `settle_order` to sort.
+    order_dirty: bool,
+    /// Whether events changed which photos `filtered` holds, for `settle_order` to rebuild it.
+    filter_dirty: bool,
     /// The focused photo's large rendition, and the decoded ones the view draws.
     pub(super) previews: Previews,
     pub(super) overlay: Overlay,
@@ -217,6 +221,8 @@ impl Gallery {
             menu: MenuState::default(),
             destination: Destination::All,
             filtered: Vec::new(),
+            order_dirty: false,
+            filter_dirty: false,
             previews: Previews::default(),
             overlay: Overlay::None,
             sidebar_hidden: false,
@@ -290,6 +296,8 @@ impl Gallery {
             land(self, tx);
         }
         changed |= self.drain(tx);
+        // Landings above, such as a cloud step's result, may leave the order or filter stale.
+        self.settle_order(tx);
         self.update_menu();
         changed |= self.settle_images();
         changed |= self.step_benchmark(tx);

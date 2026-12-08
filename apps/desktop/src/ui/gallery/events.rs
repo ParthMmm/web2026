@@ -1,5 +1,5 @@
 //! What the library reports, applied to the gallery: the library opening, imports landing
-//! one photo at a time, renditions finishing, and photos leaving.
+//! a batch at a time, renditions finishing, and photos leaving.
 
 use super::{Gallery, GalleryPhoto, Thumbnail};
 use crate::{
@@ -7,7 +7,11 @@ use crate::{
     PhotoRecord,
 };
 use rune::Tx;
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
+
+/// Each photo's place in `photos`, built at a drain's first arrival so later arrivals find
+/// their photo without a scan. A removal shifts places, so it drops the index.
+type Places = Option<HashMap<PhotoId, usize>>;
 
 const EVENTS_PER_TICK: usize = 32;
 
@@ -66,16 +70,26 @@ impl Gallery {
         if events.len() == EVENTS_PER_TICK {
             library.wake_again();
         }
-        for event in events {
-            self.apply(event, tx);
-        }
+        self.apply_all(events, tx);
         if received {
             self.request_visible();
         }
         received
     }
 
-    pub(in crate::ui) fn apply(&mut self, event: Event, tx: &mut Tx) {
+    /// Applies a batch of library events, as one drain takes them. Each event changes the grid
+    /// in place and only marks its order or filter as stale; one `settle_order` at the end puts
+    /// the grid in path order and filters it once, so a later event in the batch finds every
+    /// photo an earlier one brought.
+    pub(in crate::ui) fn apply_all(&mut self, events: Vec<Event>, tx: &mut Tx) {
+        let mut places = None;
+        for event in events {
+            self.apply_one(event, &mut places);
+        }
+        self.settle_order(tx);
+    }
+
+    fn apply_one(&mut self, event: Event, places: &mut Places) {
         if let Some(line) = self.imports.apply(&event) {
             self.set_status(line);
         }
@@ -83,8 +97,11 @@ impl Gallery {
             Event::ImportProgress { .. } | Event::ImportFinished { .. } => {}
             Event::Imported {
                 source, outcome, ..
-            } => self.apply_outcome(source, outcome, tx),
-            Event::Removed { id } => self.remove(&id),
+            } => self.apply_outcome(source, outcome, places),
+            Event::Removed { id } => {
+                *places = None;
+                self.remove(&id);
+            }
             Event::Ready {
                 id,
                 size,
@@ -116,7 +133,7 @@ impl Gallery {
                 let retagged = photo.record.tags != record.tags;
                 photo.replace_record(record);
                 if retagged && self.shows_a_tag() {
-                    self.refilter();
+                    self.filter_dirty = true;
                 }
             }
             Event::CloudChanged { id, state } => self.cloud_changed(&id, state),
@@ -131,21 +148,17 @@ impl Gallery {
         }
     }
 
-    fn apply_outcome(&mut self, source: PathBuf, outcome: ImportOutcome, tx: &mut Tx) {
+    fn apply_outcome(&mut self, source: PathBuf, outcome: ImportOutcome, places: &mut Places) {
         match outcome {
             ImportOutcome::Added(record) => {
                 let Some(library) = self.backend.library() else {
                     return;
                 };
                 let grid = library.derivative_path(&record.id, DerivativeSize::Grid);
-                let id = record.id.clone();
-                self.upsert(record, Thumbnail::Ready(grid.into()), tx);
-                self.benchmark_upload(id);
+                self.arrive(record, Thumbnail::Ready(grid.into()), places);
             }
             ImportOutcome::Duplicate(record) | ImportOutcome::Relinked(record) => {
-                let id = record.id.clone();
-                self.upsert(record, Thumbnail::Pending, tx);
-                self.benchmark_upload(id);
+                self.arrive(record, Thumbnail::Pending, places);
             }
             ImportOutcome::Unchanged(_) => {}
             ImportOutcome::Failed(message) => {
@@ -167,36 +180,49 @@ impl Gallery {
         self.failures.retain(|failure| failure.path != source);
     }
 
-    /// Inserts or updates a photo, keeping the grid ordered by original path.
-    fn upsert(&mut self, record: PhotoRecord, thumbnail: Thumbnail, tx: &mut Tx) {
-        let existing = self
-            .photos
-            .iter()
-            .position(|photo| photo.record.id == record.id)
-            .map(|index| self.photos.remove(index));
-        let photo = match existing {
-            Some(mut photo) => {
-                photo.replace_record(record);
-                photo
-            }
-            None => GalleryPhoto::new(record, thumbnail),
-        };
-        let index = self
-            .photos
-            .partition_point(|other| other.record.source < photo.record.source);
-        self.photos.insert(index, photo);
-        self.refilter();
-        // A library that opens while its first import runs has nothing to
-        // select at open time. The first photo to arrive repairs that.
-        if self.focus().is_none() {
-            self.select_position(0, tx);
+    /// Puts a photo that arrived in the grid: in place of its old record when the grid
+    /// has it, and at the end otherwise. `settle_order` sorts it into place.
+    fn arrive(&mut self, record: PhotoRecord, thumbnail: Thumbnail, places: &mut Places) {
+        let id = record.id.clone();
+        let places = places.get_or_insert_with(|| {
+            self.photos
+                .iter()
+                .enumerate()
+                .map(|(at, photo)| (photo.record.id.clone(), at))
+                .collect()
+        });
+        if let Some(&at) = places.get(&id) {
+            self.photos[at].replace_record(record);
+        } else {
+            places.insert(id.clone(), self.photos.len());
+            self.photos.push(GalleryPhoto::new(record, thumbnail));
         }
+        self.order_dirty = true;
+        self.filter_dirty = true;
+        self.benchmark_upload(id);
     }
 
     fn remove(&mut self, id: &PhotoId) {
         self.photos.retain(|photo| &photo.record.id != id);
-        self.refilter();
+        self.filter_dirty = true;
         self.deselect(id);
+    }
+
+    /// Puts the grid in path order and filters it, when events since the last call changed
+    /// either. A library that opens while its first import runs has nothing to select at open
+    /// time, so when photos arrived and nothing is focused, the first photo in path order is.
+    pub(super) fn settle_order(&mut self, tx: &mut Tx) {
+        let arrived = std::mem::take(&mut self.order_dirty);
+        if arrived {
+            self.photos
+                .sort_by(|a, b| a.record.source.cmp(&b.record.source));
+        }
+        if std::mem::take(&mut self.filter_dirty) || arrived {
+            self.refilter();
+        }
+        if arrived && self.focus().is_none() {
+            self.select_position(0, tx);
+        }
     }
 
     pub(super) fn photo_mut(&mut self, id: &PhotoId) -> Option<&mut GalleryPhoto> {
