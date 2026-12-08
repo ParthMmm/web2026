@@ -11,10 +11,11 @@
 use super::{
     format,
     gallery::{
-        AlbumName, Destination, Gallery, GalleryPhoto, LibraryState, Overlay, TagInput, TagName,
+        AlbumName, Destination, Gallery, GalleryPhoto, Overlay, Previews, TagInput, TagName,
         Thumbnail, UploadRun, WordsEdit,
     },
     images::ImageSlots,
+    service::{Backend, Shown},
 };
 use crate::{
     ImportFailure, PhotoId, PhotoRecord,
@@ -36,23 +37,29 @@ pub(super) static SCENES: &[Scene] = &[
     ("grid", |_| {}),
     ("opening", |s| {
         clear(s);
-        s.library = LibraryState::Opening;
+        s.backend = Backend::Demo(Shown::Opening);
     }),
     ("unavailable", |s| {
         clear(s);
         let message = "Permission denied (os error 13) at ~/Library/Application Support/dev.parth.photo-prototype/library";
-        s.status = format!("Couldn't open the library: {message}");
-        s.library = LibraryState::Unavailable(message.into());
+        s.set_status(format!("Couldn't open the library: {message}"));
+        s.backend = Backend::Demo(Shown::Unavailable(message));
     }),
     ("empty", clear),
     ("scanning", |s| {
         clear(s);
-        s.progress = Some((0, 0));
-        s.status = "Importing…".into();
+        s.imports.apply(&crate::Event::ImportProgress {
+            processed: 0,
+            total: 0,
+        });
+        s.set_status("Importing…");
     }),
     ("importing", |s| {
-        s.progress = Some((9, 40));
-        s.status = "Importing…".into();
+        s.imports.apply(&crate::Event::ImportProgress {
+            processed: 9,
+            total: 40,
+        });
+        s.set_status("Importing…");
         for photo in s.photos.iter_mut().skip(18) {
             photo.thumbnail = Thumbnail::Pending;
         }
@@ -70,7 +77,7 @@ pub(super) static SCENES: &[Scene] = &[
     }),
     ("viewer-loading", |s| {
         select(s, 3);
-        if let Some(preview) = &mut s.preview {
+        if let Some(preview) = &mut s.previews.current {
             preview.image = None;
         }
         s.overlay = Overlay::Viewer;
@@ -114,12 +121,12 @@ pub(super) static SCENES: &[Scene] = &[
     ("upload-cancelled", |s| {
         uploads_in_flight(s);
         set_cloud(s, 1, |_| CloudState::Local);
-        s.uploads = Some(UploadRun {
+        s.cloud.uploads = Some(UploadRun {
             total: 6,
             drafts: 3,
             failed: 1,
         });
-        s.status = format::cancelled(1, &s.photos[1].record.file_name());
+        s.set_status(format::cancelled(1, &s.photos[1].record.file_name()));
         select(s, 1);
     }),
     ("token-refused", |s| {
@@ -136,11 +143,11 @@ pub(super) static SCENES: &[Scene] = &[
         for index in 0..6 {
             set_cloud(s, index, |cloud_id| CloudState::Draft { cloud_id });
         }
-        s.status = format::upload_summary(&UploadRun {
+        s.set_status(format::upload_summary(&UploadRun {
             total: 6,
             drafts: 6,
             failed: 0,
-        });
+        }));
         select(s, 0);
     }),
     ("upload-failed", |s| {
@@ -152,7 +159,7 @@ pub(super) static SCENES: &[Scene] = &[
         s.overlay = Overlay::CloudFailures;
     }),
     ("not-connected", |s| {
-        s.connection = Connection::NotConnected {
+        s.cloud.connection = Connection::NotConnected {
             reason: "Set PHOTO_API_URL to the photo API's address".into(),
         };
     }),
@@ -416,7 +423,7 @@ fn uploads_in_flight(s: &mut Gallery) {
     set_cloud(s, 2, |_| CloudState::Queued);
     set_cloud(s, 3, |_| CloudState::Queued);
     set_cloud(s, 5, unavailable);
-    s.uploads = Some(UploadRun {
+    s.cloud.uploads = Some(UploadRun {
         total: 7,
         drafts: 3,
         failed: 1,
@@ -436,11 +443,11 @@ fn uploads_finished(s: &mut Gallery) {
         },
         step: CloudStep::Upload,
     });
-    s.status = format::upload_summary(&UploadRun {
+    s.set_status(format::upload_summary(&UploadRun {
         total: 8,
         drafts: 6,
         failed: 2,
-    });
+    }));
 }
 
 fn unavailable(cloud_id: CloudId) -> CloudState {
@@ -543,8 +550,10 @@ pub(super) fn decode(gallery: &mut Gallery) {
         images: Some(cache),
         photos,
         thumbnails,
-        previews,
-        preview,
+        previews: Previews {
+            current: preview,
+            images: previews,
+        },
         ..
     } = gallery
     else {
@@ -588,7 +597,7 @@ fn draw(
 fn clear(s: &mut Gallery) {
     s.photos.clear();
     s.selection.clear();
-    s.preview = None;
+    s.previews.current = None;
 }
 
 fn select(s: &mut Gallery, index: usize) {

@@ -14,12 +14,12 @@ mod viewer;
 
 use super::{
     format,
-    gallery::{Destination, Gallery, Overlay, SIDEBAR_WIDTH, TagName},
+    gallery::{Destination, Gallery, SIDEBAR_WIDTH, TagName},
     icons,
     look::{Look, MONO, MONO_SMALL},
 };
 use cloud::progress_kit;
-use failures::{cloud_failures, failures};
+pub(super) use failures::{cloud_failures, failures};
 use grid::grid_region;
 use inspector::inspector;
 use rune::{Cx, El, TextStyle, col, icon, row, text};
@@ -28,7 +28,7 @@ use rune_kit::{
     shell::{Sidebar, SidebarRow, SidebarSection},
 };
 use title_bar::title_bar;
-use viewer::viewer;
+pub(super) use viewer::viewer;
 
 pub(super) const GRID_KEY: &str = "photo-grid";
 pub(super) const TITLE_BAR_HEIGHT: f32 = 44.0;
@@ -63,13 +63,8 @@ pub(super) fn view(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
         .child(panes)
         .child(status_bar(s, &look));
     let mut layer = Vec::new();
-    match s.overlay {
-        Overlay::Viewer => layer.extend(viewer(s, &look)),
-        Overlay::Failures => failures(s, &look, &mut layer),
-        Overlay::CloudFailures => cloud_failures(s, &look, &mut layer),
-        Overlay::None => {}
-    }
-    if let Some(line) = &s.performance {
+    (s.overlay.screen().view)(s, &look, &mut layer);
+    if let Some(line) = &s.performance.line {
         layer.push(performance(&line.text, &look));
     }
     rune_kit::root(body, layer)
@@ -129,7 +124,7 @@ fn sidebar(s: &Gallery, look: &Look) -> El {
                 });
         sidebar = sidebar.section(section);
     }
-    if s.library.is_open() {
+    if s.backend.is_open() {
         sidebar = sidebar.section(albums::albums_section(s, look));
     }
     let cloud_problems = s.cloud_failures().count() + s.failed_albums().count();
@@ -189,7 +184,7 @@ fn destination_row(s: &Gallery, look: &Look, destination: Destination, count: us
 /// What is in view and selected at rest, a transient message when there is one, import and
 /// upload progress, and the photos being published or unpublished.
 fn status_bar(s: &Gallery, look: &Look) -> El {
-    let progress = s.progress.map(|(processed, total)| {
+    let progress = s.imports.progress().map(|(processed, total)| {
         let scanning = total == 0;
         let words = if scanning {
             "Looking for JPEGs…"
@@ -204,10 +199,10 @@ fn status_bar(s: &Gallery, look: &Look) -> El {
             (!scanning).then_some((processed, total)),
         )
     });
-    let uploads = s.uploads.filter(|run| run.total > 0).map(|run| {
+    let uploads = s.cloud.uploads.filter(|run| run.total > 0).map(|run| {
         let words = if !s.is_connected() {
             "Waiting to upload · not connected"
-        } else if s.cloud_paused {
+        } else if s.cloud.paused {
             "Upload paused · token refused"
         } else {
             "Uploading"
@@ -228,10 +223,10 @@ fn status_bar(s: &Gallery, look: &Look) -> El {
             .color(look.muted)
             .truncate()
     });
-    let left = if s.status.is_empty() {
+    let left = if s.status().is_empty() {
         text(selection_summary(s)).font(MONO_SMALL)
     } else {
-        text(s.status.clone()).font(STATUS)
+        text(s.status().to_owned()).font(STATUS)
     };
     row()
         .key("status-bar")
@@ -252,7 +247,7 @@ fn status_bar(s: &Gallery, look: &Look) -> El {
 fn cloud_note(s: &Gallery) -> Option<&'static str> {
     if !s.is_connected() {
         Some("not connected")
-    } else if s.cloud_paused {
+    } else if s.cloud.paused {
         Some("paused")
     } else {
         None

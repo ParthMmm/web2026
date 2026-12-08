@@ -10,7 +10,7 @@ A local macOS photo library, drawn with [Rune](https://github.com/anomalyco/rune
 
 ## Shape of the code
 
-- `src/ui/gallery/` holds the window's state. Library events land in `events.rs`, and imports and pickers live in `import.rs`. `LibraryState::Demo` is the demo library; it has no `AppHandle` and starts no threads.
+- `src/ui/gallery/` holds the window's state. Library events land in `events.rs`, and imports and pickers live in `import.rs`. `src/ui/service.rs` holds the `Backend`: `Live` in a launched window, `Demo` for made-up photos, which starts no threads, and `Fixture` for tests.
 - `src/ui/view/` draws that state, one file per part (grid, inspector, overlays). The view reads no clock; `poll` refreshes anything time-driven, such as the performance line.
 - `src/api.rs` is the one door to the photo API; nothing else makes a network call. `src/cloud.rs` holds the cloud state each photo carries and which step may start from it. `src/library/transfer.rs` runs the transfer lanes and their retry, cancels an upload, and pauses the lanes when the API refuses the owner token (a lane holds a `Claim` on its photo and records nothing once a cancel ends it); `src/library/upload.rs` prepares and sends uploads, and `src/library/publish.rs` publishes, unpublishes, keeps each photo's title, description and caption, and checks the catalog against the server on open. The window's cloud actions live in `src/ui/gallery/cloud.rs`, and the title, description and caption being edited in `src/ui/gallery/description.rs`. The demo library makes no calls.
 - A new state the window can show gets a scene in `src/ui/demo.rs` first. Each scene's element tree is a golden in `goldens/`.

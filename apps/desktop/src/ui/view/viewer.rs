@@ -22,7 +22,7 @@ const FILM_FRAME_WIDTH: f32 = 64.0;
 const FILM_FRAME_HEIGHT: f32 = 44.0;
 const FILM_FRAME_GAP: f32 = 4.0;
 
-pub(super) fn viewer(s: &Gallery, look: &Look) -> Option<El> {
+pub(in crate::ui) fn viewer(s: &Gallery, look: &Look) -> Option<El> {
     let index = s.focused_position()?;
     let photo = s.shown(index)?;
     let mut place = format!(
@@ -106,13 +106,14 @@ fn stage(s: &Gallery, look: &Look, index: usize) -> El {
         .shown(index)
         .expect("the viewer shows a photo in the grid");
     let preview = s
-        .preview
+        .previews
+        .current
         .as_ref()
         .filter(|preview| preview.id == photo.record.id);
     let loading = preview.is_some_and(|preview| preview.image.is_none() && preview.error.is_none())
         || preview
             .and_then(|preview| preview.image.as_deref())
-            .is_some_and(|path| s.previews.pixels(path).is_none());
+            .is_some_and(|path| s.previews.images.pixels(path).is_none());
     let note = preview
         .and_then(|preview| preview.error.clone())
         .or_else(|| loading.then(|| "Loading full size…".to_owned()));

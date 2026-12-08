@@ -19,6 +19,7 @@ mod albums;
 /// Press tests on a real library: they run libvips, so they build with the `vips` feature.
 #[cfg(feature = "vips")]
 mod cloud;
+mod service;
 mod tags;
 
 fn window(apply: fn(&mut Gallery)) -> Runtime<Gallery> {
@@ -36,21 +37,6 @@ fn runtime(gallery: Gallery) -> Runtime<Gallery> {
         .init(move || gallery)
         .headless_runtime(WINDOW_SIZE, Env::new(true, 1.0));
     rt.set_system_scroll_bars(ScrollBars::Always);
-    settle(&mut rt);
-    rt
-}
-
-/// As `runtime`, with `waker` standing in for the host's wake-up.
-#[cfg(feature = "vips")]
-fn runtime_waking(gallery: Gallery, waker: rune::Waker) -> Runtime<Gallery> {
-    use super::{look, on_key, poll, setup, view::view};
-    rune::text::set_system_fonts(false);
-    let text = rune::text::TextSystem::new(look::FONTS, look::FAMILIES);
-    let mut rt = Runtime::with_text(gallery, view, WINDOW_SIZE, Env::new(true, 1.0), text);
-    rt.poll = Some(poll);
-    rt.on_key = Some(on_key);
-    rt.set_system_scroll_bars(ScrollBars::Always);
-    setup(&mut rt.state, waker);
     settle(&mut rt);
     rt
 }
@@ -570,7 +556,7 @@ fn the_status_bar_counts_an_upload_run_and_then_sums_it_up() {
 fn the_drafts_and_published_rows_count_and_filter_the_grid() {
     let mut rt = window(|s| {
         scene("upload-draft")(s);
-        s.status.clear();
+        s.set_status("");
     });
     assert_eq!(text_in(&rt, "drafts"), "Drafts 6");
     assert_eq!(text_in(&rt, "published"), "Published 0");

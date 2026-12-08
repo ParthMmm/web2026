@@ -238,7 +238,7 @@ pub(super) fn selection_actions(s: &Gallery, look: &Look) -> El {
             .color(look.muted)
             .wrap()
     });
-    let not_connected = match &s.connection {
+    let not_connected = match &s.cloud.connection {
         Connection::NotConnected { reason } if !rows.is_empty() => Some(
             text(format!("Not connected to the photo API. {reason}."))
                 .key("not-connected")
@@ -342,7 +342,7 @@ pub(super) fn cloud_section(s: &Gallery, photo: &GalleryPhoto, look: &Look) -> E
         || CloudStep::ALL
             .into_iter()
             .any(|step| state.start(step).is_some());
-    let not_connected = match &s.connection {
+    let not_connected = match &s.cloud.connection {
         Connection::NotConnected { reason } if waiting => Some(
             text(format!("Not connected to the photo API. {reason}."))
                 .key("not-connected")

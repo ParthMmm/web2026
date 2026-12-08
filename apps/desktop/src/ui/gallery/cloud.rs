@@ -2,13 +2,36 @@
 //! photos or for every photo, each photo's state as the library reports it, and the words the
 //! status bar says about an upload run, each publish, and a refused owner token.
 
-use super::{Gallery, LibraryState, Overlay, benchmark::UploadTotals};
+use super::{Gallery, Overlay};
+use crate::ui::benchmark::UploadTotals;
 use crate::{
     PhotoId,
     api::Connection,
     cloud::{CloudFailure, CloudState, CloudStep},
     ui::format,
 };
+
+/// What the window knows about the photo API.
+pub(in crate::ui) struct Cloud {
+    /// Whether uploads can run, and why not.
+    pub(in crate::ui) connection: Connection,
+    /// The uploads since the queue was last empty.
+    pub(in crate::ui) uploads: Option<UploadRun>,
+    /// The photo API refused the owner token, and no call runs until a Retry finds a new one.
+    pub(in crate::ui) paused: bool,
+}
+
+impl Default for Cloud {
+    fn default() -> Self {
+        Self {
+            connection: Connection::NotConnected {
+                reason: "Opening the library".into(),
+            },
+            uploads: None,
+            paused: false,
+        }
+    }
+}
 
 /// Uploads since the queue was last empty, for the status bar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,7 +49,7 @@ impl UploadRun {
 
 impl Gallery {
     pub(in crate::ui) fn is_connected(&self) -> bool {
-        matches!(self.connection, Connection::Connected { .. })
+        matches!(self.cloud.connection, Connection::Connected { .. })
     }
 
     /// Uploads each selected photo that is only in the library, or retries its upload. The
@@ -99,7 +122,7 @@ impl Gallery {
     /// Hands the queued or uploading photos among `ids` to the library to cancel, and shows
     /// each one only in the library at once. The demo library changes nothing.
     fn cancel(&mut self, ids: Vec<PhotoId>) {
-        let LibraryState::Open(library) = &self.library else {
+        let Some(library) = self.backend.library() else {
             return;
         };
         let pending: Vec<(PhotoId, String)> = ids
@@ -121,7 +144,7 @@ impl Gallery {
         for (id, _) in pending {
             self.cloud_changed(&id, CloudState::Local);
         }
-        self.status = words;
+        self.set_status(words);
     }
 
     /// Uploads every photo that is only in the library, and retries the failed uploads a retry
@@ -172,7 +195,7 @@ impl Gallery {
             .filter_map(|(id, state)| Some((state.retry()?, id.clone())))
             .collect();
         self.ask_each(retries);
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             library.retry_albums();
         }
         self.close_overlay();
@@ -210,7 +233,7 @@ impl Gallery {
     /// Hands the photos among `ids` that can take `step` to the library. The library writes
     /// the new state to the catalog before any call; the gallery shows it at once.
     fn ask(&mut self, step: CloudStep, ids: Vec<PhotoId>) {
-        let LibraryState::Open(library) = &self.library else {
+        let Some(library) = self.backend.library() else {
             return;
         };
         if !self.is_connected() {
@@ -252,7 +275,7 @@ impl Gallery {
         };
         let was_pending = photo.record.cloud.is_pending();
         let now_pending = state.is_pending();
-        let run = self.uploads.get_or_insert_default();
+        let run = self.cloud.uploads.get_or_insert_default();
         if !was_pending && now_pending {
             run.total += 1;
         }
@@ -265,19 +288,20 @@ impl Gallery {
             }
         }
         let name = photo.record.file_name();
-        if let Some(words) = format::publish_outcome(&photo.record.cloud, &state, &name) {
-            self.status = words;
-        }
+        let words = format::publish_outcome(&photo.record.cloud, &state, &name);
         photo.record.cloud = state;
+        if let Some(words) = words {
+            self.set_status(words);
+        }
         self.refilter();
         if !self
             .photos
             .iter()
             .any(|photo| photo.record.cloud.is_pending())
-            && let Some(run) = self.uploads.take()
+            && let Some(run) = self.cloud.uploads.take()
             && run.total > 0
         {
-            self.status = format::upload_summary(&run);
+            self.set_status(format::upload_summary(&run));
         }
     }
 
@@ -286,28 +310,30 @@ impl Gallery {
         match corrected {
             Ok(0) => {}
             Ok(corrected) => {
-                self.status = format!(
+                self.set_status(format!(
                     "Matched the photo API: updated {}",
                     format::count(corrected, "photo", "photos")
-                );
+                ));
             }
-            Err(message) => self.status = format!("Couldn't compare with the photo API: {message}"),
+            Err(message) => {
+                self.set_status(format!("Couldn't compare with the photo API: {message}"))
+            }
         }
     }
 
     /// The API refused the owner token: one photo failed with the reason, and the rest wait.
     pub(in crate::ui) fn cloud_paused(&mut self) {
-        self.cloud_paused = true;
-        self.status = "The photo API refused the owner token, so uploads and publishing are paused. Update PHOTO_API_TOKEN or the Keychain item, then retry.".into();
+        self.cloud.paused = true;
+        self.set_status("The photo API refused the owner token, so uploads and publishing are paused. Update PHOTO_API_TOKEN or the Keychain item, then retry.");
     }
 
     pub(in crate::ui) fn cloud_resumed(&mut self) {
-        self.cloud_paused = false;
-        self.status = "Resumed uploads and publishing with the new owner token".into();
+        self.cloud.paused = false;
+        self.set_status("Resumed uploads and publishing with the new owner token");
     }
 
     pub(in crate::ui) fn token_unchanged(&mut self) {
-        self.status = "The owner token is the same, so uploads and publishing stay paused. Update PHOTO_API_TOKEN or the Keychain item, then retry.".into();
+        self.set_status("The owner token is the same, so uploads and publishing stay paused. Update PHOTO_API_TOKEN or the Keychain item, then retry.");
     }
 
     /// Counts the uploads a restart left pending, so the status bar shows them resuming.
@@ -317,7 +343,7 @@ impl Gallery {
             .iter()
             .filter(|photo| photo.record.cloud.is_pending())
             .count();
-        self.uploads = (pending > 0).then_some(UploadRun {
+        self.cloud.uploads = (pending > 0).then_some(UploadRun {
             total: pending,
             ..UploadRun::default()
         });

@@ -5,7 +5,7 @@
 //! change shows when the catalog has it (`Event::AlbumsChanged`); the demo library changes its
 //! albums in memory.
 
-use super::{Destination, Gallery, LibraryState, MenuState};
+use super::{Destination, Gallery, MenuState};
 use crate::{
     PhotoId,
     albums::{
@@ -80,7 +80,7 @@ impl Gallery {
         };
         self.albums.new_title = TextEdit::default();
         let photos = self.selected_ids();
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             library.create_album(title, photos);
             return;
         }
@@ -116,7 +116,7 @@ impl Gallery {
         if photos.is_empty() {
             return;
         }
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             library.add_to_album(album, photos);
             return;
         }
@@ -129,7 +129,7 @@ impl Gallery {
             return;
         };
         let photos = self.selected_ids();
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             library.remove_from_album(album, photos);
             return;
         }
@@ -144,7 +144,7 @@ impl Gallery {
         ) else {
             return;
         };
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             library.move_in_album(album, photo, delta);
             return;
         }
@@ -183,7 +183,7 @@ impl Gallery {
         if index == from {
             return;
         }
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             library.move_in_album_to(album, photo.clone(), index);
             return;
         }

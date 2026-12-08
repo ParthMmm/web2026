@@ -4,7 +4,7 @@
 //! together, and so does moving to another photo. A published photo is published again with
 //! the new words, in one call.
 
-use super::{Gallery, GalleryPhoto, LibraryState};
+use super::{Gallery, GalleryPhoto};
 use crate::{
     CAPTION_LIMIT, DESCRIPTION_LIMIT, NewWords, PhotoId, PhotoRecord, PhotoWords, TITLE_LIMIT,
     caption_text, clean_caption, clean_description, clean_title, single_line, utf16_length,
@@ -151,7 +151,7 @@ impl Gallery {
         photo.record.description = kept.description;
         photo.record.title = kept.title;
         photo.record.caption = kept.caption;
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             let typed = |field: Field| Some(self.words.field(field).text.clone());
             library.keep_words(
                 id,

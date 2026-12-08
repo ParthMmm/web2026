@@ -150,7 +150,8 @@ fn details(s: &Gallery, photo: &GalleryPhoto, look: &Look) -> El {
     let record = &photo.record;
     let metadata = &record.metadata;
     let preview_error = s
-        .preview
+        .previews
+        .current
         .as_ref()
         .filter(|preview| preview.id == record.id)
         .and_then(|preview| preview.error.clone());
@@ -220,11 +221,12 @@ fn details(s: &Gallery, photo: &GalleryPhoto, look: &Look) -> El {
 /// The large rendition when decoded, otherwise the grid thumbnail.
 pub(super) fn preview_pixels(s: &Gallery, photo: &GalleryPhoto) -> Option<El> {
     let large = s
-        .preview
+        .previews
+        .current
         .as_ref()
         .filter(|preview| preview.id == photo.record.id)
         .and_then(|preview| preview.image.as_deref())
-        .and_then(|path| s.previews.pixels(path));
+        .and_then(|path| s.previews.images.pixels(path));
     let thumbnail = match &photo.thumbnail {
         Thumbnail::Ready(path) => s.thumbnails.pixels(path),
         _ => None,

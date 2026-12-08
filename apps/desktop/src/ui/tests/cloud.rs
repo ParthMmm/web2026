@@ -5,13 +5,14 @@
 #[path = "../../../tests/support/mod.rs"]
 mod support;
 
-use super::{CMD, press, press_tile, runtime, runtime_waking, settle, shows, text_in};
+use super::{CMD, press, press_tile, runtime, settle, shows, text_in};
 use crate::{
     Event, ImportOutcome, Library,
     cloud::{CloudState, CloudStep, ObjectKind},
     ui::{
         format,
         gallery::{Gallery, Overlay},
+        service::Fixture,
     },
 };
 use rune::{PopupMenuError, Runtime};
@@ -69,7 +70,7 @@ fn local(count: u8) -> (Runtime<Gallery>, FakeApi, Setup) {
 }
 
 fn on(library: Library) -> Runtime<Gallery> {
-    runtime(Gallery::with_library(library))
+    runtime(Gallery::with_library(Fixture::with_library(library)))
 }
 
 /// Runs frames until the focused photo's state satisfies `done`, or fails with what it shows.
@@ -465,12 +466,12 @@ fn a_cloud_change_reaches_the_window_with_no_timed_wake_due() {
     flow::drafts(&library, &setup);
     let wakes = Arc::new(AtomicUsize::new(0));
     let counter = wakes.clone();
-    let mut rt = runtime_waking(
-        Gallery::with_library(library),
-        Arc::new(move || {
-            counter.fetch_add(1, Ordering::SeqCst);
-        }),
-    );
+    // The fixture's waker stands in for the host's, so the test sees each wake the library
+    // asks for.
+    let fixture = Fixture::with_library(library).waking(Arc::new(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+    }));
+    let mut rt = runtime(Gallery::with_library(fixture));
     take_wake(&mut rt, &wakes);
     rt.update_if(|gallery, _| {
         gallery.publish_selected();

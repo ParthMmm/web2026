@@ -2,7 +2,7 @@
 //! filters the library, by cloud state, by tag or by album; the selection is a set with a focused photo that the viewer, the
 //! inspector and the description follow. Grid positions count the photos the grid shows.
 
-use super::{AlbumName, Gallery, GalleryPhoto, GridLayout, Overlay, row_key};
+use super::{AlbumName, Gallery, GalleryPhoto, GridLayout, row_key};
 use crate::{
     PhotoId, PhotoRecord,
     grid::{self, Movement},
@@ -198,8 +198,8 @@ impl Gallery {
             .collect();
         let before = self.focus().cloned();
         if before.as_ref().is_some_and(|focus| hidden.contains(focus)) {
-            if self.overlay == Overlay::Viewer {
-                self.overlay = Overlay::None;
+            if self.overlay.screen().shows_focus {
+                self.close_overlay();
             }
             self.select_first_shown();
             self.focus_changed(before, None);
@@ -333,9 +333,9 @@ impl Gallery {
         let focused = self.focus() == Some(id);
         self.selection.remove(id);
         if focused {
-            self.preview = None;
-            if self.overlay == Overlay::Viewer {
-                self.overlay = Overlay::None;
+            self.previews.current = None;
+            if self.overlay.screen().shows_focus {
+                self.close_overlay();
             }
         }
     }
@@ -348,7 +348,7 @@ impl Gallery {
         }
         self.save_words();
         if self.focus().is_none() {
-            self.preview = None;
+            self.previews.current = None;
             return;
         }
         self.request_preview();

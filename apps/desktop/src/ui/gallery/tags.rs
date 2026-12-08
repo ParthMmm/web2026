@@ -5,7 +5,7 @@
 //! an answer about an earlier change never hides a later one; the demo library changes the
 //! photo in memory.
 
-use super::{Destination, Gallery, LibraryState};
+use super::{Destination, Gallery};
 use crate::{
     PhotoId,
     tags::{clean_tag, tag_key},
@@ -59,7 +59,7 @@ impl Gallery {
             return;
         };
         self.tag_input.edit = TextEdit::default();
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             library.add_tag(id, label);
             return;
         }
@@ -78,7 +78,7 @@ impl Gallery {
 
     /// Takes the tag `label` names off the photo `id`.
     pub(in crate::ui) fn remove_tag(&mut self, id: &PhotoId, label: &str) {
-        if let LibraryState::Open(library) = &self.library {
+        if let Some(library) = self.backend.library() {
             library.remove_tag(id.clone(), label.to_owned());
             return;
         }

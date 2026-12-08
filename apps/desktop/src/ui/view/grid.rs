@@ -3,11 +3,11 @@
 
 use super::super::{
     gallery::{
-        Destination, GRID_GAP, GRID_GUTTER, Gallery, GalleryPhoto, GridLayout, LibraryState,
-        Thumbnail, row_key,
+        Destination, GRID_GAP, GRID_GUTTER, Gallery, GalleryPhoto, GridLayout, Thumbnail, row_key,
     },
     icons,
     look::Look,
+    service::Shown,
 };
 use super::{GRID_KEY, cloud::tile_mark};
 use crate::cloud::CloudStep;
@@ -31,13 +31,13 @@ pub(super) fn grid_region(s: &Gallery, look: &Look, layout: GridLayout) -> El {
         .h_full()
         .min_h(0.0)
         .fill(look.plane);
-    let content = match &s.library {
-        LibraryState::Opening => note("Opening library…", look),
-        LibraryState::Unavailable(message) => unavailable(message, look),
+    let content = match s.backend.shown() {
+        Shown::Opening => note("Opening library…", look),
+        Shown::Unavailable(message) => unavailable(message, look),
         _ if s.photos.is_empty() && s.is_importing() => note("Looking for JPEGs…", look),
         _ if s.photos.is_empty() => empty_state(s, look),
         _ if s.shown_len() == 0 => note(empty_destination(&s.destination), look),
-        LibraryState::Open(_) | LibraryState::Demo => grid(s, look, layout),
+        Shown::Photos => grid(s, look, layout),
     };
     region.child(content)
 }
@@ -332,14 +332,14 @@ fn empty_state(s: &Gallery, look: &Look) -> El {
                 .gap(8.0)
                 .child(
                     Button::new("Import files…")
-                        .disabled(s.picking)
+                        .disabled(s.imports.picking())
                         .on_press(|s: &mut Gallery| s.choose_files())
                         .build(look)
                         .key("empty-import-files"),
                 )
                 .child(
                     Button::new("Import from Photos…")
-                        .disabled(s.picking)
+                        .disabled(s.imports.picking())
                         .on_press(|s: &mut Gallery| s.choose_from_photos())
                         .build(look)
                         .key("empty-import-photos"),

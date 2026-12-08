@@ -51,7 +51,7 @@ pub(super) fn title_bar(s: &Gallery, look: &Look, layout: GridLayout, titlebar_i
     } else {
         "Hide info (⌘I)"
     };
-    let performance_label = if s.performance.is_some() {
+    let performance_label = if s.performance.line.is_some() {
         "Hide performance (⌥⌘P)"
     } else {
         "Show performance (⌥⌘P)"
@@ -82,7 +82,7 @@ pub(super) fn title_bar(s: &Gallery, look: &Look, layout: GridLayout, titlebar_i
             &icons::CPU,
             "performance-toggle",
             performance_label,
-            s.performance.is_some(),
+            s.performance.line.is_some(),
             Gallery::toggle_performance,
         ))
         .child(el().w(1.0).h(16.0).mx(4.0).fill(look.rule).a11y_hidden())
@@ -189,7 +189,7 @@ fn zoom(s: &Gallery, look: &Look) -> El {
 /// Import, as one red split button: the button imports files or folders, and its chevron
 /// offers the other sources.
 fn import(s: &Gallery, look: &Look) -> El {
-    let enabled = !s.picking && s.library.is_open();
+    let enabled = !s.imports.picking() && s.backend.is_open();
     let segment = |key: &'static str| {
         let segment = row()
             .key(key)

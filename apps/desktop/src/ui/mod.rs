@@ -9,16 +9,16 @@ mod icons;
 mod images;
 mod look;
 mod open_panel;
+mod screens;
+mod service;
 #[cfg(test)]
 mod tests;
 mod view;
 
 use gallery::{Gallery, GalleryOptions};
 
-use crate::grid::Movement;
 use frames::FrameLog;
-use gallery::Overlay;
-use rune::{AppSpec, Chrome, Key, KeyEvent, MacWindowOptions, MenuItem, Tx, WindowOptions};
+use rune::{AppSpec, Chrome, KeyEvent, MacWindowOptions, MenuItem, Tx, WindowOptions};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 /// The window's object, shown in the toolbar.
@@ -287,59 +287,5 @@ fn on_key(gallery: &mut Gallery, event: &KeyEvent, tx: &mut Tx) -> bool {
         gallery.toggle_sidebar();
         return true;
     }
-    let space = matches!(&event.key, Key::Text(typed) if typed == " ") && !event.mods.cmd;
-    match gallery.overlay {
-        Overlay::Viewer => {
-            match event.key {
-                Key::Escape => gallery.close_overlay(),
-                Key::Left => gallery.move_selection(Movement::Left, false, tx),
-                Key::Right => gallery.move_selection(Movement::Right, false, tx),
-                _ if space => gallery.close_overlay(),
-                _ => return false,
-            }
-            true
-        }
-        Overlay::Failures | Overlay::CloudFailures => false,
-        Overlay::None if gallery.benchmark.is_some() => false,
-        Overlay::None => {
-            if space || event.key == Key::Enter {
-                gallery.open_viewer();
-                return true;
-            }
-            // A focused field took its own Cmd-A before the window hears it.
-            if event.is_command('a') && !event.mods.shift {
-                gallery.select_all();
-                return true;
-            }
-            // Move Up and Move Down, as the Album menu's equivalents, where no native menu
-            // takes them first.
-            if event.mods.cmd && event.mods.alt && gallery.open_album().is_some() {
-                match event.key {
-                    Key::Up => gallery.move_focus_in_album(-1),
-                    Key::Down => gallery.move_focus_in_album(1),
-                    _ => return false,
-                }
-                return true;
-            }
-            let Some(movement) = grid_movement(event) else {
-                return false;
-            };
-            gallery.move_selection(movement, event.mods.shift, tx);
-            true
-        }
-    }
-}
-
-fn grid_movement(event: &KeyEvent) -> Option<Movement> {
-    Some(match (&event.key, event.mods.cmd) {
-        (Key::Left, false) => Movement::Left,
-        (Key::Right, false) => Movement::Right,
-        (Key::Up, false) => Movement::Up,
-        (Key::Down, false) => Movement::Down,
-        (Key::Up, true) | (Key::Home, _) => Movement::First,
-        (Key::Down, true) | (Key::End, _) => Movement::Last,
-        (Key::PageUp, _) => Movement::PageUp,
-        (Key::PageDown, _) => Movement::PageDown,
-        _ => return None,
-    })
+    (gallery.overlay.screen().on_key)(gallery, event, tx)
 }

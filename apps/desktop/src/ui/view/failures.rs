@@ -14,7 +14,7 @@ use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant};
 const SHEET_WIDTH: f32 = 440.0;
 const SHEET_PADDING: f32 = 16.0;
 
-pub(super) fn failures(s: &Gallery, look: &Look, layer: &mut Vec<El>) {
+pub(in crate::ui) fn failures(s: &Gallery, look: &Look, layer: &mut Vec<El>) {
     let empty = s.failures.is_empty();
     let entries = s.failures.iter().map(|failure| {
         entry(
@@ -43,7 +43,7 @@ pub(super) fn failures(s: &Gallery, look: &Look, layer: &mut Vec<El>) {
 
 /// Each photo whose upload, publish or unpublish stopped, and each album whose sync stopped:
 /// what stopped and why.
-pub(super) fn cloud_failures(s: &Gallery, look: &Look, layer: &mut Vec<El>) {
+pub(in crate::ui) fn cloud_failures(s: &Gallery, look: &Look, layer: &mut Vec<El>) {
     let retryable = s.cloud_failures().any(|(_, state)| state.retry().is_some())
         || s.failed_albums().next().is_some();
     let entries = s.cloud_failures().filter_map(|(id, state)| {

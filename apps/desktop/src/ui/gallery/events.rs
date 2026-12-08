@@ -1,10 +1,10 @@
 //! What the library reports, applied to the gallery: the library opening, imports landing
 //! one photo at a time, renditions finishing, and photos leaving.
 
-use super::{Gallery, GalleryPhoto, LibraryState, Thumbnail};
+use super::{Gallery, GalleryPhoto, Thumbnail};
 use crate::{
     DerivativeSize, Event, ImportFailure, ImportOutcome, Library, LibraryOptions, PhotoId,
-    PhotoRecord, photos, ui::format,
+    PhotoRecord,
 };
 use rune::Tx;
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ pub(super) struct Drained {
 impl Gallery {
     pub(super) fn library_opened(
         &mut self,
-        opened: anyhow::Result<(Library, Vec<GalleryPhoto>)>,
+        opened: Result<(Library, Vec<GalleryPhoto>), String>,
         tx: &mut Tx,
     ) {
         // The library lands just after launch: show it in place, not animated in.
@@ -32,12 +32,12 @@ impl Gallery {
                     library.set_waker(waker.clone());
                 }
                 self.failures = library.failures().to_vec();
-                self.connection = library.connection().clone();
+                self.cloud.connection = library.connection().clone();
                 self.photos = photos;
                 self.albums.records = library.albums().to_vec();
                 self.refilter();
                 self.resume_uploads();
-                self.library = LibraryState::Open(library);
+                self.backend.library_opened(Ok(library));
                 if self.benchmark_uploads() {
                     self.upload_all();
                 }
@@ -48,20 +48,13 @@ impl Gallery {
                 }
                 // The count lives on the sidebar and the weight in its footer, so
                 // the status line is free for transient state.
-                self.status = String::new();
-                for pending in std::mem::take(&mut self.pending_imports) {
-                    self.import(pending.inputs, pending.owned);
-                }
+                self.set_status(String::new());
+                self.run_pending_imports();
             }
-            Err(error) => {
-                let message = format!("{error:#}");
-                self.status = format!("Couldn't open the library: {message}");
-                self.library = LibraryState::Unavailable(message);
-                for pending in std::mem::take(&mut self.pending_imports) {
-                    if pending.owned {
-                        photos::cleanup_import(&pending.inputs);
-                    }
-                }
+            Err(message) => {
+                self.set_status(format!("Couldn't open the library: {message}"));
+                self.backend.library_opened(Err(message));
+                self.drop_pending_imports();
             }
         }
         self.request_visible();
@@ -69,7 +62,7 @@ impl Gallery {
 
     /// Applies queued library events.
     pub(super) fn drain(&mut self, tx: &mut Tx) -> Drained {
-        let LibraryState::Open(library) = &self.library else {
+        let Some(library) = self.backend.library() else {
             return Drained::default();
         };
         let events: Vec<Event> = (0..EVENTS_PER_TICK)
@@ -87,9 +80,10 @@ impl Gallery {
         }
         let outstanding = received
             || self.benchmark.is_some()
-            || self.progress.is_some()
+            || self.imports.progress().is_some()
             || self
-                .preview
+                .previews
+                .current
                 .as_ref()
                 .is_some_and(|preview| preview.image.is_none() && preview.error.is_none());
         Drained {
@@ -99,27 +93,14 @@ impl Gallery {
     }
 
     pub(in crate::ui) fn apply(&mut self, event: Event, tx: &mut Tx) {
+        if let Some(line) = self.imports.apply(&event) {
+            self.set_status(line);
+        }
         match event {
-            Event::ImportProgress { processed, total } => {
-                self.progress = Some((processed, total));
-            }
+            Event::ImportProgress { .. } | Event::ImportFinished { .. } => {}
             Event::Imported {
-                source,
-                outcome,
-                processed,
-                total,
-                ..
-            } => {
-                self.progress = Some((processed, total));
-                self.apply_outcome(source, outcome, tx);
-            }
-            Event::ImportFinished { summary } => {
-                self.progress = None;
-                self.status = format::import_summary(&summary);
-                if let Some(note) = self.photos_note.take() {
-                    self.status = format!("{} · {note}", self.status);
-                }
-            }
+                source, outcome, ..
+            } => self.apply_outcome(source, outcome, tx),
             Event::Removed { id } => self.remove(&id),
             Event::Ready {
                 id,
@@ -170,7 +151,7 @@ impl Gallery {
     fn apply_outcome(&mut self, source: PathBuf, outcome: ImportOutcome, tx: &mut Tx) {
         match outcome {
             ImportOutcome::Added(record) => {
-                let LibraryState::Open(library) = &self.library else {
+                let Some(library) = self.backend.library() else {
                     return;
                 };
                 let grid = library.derivative_path(&record.id, DerivativeSize::Grid);
@@ -185,7 +166,6 @@ impl Gallery {
             }
             ImportOutcome::Unchanged(_) => {}
             ImportOutcome::Failed(message) => {
-                self.session_failures += 1;
                 self.failures.retain(|failure| failure.path != source);
                 let index = self
                     .failures
