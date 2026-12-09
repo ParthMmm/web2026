@@ -12,6 +12,7 @@ use crate::{
         service::{self, Answer, Backend, Fixture},
     },
 };
+use rune::MenuError;
 use std::{
     io, os::unix::process::ExitStatusExt, path::PathBuf, process::ExitStatus, sync::mpsc::RecvError,
 };
@@ -22,49 +23,17 @@ fn on(fixture: Fixture) -> rune::Runtime<Gallery> {
     runtime(gallery)
 }
 
-#[test]
-fn a_call_with_no_answer_lands_its_failure_on_the_next_frame() {
-    let mut rt = on(Fixture::default());
-    rt.update_if(|gallery, _| {
-        let shown = gallery.backend.choose_files(|gallery, paths| {
-            gallery.set_status(paths.unwrap_err());
-        });
-        assert_eq!(shown, Ok(true));
-        false
-    });
-    assert!(
-        rt.state.status().is_empty(),
-        "nothing lands before the next poll"
-    );
-    rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.status(), "choose files: the fixture has no answer");
+/// The fixture the runtime's gallery has.
+fn fixture(rt: &rune::Runtime<Gallery>) -> &Fixture {
+    let Backend::Fixture(fixture) = &rt.state.backend else {
+        unreachable!("the test made a fixture backend")
+    };
+    fixture
 }
 
 #[test]
-fn an_answer_for_another_call_is_a_failure() {
+fn a_cancelled_import_panel_ends_the_pick_and_imports_nothing() {
     let mut rt = on(Fixture::default().answer(Answer::Files(Ok(Vec::new()))));
-    rt.update_if(|gallery, _| {
-        let _ = gallery
-            .backend
-            .choose_from_photos(PathBuf::new(), |gallery, result| {
-                gallery.set_status(result.unwrap_err());
-            });
-        false
-    });
-    rt.frame(1.0 / 60.0);
-    assert!(
-        rt.state
-            .status()
-            .starts_with("choose from Photos: the fixture's next answer is Files("),
-        "{}",
-        rt.state.status()
-    );
-}
-
-#[test]
-fn import_on_a_fixture_shows_the_panel_and_a_cancel_ends_the_pick() {
-    let mut rt = on(Fixture::default().answer(Answer::Files(Ok(Vec::new()))));
-    let photos = rt.state.photos.len();
     rt.update_if(|gallery, _| {
         gallery.choose_files();
         true
@@ -72,7 +41,52 @@ fn import_on_a_fixture_shows_the_panel_and_a_cancel_ends_the_pick() {
     assert!(rt.state.imports.picking());
     settle(&mut rt);
     assert!(!rt.state.imports.picking());
-    assert_eq!(rt.state.photos.len(), photos);
+    assert!(fixture(&rt).dropped().is_empty());
+    assert!(rt.state.status().is_empty());
+}
+
+#[test]
+fn files_chosen_in_the_import_panel_are_imported_as_the_persons_own() {
+    let chosen = vec![PathBuf::from("/a.jpg"), PathBuf::from("/b")];
+    let mut rt = on(Fixture::default().answer(Answer::Files(Ok(chosen.clone()))));
+    rt.update_if(|gallery, _| {
+        gallery.choose_files();
+        true
+    });
+    settle(&mut rt);
+    assert!(!rt.state.imports.picking());
+    // The fixture has no library, so the import reaches the door's drop, unowned: the
+    // person's own files are never deleted.
+    assert_eq!(fixture(&rt).dropped(), [(chosen, false)]);
+}
+
+#[test]
+fn photos_copies_no_library_takes_go_to_the_door_to_be_deleted() {
+    let copies = vec![PathBuf::from("/imports/session-1/photo-000000.jpg")];
+    let picked = Picked {
+        copies: copies.clone(),
+        failures: Vec::new(),
+    };
+    let mut rt = on(Fixture::default().answer(Answer::Photos(Ok(Ok(picked)))));
+    rt.update_if(|gallery, _| {
+        gallery.choose_from_photos();
+        true
+    });
+    settle(&mut rt);
+    assert_eq!(fixture(&rt).dropped(), [(copies, true)]);
+}
+
+#[test]
+fn a_picker_that_closed_without_a_result_ends_the_pick_quietly() {
+    let mut rt = on(Fixture::default().answer(Answer::Photos(Err(RecvError))));
+    rt.update_if(|gallery, _| {
+        gallery.choose_from_photos();
+        true
+    });
+    assert!(rt.state.imports.picking());
+    settle(&mut rt);
+    assert!(!rt.state.imports.picking());
+    assert!(fixture(&rt).dropped().is_empty());
     assert!(rt.state.status().is_empty());
 }
 
@@ -109,7 +123,28 @@ fn a_picker_that_failed_says_why() {
 
 #[test]
 fn the_demo_backend_starts_nothing() {
+    let mut gallery = Gallery::demo();
+    let landed = |gallery: &mut Gallery| gallery.set_status("landed");
+    assert_eq!(
+        gallery
+            .backend
+            .choose_files(move |gallery, _| landed(gallery)),
+        Ok(false)
+    );
+    assert_eq!(
+        gallery
+            .backend
+            .choose_from_photos(PathBuf::new(), move |gallery, _| landed(gallery)),
+        Ok(false)
+    );
+    gallery
+        .backend
+        .reveal(PathBuf::from("/a.jpg"), move |gallery, _| landed(gallery));
+    assert!(gallery.backend.take_landings().is_empty());
+
+    // Through the window: the demo gallery has a focused photo, so each press reaches the door.
     let mut rt = runtime(Gallery::demo());
+    assert!(rt.state.focused_photo().is_some());
     rt.update_if(|gallery, _| {
         gallery.choose_files();
         gallery.choose_from_photos();
@@ -117,6 +152,7 @@ fn the_demo_backend_starts_nothing() {
         true
     });
     assert!(!rt.state.imports.picking());
+    settle(&mut rt);
     assert!(rt.state.status().is_empty());
 }
 
@@ -173,8 +209,39 @@ fn show_in_finder_says_nothing_when_finder_shows_the_photo() {
 }
 
 #[test]
+fn the_status_line_says_when_the_menu_bar_refuses_and_the_window_does_not_retry() {
+    let refused = MenuError::Invalid("no title".into());
+    let mut rt = on(Fixture::default().menu_answer(Err(refused.clone()), Vec::new()));
+    let said = format!("Couldn't update the menu bar: {refused}");
+    rt.update_if(|gallery, _| {
+        gallery.set_status(String::new());
+        gallery.sidebar_hidden = !gallery.sidebar_hidden;
+        true
+    });
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.status(), said);
+    // The menu state is kept, so the next frame asks the bar nothing.
+    rt.update_if(|gallery, _| {
+        gallery.set_status(String::new());
+        true
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.status().is_empty(), "{}", rt.state.status());
+}
+
+#[test]
+fn a_menu_bar_that_takes_the_items_says_nothing() {
+    let mut rt = on(Fixture::default().menu_answer(Err(MenuError::Unsupported), Vec::new()));
+    rt.update_if(|gallery, _| {
+        gallery.sidebar_hidden = !gallery.sidebar_hidden;
+        true
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.status().is_empty(), "{}", rt.state.status());
+}
+
+#[test]
 fn a_menu_bar_the_platform_lacks_is_no_failure_but_a_rejected_one_is() {
-    use rune::MenuError;
     assert_eq!(
         service::menu_outcome(Err(MenuError::Unsupported), Vec::new()),
         Ok(())
@@ -187,5 +254,24 @@ fn a_menu_bar_the_platform_lacks_is_no_failure_but_a_rejected_one_is() {
     assert_eq!(
         service::menu_outcome(Ok(()), vec![MenuError::Backend("NSMenu".into())]),
         Err(MenuError::Backend("NSMenu".into()).to_string())
+    );
+    // A missing menu bar, now or deferred, hides no real refusal.
+    assert_eq!(
+        service::menu_outcome(
+            Err(MenuError::Unsupported),
+            vec![MenuError::Backend("NSMenu".into())]
+        ),
+        Err(MenuError::Backend("NSMenu".into()).to_string())
+    );
+    assert_eq!(
+        service::menu_outcome(
+            Ok(()),
+            vec![MenuError::Unsupported, MenuError::Backend("NSMenu".into())]
+        ),
+        Err(MenuError::Backend("NSMenu".into()).to_string())
+    );
+    assert_eq!(
+        service::menu_outcome(Ok(()), vec![MenuError::Unsupported]),
+        Ok(())
     );
 }

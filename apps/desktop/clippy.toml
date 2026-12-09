@@ -5,6 +5,7 @@ disallowed-methods = [
     { path = "std::thread::spawn", reason = "the window starts work through its `Backend` (src/ui/service.rs); the library starts its own lanes (`library::start_lane`)" },
     { path = "std::thread::Builder::spawn", reason = "the library starts its lanes through `library::start_lane`; the window starts work through its `Backend`" },
     { path = "std::thread::scope", reason = "threads start only behind a door: the window's `Backend` or the library's lanes" },
+    { path = "photo_prototype::photos::cleanup_import", reason = "the window deletes the picker's copies through its `Backend` (src/ui/service.rs)" },
     { path = "std::process::Command::new", reason = "other programs run only behind a door: src/ui/service.rs, the library's libvips (src/derivative.rs), the Keychain (src/api.rs), sips (src/photos.rs)" },
 ]
 

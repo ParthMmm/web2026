@@ -119,10 +119,33 @@ impl Backend {
             Self::Live { handle, .. } => {
                 menu_outcome(handle.set_menu(items), handle.take_menu_errors())
             }
-            // Neither has a menu bar to refuse.
+            // A demo has no menu bar to refuse.
             Self::Demo(_) => Ok(()),
             #[cfg(test)]
-            Self::Fixture(_) => Ok(()),
+            Self::Fixture(fixture) => {
+                let (refused, deferred) = &fixture.menu;
+                menu_outcome(refused.clone().map_or(Ok(()), Err), deferred.clone())
+            }
+        }
+    }
+
+    /// Takes an import that no library will run. Deletes the files when they are copies the
+    /// app made (`owned`, from Photos), since nothing else will.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the door deletes the picker's copies"
+    )]
+    pub(super) fn drop_import(&mut self, inputs: Vec<PathBuf>, owned: bool) {
+        match self {
+            Self::Live { .. } => {
+                if owned {
+                    photos::cleanup_import(&inputs);
+                }
+            }
+            // Nothing can reach a demo gallery from outside, so it never has copies to delete.
+            Self::Demo(_) => {}
+            #[cfg(test)]
+            Self::Fixture(fixture) => fixture.dropped.push((inputs, owned)),
         }
     }
 
@@ -286,6 +309,11 @@ pub(super) struct Fixture {
     library: Option<Library>,
     answers: std::collections::VecDeque<Answer>,
     landings: Vec<Landing>,
+    /// What the menu bar answers each `set_menu`: why the set failed, if it did, and the errors
+    /// that deferred installs report.
+    menu: (Option<MenuError>, Vec<MenuError>),
+    /// The imports that reached no library, and whether the app owned their files.
+    dropped: Vec<(Vec<PathBuf>, bool)>,
     /// Stands in for the host's wake-up, so a test can count the wakes the library asks for.
     waker: Option<rune::Waker>,
 }
@@ -317,6 +345,21 @@ impl Fixture {
     pub(super) fn answer(mut self, answer: Answer) -> Self {
         self.answers.push_back(answer);
         self
+    }
+
+    /// Answers every `set_menu` with `set`, then `deferred` as the bar's later errors.
+    pub(super) fn menu_answer(
+        mut self,
+        set: Result<(), MenuError>,
+        deferred: Vec<MenuError>,
+    ) -> Self {
+        self.menu = (set.err(), deferred);
+        self
+    }
+
+    /// The imports that reached no library, and whether the app owned their files.
+    pub(super) fn dropped(&self) -> &[(Vec<PathBuf>, bool)] {
+        &self.dropped
     }
 
     /// Wakes `waker` in place of the host's wake-up.

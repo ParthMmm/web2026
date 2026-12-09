@@ -656,6 +656,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::disallowed_methods, reason = "tests the door's own call")]
     fn cleanup_import_removes_only_the_owned_session_files() {
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path().join("imports");
