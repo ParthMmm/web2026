@@ -89,34 +89,17 @@ impl Imports {
 
 impl Gallery {
     pub(super) fn import(&mut self, inputs: Vec<PathBuf>, owned: bool) {
-        let library = match &self.backend {
-            Backend::Live {
-                library: LibraryState::Open(library),
-                ..
-            } => library,
-            Backend::Live {
-                library: LibraryState::Opening,
-                ..
-            } => {
-                self.imports.pending.push(PendingImport { inputs, owned });
-                return;
-            }
-            Backend::Live {
-                library: LibraryState::Unavailable(_),
-                ..
-            } => {
-                if owned {
-                    photos::cleanup_import(&inputs);
-                }
-                return;
-            }
-            // Nothing can reach a demo gallery from outside, so it never has copies to clean.
-            Backend::Demo(_) => return,
-            #[cfg(test)]
-            Backend::Fixture(fixture) => match fixture.library() {
-                Some(library) => library,
-                None => return,
-            },
+        if let Backend::Live {
+            library: LibraryState::Opening,
+            ..
+        } = self.backend
+        {
+            self.imports.pending.push(PendingImport { inputs, owned });
+            return;
+        }
+        let Some(library) = self.backend.library() else {
+            self.backend.drop_import(inputs, owned);
+            return;
         };
         if owned {
             library.import_copies(inputs);
@@ -137,9 +120,7 @@ impl Gallery {
     /// Drops the imports asked for while the library failed to open, and the copies they own.
     pub(super) fn drop_pending_imports(&mut self) {
         for pending in std::mem::take(&mut self.imports.pending) {
-            if pending.owned {
-                photos::cleanup_import(&pending.inputs);
-            }
+            self.backend.drop_import(pending.inputs, pending.owned);
         }
     }
 

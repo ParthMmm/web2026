@@ -51,16 +51,29 @@ impl DerivativeSize {
     }
 }
 
-/// A `vips` on PATH that [`require_vips`] found to be the version renditions are made with.
-/// [`render`] takes one, so nothing renders with an unchecked libvips.
+/// The `vips` binary that [`require_vips`] found to be the version renditions are made with.
+/// [`render`] takes one and runs that binary, so nothing renders with an unchecked libvips, even
+/// when PATH changes after the check.
 #[derive(Debug)]
-pub struct Vips(());
+pub struct Vips(PathBuf);
 
-/// Checks that `vips` on PATH is the version the renditions are made with. `Library::open` runs
-/// it before any image work, so each library checks again and a test can change PATH between
-/// libraries.
+/// Finds `vips` on PATH and checks that it is the version the renditions are made with.
+/// `Library::open` runs it before any image work, so each library checks again and a test can
+/// change PATH between libraries.
 pub fn require_vips() -> Result<Vips> {
-    let output = Command::new("vips")
+    let binary = std::env::var_os("PATH")
+        .and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|dir| dir.join("vips"))
+                .find(|path| path.is_file())
+        })
+        .context("libvips 8.18.3 is required; see apps/desktop/README.md")?;
+    check_vips(binary)
+}
+
+/// Checks that `binary` is the libvips version the renditions are made with.
+fn check_vips(binary: PathBuf) -> Result<Vips> {
+    let output = Command::new(&binary)
         .arg("--version")
         .output()
         .context("libvips 8.18.3 is required; see apps/desktop/README.md")?;
@@ -70,7 +83,7 @@ pub fn require_vips() -> Result<Vips> {
         "Unsupported libvips: expected {REQUIRED_VIPS}, found {}. See apps/desktop/README.md",
         version.trim()
     );
-    Ok(Vips(()))
+    Ok(Vips(binary))
 }
 
 /// Renders an upright, sRGB, metadata-free WebP no larger than `size.edge()`.
@@ -80,14 +93,14 @@ pub fn require_vips() -> Result<Vips> {
 /// IPTC, and ICC from the output, which is correct because pixels are sRGB.
 /// Truncated JPEGs fail instead of producing a partially grey image.
 pub fn render(
-    _checked: &Vips,
+    Vips(binary): &Vips,
     source: &Path,
     output: &Path,
     size: DerivativeSize,
 ) -> Result<(u32, u32)> {
     let temporary = temporary_path(output);
     let edge = size.edge().to_string();
-    let result = Command::new("vips")
+    let result = Command::new(binary)
         .env("VIPS_CONCURRENCY", "2")
         .arg("thumbnail")
         .arg(source)
@@ -139,5 +152,55 @@ fn describe_vips_failure(stderr: &str) -> String {
         format!("The JPEG is incomplete or damaged ({detail})")
     } else {
         format!("libvips couldn't convert this file ({detail})")
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A fake `vips` in `dir` that reports `version`, and leaves a `rendered` file beside
+    /// itself when asked for anything else.
+    fn fake_vips(dir: &Path, version: &str) -> PathBuf {
+        let binary = dir.join("vips");
+        fs::write(
+            &binary,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then echo {version}; exit 0; fi\n: > \"$(dirname \"$0\")/rendered\"\nexit 1\n"
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        binary
+    }
+
+    #[test]
+    fn render_runs_the_vips_that_was_checked() {
+        let temp = tempfile::tempdir().unwrap();
+        let vips = check_vips(fake_vips(temp.path(), REQUIRED_VIPS)).unwrap();
+        let rendered = render(
+            &vips,
+            &temp.path().join("photo.jpg"),
+            &temp.path().join("photo.webp"),
+            DerivativeSize::Grid,
+        );
+        assert!(rendered.is_err());
+        assert!(
+            temp.path().join("rendered").exists(),
+            "render ran another vips"
+        );
+    }
+
+    #[test]
+    fn another_vips_version_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let error = check_vips(fake_vips(temp.path(), "vips-9.0.0")).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("expected vips-8.18.3, found vips-9.0.0"),
+            "{error}"
+        );
     }
 }
