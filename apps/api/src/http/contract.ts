@@ -54,11 +54,10 @@ import {
   VariantKindSchema,
 } from "../photos/domain.ts";
 
-export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
-  "Unauthorized",
-  {},
-  { httpApiStatus: 401 }
-) {}
+export class Unauthorized extends Schema.TaggedError<
+  Unauthorized,
+  { readonly brand: unique symbol }
+>()("Unauthorized", {}, { httpApiStatus: 401 }) {}
 
 export class OwnerAuth extends HttpApiMiddleware.Service<OwnerAuth>()(
   "OwnerAuth",

@@ -59,7 +59,7 @@ test("the smoke check's seeded gallery follows the index and page contract, file
         format !== "webp" || width !== size.width || height !== size.height
           ? `${size.path} is ${format} ${width}x${height}`
           : null,
-        sha === size.path.match(FILE_HASH)?.groups?.sha
+        sha === FILE_HASH.exec(size.path)?.groups?.sha
           ? null
           : `${size.path} has hash ${sha}`,
       ];
@@ -71,7 +71,9 @@ test("the smoke check's seeded gallery follows the index and page contract, file
 });
 
 test("each tag list in the seeded gallery holds its photos from the all list, in the same order, on pages named by their hash", async () => {
-  const raw = await Bun.file(path.join(FIXTURE, "v2/index.json")).json();
+  const raw: unknown = await Bun.file(
+    path.join(FIXTURE, "v2/index.json")
+  ).json();
   const readList = async (list: Parameters<typeof parseIndex>[1]) => {
     const index = parseIndex(raw, list);
     if (index === null) {

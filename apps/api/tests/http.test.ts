@@ -1,4 +1,4 @@
-import { Effect, Layer, Logger, Redacted } from "effect";
+import { DateTime, Effect, Layer, Logger, Redacted, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { HttpRouter } from "effect/http";
 import { afterEach, expect, it } from "vitest";
@@ -8,11 +8,18 @@ import { photosApp } from "../src/http/handlers.ts";
 import { Albums } from "../src/photos/albums.ts";
 import { makeMemoryBlobs } from "../src/photos/blobs-memory.ts";
 import {
+  Album,
+  AlbumPhotos,
+  OriginalUpload,
   PHOTO_CAPTION_LIMIT,
   PHOTO_TITLE_LIMIT,
+  PhotoPage,
+  Published,
+  Tag,
   variantKinds,
 } from "../src/photos/domain.ts";
 import type { PhotoDetails } from "../src/photos/domain.ts";
+import { GalleryIndex, GalleryPage } from "../src/photos/gallery-manifest.ts";
 import { Photos } from "../src/photos/photos.ts";
 import { PublicGallery } from "../src/photos/public-gallery.ts";
 import { Publishing } from "../src/photos/publishing.ts";
@@ -26,7 +33,23 @@ const ORIGIN = "http://photos.test";
 
 const disposers: (() => Promise<void>)[] = [];
 afterEach(async () => {
-  await Promise.all(disposers.splice(0).map((dispose) => dispose()));
+  await Promise.all(
+    disposers.splice(0).map(async (dispose) => {
+      await dispose();
+    })
+  );
+});
+
+const parse = async <
+  S extends Schema.Top & { readonly DecodingServices: never },
+>(
+  schema: S,
+  response: Response
+): Promise<S["Type"]> =>
+  Schema.decodeSync(Schema.fromJsonString(schema))(await response.text());
+
+const RawGalleryPage = Schema.Struct({
+  photos: Schema.Array(Schema.Record(Schema.String, Schema.Json)),
 });
 
 const serve = () => {
@@ -46,7 +69,7 @@ const serve = () => {
       privateBlobs.layer,
       publicBlobs.publicLayer,
       testUploadUrls,
-      migratedSqlite(),
+      migratedSqlite,
     ])
   );
   const gallery = PublicGallery.layer.pipe(
@@ -59,7 +82,7 @@ const serve = () => {
     )
   );
   disposers.push(dispose);
-  const call = (
+  const call = async (
     path: string,
     init: RequestInit = {},
     token: string | null = TOKEN
@@ -68,13 +91,21 @@ const serve = () => {
     if (token !== null) {
       headers.set("authorization", `Bearer ${token}`);
     }
-    return handler(new Request(`${ORIGIN}${path}`, { ...init, headers }));
+    return await handler(new Request(`${ORIGIN}${path}`, { ...init, headers }));
   };
-  const statusOf = (...args: Parameters<typeof call>) =>
-    call(...args).then((response) => response.status);
-  const jsonOf = (...args: Parameters<typeof call>) =>
-    call(...args).then((response) => response.json());
-  return { call, jsonOf, lines, statusOf };
+  const statusOf = async (...args: Parameters<typeof call>) => {
+    const response = await call(...args);
+    return response.status;
+  };
+  const decodeOf = async <
+    S extends Schema.Top & { readonly DecodingServices: never },
+  >(
+    schema: S,
+    ...args: Parameters<typeof call>
+  ): Promise<S["Type"]> => await parse(schema, await call(...args));
+  const jsonOf = async (...args: Parameters<typeof call>) =>
+    await decodeOf(Schema.Json, ...args);
+  return { call, decodeOf, jsonOf, lines, statusOf };
 };
 
 const json = (body: typeof BeginRequest.Encoded): RequestInit => ({
@@ -92,9 +123,9 @@ const put = (body: Uint8Array): RequestInit => ({
   method: "PUT",
 });
 
-const photo = (seed?: number) =>
-  Effect.runPromise(
-    (seed === undefined ? fixture() : declare(validBodies(seed))).pipe(
+const photo = async (seed?: number) =>
+  await Effect.runPromise(
+    (seed === undefined ? fixture : declare(validBodies(seed))).pipe(
       Effect.provide(Digest.layerWebCrypto)
     )
   );
@@ -133,15 +164,15 @@ it("rejects a missing or wrong bearer token with 401 Unauthorized", async () => 
   const { call } = serve();
   const { photoId } = await photo();
   const responses = await Promise.all(
-    [null, "x".repeat(TOKEN.length)].map((token) =>
-      call(`/v1/photos/${photoId}`, {}, token)
+    [null, "x".repeat(TOKEN.length)].map(
+      async (token) => await call(`/v1/photos/${photoId}`, {}, token)
     )
   );
   for (const response of responses) {
     expect(response.status).toBe(401);
   }
   const bodies = await Promise.all(
-    responses.map((response) => response.json())
+    responses.map(async (response) => await parse(Schema.Json, response))
   );
   expect(bodies).toEqual([{ _tag: "Unauthorized" }, { _tag: "Unauthorized" }]);
 });
@@ -170,8 +201,9 @@ it("uploads every object over HTTP and finalizes the photo into a draft", async 
   });
 
   const stored = await Promise.all(
-    variantKinds.map((kind) =>
-      call(`/v1/photos/${photoId}/${kind}`, put(bodies[kind]))
+    variantKinds.map(
+      async (kind) =>
+        await call(`/v1/photos/${photoId}/${kind}`, put(bodies[kind]))
     )
   );
   expect(stored.map((response) => response.status)).toEqual(
@@ -182,7 +214,7 @@ it("uploads every object over HTTP and finalizes the photo into a draft", async 
     method: "POST",
   });
   expect(finalized.status).toBe(200);
-  const draft = await finalized.json();
+  const draft: unknown = await finalized.json();
   expect(draft).toMatchObject({ _tag: "Draft", manifest, photoId });
 
   const again = await call(`/v1/photos/${photoId}/finalize`, {
@@ -233,7 +265,7 @@ it("serves an index with no pages to anyone before the first publish, not a 404"
 });
 
 it("publishes a draft, serves the gallery index, its page and the derivatives without a token, and unpublishes it", async () => {
-  const { call, jsonOf, statusOf } = serve();
+  const { call, decodeOf, jsonOf, statusOf } = serve();
   const { bodies, manifest, photoId } = await uploadDraft(call);
   const details = {
     alt: "Fog",
@@ -243,12 +275,17 @@ it("publishes a draft, serves the gallery index, its page and the derivatives wi
 
   const published = await call(`/v1/photos/${photoId}/publish`, post(details));
   expect(published.status).toBe(200);
-  const view = await published.json();
+  const view: unknown = await published.json();
   expect(view).toMatchObject({ _tag: "Published", details, photoId });
   const again = await call(`/v1/photos/${photoId}/publish`, post(details));
   expect(await again.json()).toEqual(view);
 
-  const index = await jsonOf("/gallery/v2/index.json", {}, null);
+  const index = await decodeOf(
+    GalleryIndex,
+    "/gallery/v2/index.json",
+    {},
+    null
+  );
   expect(index.lists.all).toMatchObject({ pageCount: 1, photoCount: 1 });
   const [pagePath] = index.lists.all.pages;
   const page = await call(`/gallery/${pagePath}`, {}, null);
@@ -258,9 +295,9 @@ it("publishes a draft, serves the gallery index, its page and the derivatives wi
     cors: "*",
     type: "application/json",
   });
-  const listed = await page.json();
+  const listed = await parse(GalleryPage, page);
   expect(listed.photos).toHaveLength(1);
-  const { path } = listed.photos[0].sizes.w480;
+  const path = listed.photos[0]?.sizes.w480.path;
   expect(path).toBe(`photos/${photoId}/w480-${manifest.w480.sha256}.webp`);
 
   const image = await call(`/gallery/${path}`, {}, null);
@@ -304,7 +341,7 @@ it("never serves an original, a draft's derivative, or a path outside the deriva
     "/gallery/v2/all/page-1-x.json",
   ];
   const statuses = await Promise.all(
-    paths.map((path) => statusOf(path, {}, null))
+    paths.map(async (path) => await statusOf(path, {}, null))
   );
   expect(statuses).toEqual(paths.map(() => 404));
   const shownImage = await call(
@@ -367,7 +404,7 @@ it("guards publish and unpublish with the owner token, the photo's state and the
 });
 
 it("publishes every shooting detail to the gallery, drops keys outside the allowlist, and refuses a wrong type", async () => {
-  const { call, jsonOf } = serve();
+  const { call, decodeOf } = serve();
   const { photoId } = await uploadDraft(call);
   const shooting = {
     camera: "FUJIFILM X-T5",
@@ -387,15 +424,23 @@ it("publishes every shooting detail to the gallery, drops keys outside the allow
     method: "POST",
   });
   expect(published.status).toBe(200);
-  const view = await published.json();
+  const view = await parse(Published, published);
   expect(view.details).toEqual(shooting);
 
-  const index = await jsonOf("/gallery/v2/index.json", {}, null);
+  const index = await decodeOf(
+    GalleryIndex,
+    "/gallery/v2/index.json",
+    {},
+    null
+  );
   const [pagePath] = index.lists.all.pages;
   const page = await call(`/gallery/${pagePath}`, {}, null);
   const text = await page.text();
-  const [listed] = JSON.parse(text).photos;
-  expect(Object.keys(listed).toSorted()).toEqual(
+  const [listed] = Schema.decodeSync(Schema.fromJsonString(RawGalleryPage))(
+    text
+  ).photos;
+  expect(listed).toBeDefined();
+  expect(Object.keys(listed ?? {}).toSorted()).toEqual(
     [...Object.keys(shooting), "id", "publishedAt", "sizes"].toSorted()
   );
   expect(listed).toMatchObject(shooting);
@@ -425,7 +470,7 @@ it("publishes every shooting detail to the gallery, drops keys outside the allow
 });
 
 it("publishes a title and caption to the gallery as given, takes them away on unpublish, and refuses one over its limit", async () => {
-  const { call, jsonOf } = serve();
+  const { call, decodeOf } = serve();
   const { photoId } = await uploadDraft(call);
   const words = {
     caption: `<script>alert("tide")</script>\nThe harbour wall at low tide.`,
@@ -436,10 +481,16 @@ it("publishes a title and caption to the gallery as given, takes them away on un
     title: "t".repeat(PHOTO_TITLE_LIMIT),
   };
   const listedPhotos = async () => {
-    const index = await jsonOf("/gallery/v2/index.json", {}, null);
+    const index = await decodeOf(
+      GalleryIndex,
+      "/gallery/v2/index.json",
+      {},
+      null
+    );
     const pages = await Promise.all(
-      index.lists.all.pages.map((page: string) =>
-        jsonOf(`/gallery/${page}`, {}, null)
+      index.lists.all.pages.map(
+        async (page) =>
+          await decodeOf(GalleryPage, `/gallery/${page}`, {}, null)
       )
     );
     return pages.flatMap((page) => page.photos);
@@ -449,7 +500,7 @@ it("publishes a title and caption to the gallery as given, takes them away on un
   expect(atLimit.status).toBe(200);
   const published = await call(`/v1/photos/${photoId}/publish`, post(words));
   expect(published.status).toBe(200);
-  const view = await published.json();
+  const view = await parse(Published, published);
   expect(view.details).toEqual(words);
   const [listed] = await listedPhotos();
   expect(listed).toMatchObject({ ...words, id: photoId });
@@ -477,14 +528,14 @@ it("publishes a title and caption to the gallery as given, takes them away on un
 
   await call(`/v1/photos/${photoId}/unpublish`, post());
   expect(await listedPhotos()).toEqual([]);
-  const views = await jsonOf("/v1/photos");
-  expect(views.photos).toEqual([
-    expect.not.objectContaining({ details: expect.anything() }),
-  ]);
+  const views = await decodeOf(PhotoPage, "/v1/photos");
+  expect(views.photos).toHaveLength(1);
+  expect(views.photos[0]?._tag).toBe("Draft");
+  expect("details" in (views.photos[0] ?? {})).toBe(false);
 });
 
 it("lists photos one page at a time and refuses a limit outside 1 to 200", async () => {
-  const { call, jsonOf, statusOf } = serve();
+  const { call, decodeOf, statusOf } = serve();
   const ids = [];
   for (const seed of [1, 2, 3]) {
     // oxlint-disable-next-line no-await-in-loop -- each photo is declared in turn
@@ -495,19 +546,20 @@ it("lists photos one page at a time and refuses a limit outside 1 to 200", async
   }
   ids.sort();
 
-  const first = await jsonOf("/v1/photos?limit=2");
-  expect(first.photos.map((view: { photoId: string }) => view.photoId)).toEqual(
-    ids.slice(0, 2)
-  );
+  const first = await decodeOf(PhotoPage, "/v1/photos?limit=2");
+  expect(first.photos.map((view) => view.photoId)).toEqual(ids.slice(0, 2));
   expect(first.next).toBe(ids[1]);
-  const second = await jsonOf(`/v1/photos?limit=2&after=${first.next}`);
+  const second = await decodeOf(
+    PhotoPage,
+    `/v1/photos?limit=2&after=${first.next}`
+  );
   expect(second).toMatchObject({ next: null, photos: [{ photoId: ids[2] }] });
-  const all = await jsonOf("/v1/photos");
+  const all = await decodeOf(PhotoPage, "/v1/photos");
   expect(all.photos).toHaveLength(3);
 
   const refused = await Promise.all(
-    ["?limit=0", "?limit=201", "?limit=two", "?after=nope"].map((query) =>
-      statusOf(`/v1/photos${query}`)
+    ["?limit=0", "?limit=201", "?limit=two", "?after=nope"].map(
+      async (query) => await statusOf(`/v1/photos${query}`)
     )
   );
   expect(refused).toEqual([400, 400, 400, 400]);
@@ -515,7 +567,7 @@ it("lists photos one page at a time and refuses a limit outside 1 to 200", async
 });
 
 it("signs an original upload for the owner only, and only while the photo is uploading", async () => {
-  const { call, jsonOf, statusOf } = serve();
+  const { call, decodeOf, jsonOf, statusOf } = serve();
   const { manifest, photoId } = await photo();
   const path = `/v1/photos/${photoId}/original/upload-url`;
 
@@ -525,7 +577,7 @@ it("signs an original upload for the owner only, and only while the photo is upl
   });
 
   await call("/v1/photos", json({ manifest, photoId }));
-  const upload = await jsonOf(path, post());
+  const upload = await decodeOf(OriginalUpload, path, post());
   expect(upload).toMatchObject({
     headers: { "content-length": String(manifest.original.bytes) },
     method: "PUT",
@@ -533,7 +585,7 @@ it("signs an original upload for the owner only, and only while the photo is upl
   expect(new URL(upload.url).pathname).toBe(
     `/private/photos/${photoId}/original-${manifest.original.sha256}`
   );
-  expect(Date.parse(upload.expiresAt)).toBeGreaterThan(Date.now());
+  expect(DateTime.toEpochMillis(upload.expiresAt)).toBeGreaterThan(Date.now());
 
   await uploadDraft(call);
   expect(await jsonOf(path, post())).toMatchObject({
@@ -556,12 +608,13 @@ const sendJson = (
 });
 
 it("makes one tag per label over HTTP, lists tags, and refuses an empty or long label with 400", async () => {
-  const { jsonOf, statusOf } = serve();
-  const street = await jsonOf(
+  const { decodeOf, jsonOf, statusOf } = serve();
+  const street = await decodeOf(
+    Tag,
     "/v1/tags",
     sendJson("POST", { label: "  Street \n Photos " })
   );
-  expect(street).toEqual({ id: expect.any(Number), label: "Street Photos" });
+  expect(street.label).toBe("Street Photos");
   expect(
     await jsonOf("/v1/tags", sendJson("POST", { label: "STREET photos" }))
   ).toEqual(street);
@@ -578,10 +631,18 @@ it("makes one tag per label over HTTP, lists tags, and refuses an empty or long 
 });
 
 it("sets, reads and removes a photo's tags over HTTP, and answers 404 for an unknown photo or tag", async () => {
-  const { jsonOf, statusOf, call } = serve();
+  const { call, decodeOf, jsonOf, statusOf } = serve();
   const { photoId } = await uploadDraft(call);
-  const sea = await jsonOf("/v1/tags", sendJson("POST", { label: "sea" }));
-  const fog = await jsonOf("/v1/tags", sendJson("POST", { label: "fog" }));
+  const sea = await decodeOf(
+    Tag,
+    "/v1/tags",
+    sendJson("POST", { label: "sea" })
+  );
+  const fog = await decodeOf(
+    Tag,
+    "/v1/tags",
+    sendJson("POST", { label: "fog" })
+  );
 
   expect(
     await jsonOf(
@@ -619,9 +680,13 @@ it("sets, reads and removes a photo's tags over HTTP, and answers 404 for an unk
 });
 
 it("refuses every tag call without the owner token, and changes nothing", async () => {
-  const { call, jsonOf, statusOf } = serve();
+  const { call, decodeOf, jsonOf, statusOf } = serve();
   const { photoId } = await uploadDraft(call);
-  const sea = await jsonOf("/v1/tags", sendJson("POST", { label: "sea" }));
+  const sea = await decodeOf(
+    Tag,
+    "/v1/tags",
+    sendJson("POST", { label: "sea" })
+  );
   const calls: [string, RequestInit][] = [
     ["/v1/tags", sendJson("POST", { label: "intruder" })],
     ["/v1/tags", {}],
@@ -630,7 +695,7 @@ it("refuses every tag call without the owner token, and changes nothing", async 
     [`/v1/photos/${photoId}/tags/${sea.id}`, { method: "DELETE" }],
   ];
   const statuses = await Promise.all(
-    calls.map(([path, init]) => statusOf(path, init, null))
+    calls.map(async ([path, init]) => await statusOf(path, init, null))
   );
   expect(statuses).toEqual([401, 401, 401, 401, 401]);
   expect(await jsonOf("/v1/tags")).toEqual({ tags: [sea] });
@@ -641,11 +706,19 @@ it("refuses every tag call without the owner token, and changes nothing", async 
 });
 
 it("serves a published photo's tag list to anyone, and no draft's tag in any list or count", async () => {
-  const { call, jsonOf } = serve();
+  const { call, decodeOf } = serve();
   const shown = await uploadDraft(call, 1);
   const hidden = await uploadDraft(call, 2);
-  const sea = await jsonOf("/v1/tags", sendJson("POST", { label: "Sea" }));
-  const fog = await jsonOf("/v1/tags", sendJson("POST", { label: "Fog" }));
+  const sea = await decodeOf(
+    Tag,
+    "/v1/tags",
+    sendJson("POST", { label: "Sea" })
+  );
+  const fog = await decodeOf(
+    Tag,
+    "/v1/tags",
+    sendJson("POST", { label: "Fog" })
+  );
   await call(`/v1/photos/${shown.photoId}/publish`, post({}));
   await call(
     `/v1/photos/${shown.photoId}/tags`,
@@ -656,26 +729,31 @@ it("serves a published photo's tag list to anyone, and no draft's tag in any lis
     sendJson("PUT", { tagIds: [sea.id, fog.id] })
   );
 
-  const index = await jsonOf("/gallery/v2/index.json", {}, null);
+  const index = await decodeOf(
+    GalleryIndex,
+    "/gallery/v2/index.json",
+    {},
+    null
+  );
   expect(Object.keys(index.lists).toSorted()).toEqual([
     "all",
     `tags/${sea.id}`,
   ]);
   const list = index.lists[`tags/${sea.id}`];
   expect(list).toMatchObject({ label: "Sea", pageCount: 1, photoCount: 1 });
-  const page = await call(`/gallery/${list.pages[0]}`, {}, null);
+  const firstPage = list?.pages[0];
+  expect(firstPage).toBeDefined();
+  const page = await call(`/gallery/${firstPage}`, {}, null);
   expect(page.status).toBe(200);
   expect(publicHeaders(page)).toEqual({
     cacheControl: "public, max-age=31536000, immutable",
     cors: "*",
     type: "application/json",
   });
-  const { photos } = await page.json();
-  expect(photos.map((listed: { id: string }) => listed.id)).toEqual([
-    shown.photoId,
-  ]);
+  const { photos } = await parse(GalleryPage, page);
+  expect(photos.map((listed) => listed.id)).toEqual([shown.photoId]);
 
-  const [, file] = /\/(?<file>page-[^/]+)$/u.exec(list.pages[0]) ?? [];
+  const [, file] = /\/(?<file>page-[^/]+)$/u.exec(firstPage ?? "") ?? [];
   for (const path of [
     `/gallery/v2/tags/${fog.id}/${file}`,
     `/gallery/v2/tags/0${sea.id}/${file}`,
@@ -689,10 +767,11 @@ it("serves a published photo's tag list to anyone, and no draft's tag in any lis
 });
 
 it("makes, renames, fills, orders and empties an album over HTTP, and refuses a duplicate member, a mismatched order and a taken title", async () => {
-  const { call, jsonOf, statusOf } = serve();
+  const { call, decodeOf, jsonOf, statusOf } = serve();
   const a = await uploadDraft(call, 1);
   const b = await uploadDraft(call, 2);
-  const album = await jsonOf(
+  const album = await decodeOf(
+    Album,
     "/v1/albums",
     sendJson("POST", { title: "Walks" })
   );
@@ -700,7 +779,11 @@ it("makes, renames, fills, orders and empties an album over HTTP, and refuses a 
   expect(
     await jsonOf("/v1/albums", sendJson("POST", { title: " WALKS " }))
   ).toEqual(album);
-  const other = await jsonOf("/v1/albums", sendJson("POST", { title: "Fog" }));
+  const other = await decodeOf(
+    Album,
+    "/v1/albums",
+    sendJson("POST", { title: "Fog" })
+  );
   expect(await jsonOf("/v1/albums")).toEqual({ albums: [other, album] });
 
   const path = `/v1/albums/${album.id}`;
@@ -721,7 +804,7 @@ it("makes, renames, fills, orders and empties an album over HTTP, and refuses a 
       sendJson("PUT", { photoIds: [b.photoId, a.photoId] })
     )
   ).toMatchObject({ photoIds: [b.photoId, a.photoId] });
-  const reread = await jsonOf(path);
+  const reread = await decodeOf(AlbumPhotos, path);
   expect(reread.photoIds).toEqual([b.photoId, a.photoId]);
   const mismatch = await call(
     `${path}/order`,
@@ -751,9 +834,10 @@ it("makes, renames, fills, orders and empties an album over HTTP, and refuses a 
 });
 
 it("refuses every album call without the owner token, and changes nothing", async () => {
-  const { call, jsonOf, statusOf } = serve();
+  const { call, decodeOf, jsonOf, statusOf } = serve();
   const { photoId } = await uploadDraft(call);
-  const album = await jsonOf(
+  const album = await decodeOf(
+    Album,
     "/v1/albums",
     sendJson("POST", { title: "Walks" })
   );
@@ -770,18 +854,18 @@ it("refuses every album call without the owner token, and changes nothing", asyn
     [`${path}/order`, sendJson("PUT", { photoIds: [photoId] })],
   ];
   const statuses = await Promise.all(
-    calls.map(([target, init]) => statusOf(target, init, null))
+    calls.map(async ([target, init]) => await statusOf(target, init, null))
   );
   expect(statuses).toEqual(calls.map(() => 401));
   expect(await jsonOf("/v1/albums")).toEqual({
     albums: [{ ...album, photoCount: 1 }],
   });
-  const kept = await jsonOf(path);
+  const kept = await decodeOf(AlbumPhotos, path);
   expect(kept.photoIds).toEqual([photoId]);
 });
 
 it("serves an album's published photos to anyone in album order, and no draft member or draft-only album", async () => {
-  const { call, jsonOf } = serve();
+  const { call, decodeOf } = serve();
   const older = await uploadDraft(call, 1);
   const newer = await uploadDraft(call, 2);
   const hidden = await uploadDraft(call, 3);
@@ -792,11 +876,13 @@ it("serves an album's published photos to anyone in album order, and no draft me
     // oxlint-disable-next-line no-await-in-loop -- publishes in order keep the test readable
     await call(`/v1/photos/${photoId}/publish`, post({ capturedAt }));
   }
-  const album = await jsonOf(
+  const album = await decodeOf(
+    Album,
     "/v1/albums",
     sendJson("POST", { title: "Coast" })
   );
-  const secret = await jsonOf(
+  const secret = await decodeOf(
+    Album,
     "/v1/albums",
     sendJson("POST", { title: "Secret" })
   );
@@ -809,30 +895,37 @@ it("serves an album's published photos to anyone in album order, and no draft me
     sendJson("POST", { photoId: hidden.photoId })
   );
 
-  const index = await jsonOf("/gallery/v2/index.json", {}, null);
+  const index = await decodeOf(
+    GalleryIndex,
+    "/gallery/v2/index.json",
+    {},
+    null
+  );
   expect(Object.keys(index.lists).toSorted()).toEqual([
     `albums/${album.id}`,
     "all",
   ]);
   const list = index.lists[`albums/${album.id}`];
   expect(list).toMatchObject({ pageCount: 1, photoCount: 2, title: "Coast" });
-  expect(list.cover.path).toContain(older.photoId);
+  expect(list?.cover.path).toContain(older.photoId);
   expect(JSON.stringify(index)).not.toContain(hidden.photoId);
   expect(JSON.stringify(index)).not.toContain("Secret");
-  const page = await call(`/gallery/${list.pages[0]}`, {}, null);
+  const firstPage = list?.pages[0];
+  expect(firstPage).toBeDefined();
+  const page = await call(`/gallery/${firstPage}`, {}, null);
   expect(page.status).toBe(200);
   expect(publicHeaders(page)).toEqual({
     cacheControl: "public, max-age=31536000, immutable",
     cors: "*",
     type: "application/json",
   });
-  const { photos } = await page.json();
-  expect(photos.map((listed: { id: string }) => listed.id)).toEqual([
+  const { photos } = await parse(GalleryPage, page);
+  expect(photos.map((listed) => listed.id)).toEqual([
     older.photoId,
     newer.photoId,
   ]);
 
-  const [, file] = /\/(?<file>page-[^/]+)$/u.exec(list.pages[0]) ?? [];
+  const [, file] = /\/(?<file>page-[^/]+)$/u.exec(firstPage ?? "") ?? [];
   for (const path of [
     `/gallery/v2/albums/${secret.id}/${file}`,
     `/gallery/v2/albums/0${album.id}/${file}`,

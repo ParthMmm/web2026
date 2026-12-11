@@ -46,7 +46,7 @@ const amzMillis = (value: string) =>
     `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}T${value.slice(9, 11)}:${value.slice(11, 13)}:${value.slice(13, 15)}Z`
   );
 
-const expectedSignature = (request: IncomingMessage, url: URL) => {
+const expectedSignature = async (request: IncomingMessage, url: URL) => {
   const unsigned = new URL(url);
   unsigned.searchParams.delete(SIGNATURE);
   const signedHeaders = (unsigned.searchParams.get("X-Amz-SignedHeaders") ?? "")
@@ -56,7 +56,7 @@ const expectedSignature = (request: IncomingMessage, url: URL) => {
   for (const name of signedHeaders) {
     headers[name] = String(request.headers[name] ?? "");
   }
-  return Effect.runPromise(
+  const signed = await Effect.runPromise(
     SigV4.sign({
       accessKeyId: CREDENTIALS.accessKeyId,
       allHeaders: true,
@@ -69,7 +69,8 @@ const expectedSignature = (request: IncomingMessage, url: URL) => {
       signQuery: true,
       url: unsigned.toString(),
     })
-  ).then((signed) => new URL(signed.url).searchParams.get(SIGNATURE));
+  );
+  return new URL(signed.url).searchParams.get(SIGNATURE);
 };
 
 /**
@@ -87,47 +88,54 @@ export const startLocalS3 = async () => {
     const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
     const prefix = `/${CREDENTIALS.bucketName}/`;
     if (request.method !== "PUT" || !url.pathname.startsWith(prefix)) {
-      return xmlError(response, 405, "MethodNotAllowed", "Only object PUT");
+      xmlError(response, 405, "MethodNotAllowed", "Only object PUT");
+      return;
     }
     const date = url.searchParams.get("X-Amz-Date") ?? "";
     const expires = Number(url.searchParams.get("X-Amz-Expires"));
     if (Date.now() > amzMillis(date) + expires * 1000) {
-      return xmlError(response, 403, "AccessDenied", "Request has expired");
+      xmlError(response, 403, "AccessDenied", "Request has expired");
+      return;
     }
     if (
       url.searchParams.get(SIGNATURE) !==
       (await expectedSignature(request, url))
     ) {
-      return xmlError(
+      xmlError(
         response,
         403,
         "SignatureDoesNotMatch",
         "The request signature does not match"
       );
+      return;
     }
     const hash = createHash("sha256");
     const chunks: Buffer[] = [];
     for await (const chunk of request) {
-      hash.update(chunk);
-      chunks.push(chunk);
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+      hash.update(bytes);
+      chunks.push(bytes);
     }
     const body = Buffer.concat(chunks);
     const digest = hash.digest();
     if (body.length !== Number(request.headers["content-length"])) {
-      return xmlError(response, 400, "IncompleteBody", "Short body");
+      xmlError(response, 400, "IncompleteBody", "Short body");
+      return;
     }
     if (
       request.headers["x-amz-checksum-sha256"] !== digest.toString("base64")
     ) {
-      return xmlError(
+      xmlError(
         response,
         400,
         "BadDigest",
         "The SHA256 you specified did not match the calculated checksum."
       );
+      return;
     }
     if (bucket === undefined) {
-      return xmlError(response, 503, "ServiceUnavailable", "No bucket yet");
+      xmlError(response, 503, "ServiceUnavailable", "No bucket yet");
+      return;
     }
     await bucket.put(
       decodeURIComponent(url.pathname.slice(prefix.length)),
@@ -140,12 +148,14 @@ export const startLocalS3 = async () => {
     response.end();
   };
 
-  const server = createServer(async (request, response) => {
-    try {
-      await handle(request, response);
-    } catch (error) {
-      xmlError(response, 500, "InternalError", String(error));
-    }
+  const server = createServer((request, response) => {
+    void (async () => {
+      try {
+        await handle(request, response);
+      } catch (error) {
+        xmlError(response, 500, "InternalError", String(error));
+      }
+    })();
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

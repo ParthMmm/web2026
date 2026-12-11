@@ -18,7 +18,7 @@ const photo = (name: string): Photo => {
 /** A bucket at one moment: the index and the pages it names, keyed by a
     path that names the page's photos, as a content hash would. */
 export const bucketOf = (names: string) => {
-  const photos = [...names].map(photo);
+  const photos = names.split("").map(photo);
   const pages = new Map<string, Photo[]>();
   for (let start = 0; start < photos.length; start += PAGE_SIZE) {
     const page = photos.slice(start, start + PAGE_SIZE);
@@ -40,13 +40,13 @@ export const sourceOf = (initial: ReturnType<typeof bucketOf>) => {
   const reads: string[] = [];
   const state = { bucket: initial };
   const source: GallerySource = {
-    index: (fresh) => {
+    index: async (fresh) => {
       reads.push(fresh ? "index (fresh)" : "index");
-      return Promise.resolve(state.bucket.index);
+      return await Promise.resolve(state.bucket.index);
     },
-    page: (path) => {
+    page: async (path) => {
       reads.push(path);
-      return Promise.resolve(state.bucket.pages.get(path) ?? null);
+      return await Promise.resolve(state.bucket.pages.get(path) ?? null);
     },
   };
   return { reads, source, state };

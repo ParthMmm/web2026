@@ -23,20 +23,20 @@ const base64url = (bytes: Uint8Array): string =>
   btoa(String.fromCodePoint(...bytes))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/u, "");
+    .replace(/[=]+$/u, "");
 
 const encodeJson = (value: JwtClaims | JwtHeader): string =>
   base64url(new TextEncoder().encode(JSON.stringify(value)));
 
-const importKey = (pem: string): Promise<CryptoKey> => {
-  const der = Uint8Array.from(atob(pem.replace(PEM_ARMOR, "")), (char) => {
+const importKey = async (pem: string): Promise<CryptoKey> => {
+  const der = Uint8Array.from(atob(pem.replaceAll(PEM_ARMOR, "")), (char) => {
     const code = char.codePointAt(0);
     if (code === undefined) {
       throw new Error("The MusicKit private key is not valid UTF-8.");
     }
     return code;
   });
-  return crypto.subtle.importKey(
+  return await crypto.subtle.importKey(
     "pkcs8",
     der,
     { name: "ECDSA", namedCurve: "P-256" },

@@ -5,6 +5,7 @@ import { Digest } from "effect/crypto";
 
 import { Albums } from "../../src/photos/albums.ts";
 import { Blobs, PublicBlobs } from "../../src/photos/blobs.ts";
+import type { BlobUnavailable } from "../../src/photos/blobs.ts";
 import { Sha256, variantKinds } from "../../src/photos/domain.ts";
 import type {
   Manifest,
@@ -28,7 +29,7 @@ export interface PhotosScenario {
   readonly name: string;
   readonly run: Effect.Effect<
     void,
-    unknown,
+    { readonly _tag: string },
     Photos | Publishing | Tags | Albums | PublicGallery | Blobs | PublicBlobs
   >;
 }
@@ -67,7 +68,7 @@ const asDraft = (seed: number) =>
 const PAGE_PATH =
   /^v2\/all\/page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u;
 
-const textOf = (body: Stream.Stream<Uint8Array, unknown>) =>
+const textOf = (body: Stream.Stream<Uint8Array, BlobUnavailable>) =>
   Stream.runCollect(body).pipe(
     Effect.map((chunks) =>
       new TextDecoder().decode(
@@ -159,14 +160,14 @@ export const photosScenarios: readonly PhotosScenario[] = [
       yield* photos.begin(manifest);
       const tampered = Uint8Array.from(bodies.w480);
       tampered[40] = 0xff - (tampered[40] ?? 0);
-      const failure = yield* Effect.flip(
-        photos.store({
+      const failure = yield* photos
+        .store({
           body: Stream.make(tampered),
           contentLength: tampered.length,
           kind: "w480",
           photoId,
         })
-      );
+        .pipe(Effect.flip, Effect.orDie);
       strictEqual(failure._tag, "HashMismatch");
       const view = yield* photos.get(photoId);
       ok(view._tag === "Uploading" && view.missing.includes("w480"));
@@ -178,14 +179,14 @@ export const photosScenarios: readonly PhotosScenario[] = [
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* declared(4);
       yield* photos.begin(manifest);
-      const failure = yield* Effect.flip(
-        photos.store({
+      const failure = yield* photos
+        .store({
           body: Stream.make(bodies.original.subarray(0, 100)),
           contentLength: bodies.original.length,
           kind: "original",
           photoId,
         })
-      );
+        .pipe(Effect.flip, Effect.orDie);
       deepStrictEqual(
         failure._tag === "LengthMismatch" && {
           kind: failure.kind,
@@ -330,7 +331,9 @@ export const photosScenarios: readonly PhotosScenario[] = [
       for (const { photoId } of [first, hidden, second]) {
         yield* albums.add(album.id, photoId);
       }
-      const twice = yield* Effect.flip(albums.add(album.id, first.photoId));
+      const twice = yield* albums
+        .add(album.id, first.photoId)
+        .pipe(Effect.flip, Effect.orDie);
       strictEqual(twice._tag, "AlbumPhotoAlreadyMember");
       yield* Publishing.use((publishing) =>
         Effect.forEach([first, second], ({ photoId }) =>
@@ -409,6 +412,7 @@ export const photosScenarios: readonly PhotosScenario[] = [
       }
       deepStrictEqual((yield* albums.drop(album.id, middle)).photoIds, rest);
       deepStrictEqual((yield* albums.get(album.id)).photoIds, rest);
+      return yield* Effect.void;
     }),
   },
 ];

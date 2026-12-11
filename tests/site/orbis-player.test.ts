@@ -51,15 +51,13 @@ test("whatever the visitor does, the player is never playing at or past the end,
       const position = positionOf(player, LENGTH);
 
       expect(position).toBeGreaterThanOrEqual(0);
-      expect(position).toBeLessThanOrEqual(LENGTH);
-      if (player._tag === "Playing") {
-        expect(position).toBeLessThan(LENGTH);
-      }
-      if (event._tag === "Tick") {
-        expect(position - positionOf(before, LENGTH)).toBe(
-          before._tag === "Playing" ? 1 : 0
-        );
-      }
+      expect(position).toBeLessThanOrEqual(
+        player._tag === "Playing" ? LENGTH - 1 : LENGTH
+      );
+      const expectedTickDelta = before._tag === "Playing" ? 1 : 0;
+      expect(
+        event._tag === "Tick" ? position - positionOf(before, LENGTH) : null
+      ).toBe(event._tag === "Tick" ? expectedTickDelta : null);
     }
   }
 });

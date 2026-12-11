@@ -1,6 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { RuntimeContext } from "alchemy/RuntimeContext";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 
 import {
   BlobKey,
@@ -33,12 +33,13 @@ export const r2Blobs = (
 ): BlobStore => {
   const write = (
     key: BlobKey,
-    body: Parameters<typeof bucket.put>[1],
-    expect: Expected
+    body: Stream.Stream<Uint8Array, BlobUnavailable>,
+    expect: Expected,
+    operation: string
   ) =>
     bucket
       .put(key, body, { contentLength: expect.bytes, sha256: expect.sha256 })
-      .pipe(runtime);
+      .pipe(runtime, Effect.mapError(rejectedOr(key, operation)));
 
   return {
     copy: (from, to, expect) =>
@@ -52,9 +53,12 @@ export const r2Blobs = (
         if (source.size !== expect.bytes) {
           return yield* new BlobRejected({ key: from });
         }
-        yield* write(to, source.body, expect).pipe(
-          Effect.mapError(rejectedOr(to, "copy.put"))
-        );
+        return yield* write(
+          to,
+          Stream.mapError(source.body, unavailable("copy.get")),
+          expect,
+          "copy.put"
+        ).pipe(Effect.asVoid);
       }),
     holds: (key, expect) =>
       bucket.head(key).pipe(
@@ -84,9 +88,8 @@ export const r2Blobs = (
         return keys;
       }),
     put: (key, body, expect) =>
-      write(key, body, expect).pipe(
-        Effect.asVoid,
-        Effect.mapError(rejectedOr(key, "put"))
+      write(key, Stream.mapError(body, unavailable("put")), expect, "put").pipe(
+        Effect.asVoid
       ),
     range: (key, offset, length) =>
       bucket.get(key, { range: { length, offset } }).pipe(
@@ -100,7 +103,12 @@ export const r2Blobs = (
       bucket.get(key).pipe(
         runtime,
         Effect.map((object) =>
-          object === null ? null : { body: object.body, size: object.size }
+          object === null
+            ? null
+            : {
+                body: Stream.mapError(object.body, unavailable("read")),
+                size: object.size,
+              }
         ),
         Effect.mapError(unavailable("read"))
       ),

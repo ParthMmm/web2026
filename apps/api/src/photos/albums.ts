@@ -113,7 +113,7 @@ export class Albums extends Context.Service<
     Effect.gen(function* buildAlbums() {
       const ledger = yield* makeLedger;
       const albumLedger = yield* makeAlbumLedger;
-      const writeGallery = yield* makeGalleryWriter;
+      const { write: writeGallery } = yield* makeGalleryWriter;
 
       const requireAlbum = Effect.fnUntraced(function* requireAlbum(
         albumId: AlbumId

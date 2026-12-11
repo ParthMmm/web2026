@@ -59,10 +59,14 @@ const MESSAGES: Record<Exclude<State, "ready" | "empty">, string> = {
   loading: "Loading photos…",
 };
 
-const part = <T extends Element>(root: ParentNode, selector: string): T => {
-  const element = root.querySelector<T>(selector);
-  if (element === null) {
-    throw new Error(`The photo gallery is missing ${selector}.`);
+const part = <T extends Element>(
+  root: ParentNode,
+  selector: string,
+  ctor: abstract new () => T
+): T => {
+  const element = root.querySelector(selector);
+  if (!(element instanceof ctor)) {
+    throw new TypeError(`The photo gallery is missing ${selector}.`);
   }
   return element;
 };
@@ -97,15 +101,15 @@ const gallerySource = (
     }
   };
   return {
-    index: (fresh) =>
-      read(INDEX_PATH, fresh, async (response) => {
+    index: async (fresh) =>
+      await read(INDEX_PATH, fresh, async (response) => {
         const parsed = await indexOf(response, chosen());
         if (parsed !== null) {
           onListed(parsed);
         }
         return parsed?.index ?? null;
       }),
-    page: (path) => read(path, false, pageOf),
+    page: async (path) => await read(path, false, pageOf),
   };
 };
 
@@ -114,14 +118,18 @@ const nearEnd = (near: () => Promise<boolean>): NearWatcher<Element> => {
   const observer = new IntersectionObserver(
     (entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
-        near();
+        void near();
       }
     },
     { rootMargin: NEAR_END }
   );
   return {
-    stop: () => observer.disconnect(),
-    watch: (target) => observer.observe(target),
+    stop: () => {
+      observer.disconnect();
+    },
+    watch: (target) => {
+      observer.observe(target);
+    },
   };
 };
 
@@ -179,27 +187,27 @@ export const mountGallery = (root: HTMLElement): void => {
   if (base === undefined || base === "") {
     return;
   }
-  const status = part<HTMLElement>(root, ".status");
-  const retry = part<HTMLButtonElement>(root, ".retry");
-  const grid = part<HTMLUListElement>(root, ".photo-grid");
-  const viewer = part<HTMLDialogElement>(root, ".viewer");
-  const stage = part<HTMLElement>(viewer, ".stage");
-  const large = part<HTMLImageElement>(viewer, ".large");
-  const title = part<HTMLElement>(viewer, ".photo-title");
-  const words = part<HTMLElement>(viewer, ".photo-caption");
-  const count = part<HTMLElement>(viewer, ".count");
-  const meta = part<HTMLElement>(viewer, ".meta");
-  const previous = part<HTMLButtonElement>(viewer, ".previous");
-  const next = part<HTMLButtonElement>(viewer, ".next");
-  const close = part<HTMLButtonElement>(viewer, ".close");
-  const moreFailed = part<HTMLElement>(root, ".more-failed");
-  const retryMore = part<HTMLButtonElement>(moreFailed, ".retry");
-  const tagGroup = part<HTMLElement>(root, ".tags");
-  const albumSection = part<HTMLElement>(root, ".albums");
-  const albumList = part<HTMLUListElement>(albumSection, "ul");
-  const albumHead = part<HTMLElement>(root, ".album-head");
-  const albumTitle = part<HTMLElement>(albumHead, ".album-name");
-  const backLink = part<HTMLAnchorElement>(albumHead, ".back");
+  const status = part(root, ".status", HTMLElement);
+  const retry = part(root, ".retry", HTMLButtonElement);
+  const grid = part(root, ".photo-grid", HTMLUListElement);
+  const viewer = part(root, ".viewer", HTMLDialogElement);
+  const stage = part(viewer, ".stage", HTMLElement);
+  const large = part(viewer, ".large", HTMLImageElement);
+  const title = part(viewer, ".photo-title", HTMLElement);
+  const words = part(viewer, ".photo-caption", HTMLElement);
+  const count = part(viewer, ".count", HTMLElement);
+  const meta = part(viewer, ".meta", HTMLElement);
+  const previous = part(viewer, ".previous", HTMLButtonElement);
+  const next = part(viewer, ".next", HTMLButtonElement);
+  const close = part(viewer, ".close", HTMLButtonElement);
+  const moreFailed = part(root, ".more-failed", HTMLElement);
+  const retryMore = part(moreFailed, ".retry", HTMLButtonElement);
+  const tagGroup = part(root, ".tags", HTMLElement);
+  const albumSection = part(root, ".albums", HTMLElement);
+  const albumList = part(albumSection, "ul", HTMLUListElement);
+  const albumHead = part(root, ".album-head", HTMLElement);
+  const albumTitle = part(albumHead, ".album-name", HTMLElement);
+  const backLink = part(albumHead, ".back", HTMLAnchorElement);
 
   let list: ListKey = listFromSearch(location.search);
   let tags: TagChoice[] = [];
@@ -464,7 +472,7 @@ export const mountGallery = (root: HTMLElement): void => {
     showTags();
     showAlbums();
     setState(feed.photos.length === 0 ? "empty" : "ready");
-    openFromHash();
+    void openFromHash();
   };
 
   /* Choosing a tag keeps the URL in step, so the filtered gallery is a link
@@ -485,7 +493,7 @@ export const mountGallery = (root: HTMLElement): void => {
       history.replaceState(null, "", url);
     }
     markChosen();
-    load();
+    void load();
   };
 
   albumList.addEventListener("click", (event) => {
@@ -512,7 +520,7 @@ export const mountGallery = (root: HTMLElement): void => {
       }
       list = wanted;
       markChosen();
-      load();
+      void load();
     }
   });
 
@@ -542,9 +550,15 @@ export const mountGallery = (root: HTMLElement): void => {
   large.addEventListener("load", () => {
     large.style.backgroundImage = "";
   });
-  previous.addEventListener("click", () => go(-1));
-  next.addEventListener("click", () => go(1));
-  close.addEventListener("click", () => viewer.close());
+  previous.addEventListener("click", () => {
+    void go(-1);
+  });
+  next.addEventListener("click", () => {
+    void go(1);
+  });
+  close.addEventListener("click", () => {
+    viewer.close();
+  });
   /* A touch swipe across the photo moves one photo. A second finger, as in
      a pinch, or a scroll the browser takes over ends the swipe. */
   viewer.addEventListener("pointerdown", (event) => {
@@ -564,7 +578,7 @@ export const mountGallery = (root: HTMLElement): void => {
     touch = null;
     if (delta !== 0) {
       swiped = true;
-      go(delta);
+      void go(delta);
     }
   });
   stage.addEventListener("pointercancel", () => {
@@ -588,7 +602,7 @@ export const mountGallery = (root: HTMLElement): void => {
     const delta = KEY_STEPS.get(event.key);
     if (delta !== undefined) {
       event.preventDefault();
-      go(delta);
+      void go(delta);
     }
   });
   /* Focus goes back to the tile of the photo on screen, which is not the
@@ -600,14 +614,14 @@ export const mountGallery = (root: HTMLElement): void => {
     tiles[current]?.focus();
   });
   retry.addEventListener("click", () => {
-    load();
+    void load();
   });
   retryMore.addEventListener("click", () => {
-    loadMore();
+    void loadMore();
   });
   window.addEventListener("hashchange", () => {
-    openFromHash();
+    void openFromHash();
   });
 
-  load();
+  void load();
 };

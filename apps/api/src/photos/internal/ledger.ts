@@ -6,15 +6,18 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { Manifest, PhotoDetails, PhotoId } from "../domain.ts";
 
-export class LedgerUnavailable extends Schema.TaggedError<LedgerUnavailable>()(
-  "LedgerUnavailable",
-  { cause: Schema.Defect(), operation: Schema.String }
-) {}
+export class LedgerUnavailable extends Schema.TaggedError<
+  LedgerUnavailable,
+  { readonly brand: unique symbol }
+>()("LedgerUnavailable", {
+  cause: Schema.Defect(),
+  operation: Schema.String,
+}) {}
 
-export class LedgerManifestConflict extends Schema.TaggedError<LedgerManifestConflict>()(
-  "LedgerManifestConflict",
-  { photoId: PhotoId }
-) {}
+export class LedgerManifestConflict extends Schema.TaggedError<
+  LedgerManifestConflict,
+  { readonly brand: unique symbol }
+>()("LedgerManifestConflict", { photoId: PhotoId }) {}
 
 export interface Uploading {
   readonly _tag: "Uploading";

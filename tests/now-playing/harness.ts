@@ -21,7 +21,7 @@ interface State {
 }
 
 /** `cloudflare:workers` exists only inside workerd; the class keeps `ctx` and `env`. */
-mock.module("cloudflare:workers", () => ({
+await mock.module("cloudflare:workers", () => ({
   DurableObject: class {
     ctx: State;
     env: Variables;
@@ -77,7 +77,7 @@ export const appleMusicEnv = async () => {
     ["sign"]
   );
   const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
-  const body = Buffer.from(pkcs8).toString("base64");
+  const body = btoa(String.fromCodePoint(...new Uint8Array(pkcs8)));
   return {
     APPLE_MUSIC_KEY_ID: "KEYID",
     APPLE_MUSIC_PRIVATE_KEY: `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`,
@@ -92,13 +92,15 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
   const ctx: State = {
     getWebSockets: () => [],
     storage: {
-      get: (key) => Promise.resolve(stored.get(key)),
-      getAlarm: () => Promise.resolve(null),
-      put: (key, value) => {
+      get: async (key) => await Promise.resolve(stored.get(key)),
+      getAlarm: async () => await Promise.resolve(null),
+      put: async (key, value) => {
         stored.set(key, structuredClone(value));
-        return Promise.resolve();
+        await Promise.resolve();
       },
-      setAlarm: () => Promise.resolve(),
+      setAlarm: async () => {
+        await Promise.resolve();
+      },
     },
   };
   const answer = (url: URL): Upstream => {
@@ -106,19 +108,23 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
       (name) => HOSTS[name] === url.hostname
     );
     const upstream = source && upstreams[source];
-    return upstream ? upstream() : new Error(`Unexpected request to ${url}`);
+    return upstream
+      ? upstream()
+      : new Error(`Unexpected request to ${url.toString()}`);
   };
-  const fetched = mock((input: Request | string | URL) => {
+  const fetched = mock(async (input: Request | string | URL) => {
     const response = answer(
       new URL(input instanceof Request ? input.url : input)
     );
-    return response instanceof Error
-      ? Promise.reject(response)
-      : Promise.resolve(response);
+    if (response instanceof Error) {
+      throw response;
+    }
+    return await Promise.resolve(response);
   });
   Object.assign(globalThis, { fetch: fetched });
 
   // SAFETY: the object reads only the state faked above, and no namespace.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- fake DurableObjectState and Env for test harness
   const object = new NowPlaying(ctx as never, { ...empty, ...env } as never);
   return {
     /** Sets the clock, runs the cron's refresh, and returns what a reader then gets. */

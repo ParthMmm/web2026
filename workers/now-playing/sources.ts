@@ -102,20 +102,41 @@ export const attempt = async <Value>(
 const nonempty = (value: string | null | undefined): string | null =>
   value === undefined || value === "" ? null : value;
 
+const isOrbisPresenceEvent = <T>(value: T): value is T & OrbisPresenceEvent =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  value.kind === "presence";
+
+const isLastfmRecentBody = <T>(value: T): value is T & LastfmRecentBody =>
+  typeof value === "object" &&
+  value !== null &&
+  "recenttracks" in value &&
+  typeof value.recenttracks === "object" &&
+  value.recenttracks !== null;
+
+const isAppleMusicRecentBody = <T>(
+  value: T
+): value is T & AppleMusicRecentBody =>
+  typeof value === "object" &&
+  value !== null &&
+  "data" in value &&
+  Array.isArray(value.data);
+
 const presenceTrack = (
   frame: OrbisPresenceEvent,
   username: string
 ): Answer<Track> => {
   const mine = frame.presence?.find((person) => person.username === username);
   const title = nonempty(mine?.set?.title);
-  return title
-    ? found<Track>({
+  return title === null
+    ? nothing
+    : found<Track>({
         artist: nonempty(mine?.set?.creator),
         source: "orbis",
         title,
         url: nonempty(mine?.set?.url),
-      })
-    : nothing;
+      });
 };
 
 const dataOf = (frame: string): string =>
@@ -134,7 +155,9 @@ export const readOrbis = async (
   config: OrbisConfig
 ): Promise<Answer<Track>> => {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), ORBIS_TIMEOUT_MS);
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, ORBIS_TIMEOUT_MS);
   const answer = await attempt(async () => {
     const response = await fetch(`${config.apiUrl}/events`, {
       headers: {
@@ -162,9 +185,8 @@ export const readOrbis = async (
         const data = dataOf(pending.slice(0, boundary));
         pending = pending.slice(boundary + 2);
         if (data !== "") {
-          // SAFETY: Orbis SSE data is a QueueEvent; we only read presence frames.
-          const frame = JSON.parse(data) as OrbisPresenceEvent;
-          if (frame.kind === "presence") {
+          const frame: unknown = JSON.parse(data);
+          if (isOrbisPresenceEvent(frame)) {
             return presenceTrack(frame, config.username);
           }
         }
@@ -197,12 +219,14 @@ export const readLastfm = async (
     if (!response.ok) {
       return unavailable(`HTTP ${response.status}`);
     }
-    // SAFETY: Last.fm's recenttracks payload; we read only the live flag and names.
-    const body = (await response.json()) as LastfmRecentBody;
-    const tracks = body.recenttracks?.track;
+    const raw: unknown = await response.json();
+    if (!isLastfmRecentBody(raw)) {
+      return nothing;
+    }
+    const tracks = raw.recenttracks?.track;
     const [track] = Array.isArray(tracks) ? tracks : [tracks];
     const title = nonempty(track?.name);
-    if (!(title && track?.["@attr"]?.nowplaying === "true")) {
+    if (title === null || track?.["@attr"]?.nowplaying !== "true") {
       return nothing;
     }
     return found<Track>({
@@ -222,11 +246,11 @@ export const readLastfm = async (
  * The most recent song in Apple Music's history, from any device. The API gives
  * no play time, so whether it is still playing is the caller's call.
  */
-export const readAppleMusicRecent = (
+export const readAppleMusicRecent = async (
   developerToken: string,
   userToken: string
 ): Promise<Answer<RecentSong>> =>
-  attempt(async () => {
+  await attempt(async () => {
     const response = await fetch(APPLE_MUSIC_RECENT_URL, {
       headers: {
         authorization: `Bearer ${developerToken}`,
@@ -236,13 +260,20 @@ export const readAppleMusicRecent = (
     if (!response.ok) {
       return unavailable(`HTTP ${response.status}`);
     }
-    // SAFETY: MusicKit recent tracks; we read id, name, artist, duration, and url.
-    const body = (await response.json()) as AppleMusicRecentBody;
-    const [song] = body.data ?? [];
+    const raw: unknown = await response.json();
+    if (!isAppleMusicRecentBody(raw)) {
+      return nothing;
+    }
+    const [song] = raw.data ?? [];
     const id = nonempty(song?.id);
     const title = nonempty(song?.attributes?.name);
     const durationMs = song?.attributes?.durationInMillis;
-    if (!(id && title && durationMs !== undefined && durationMs > 0)) {
+    if (
+      id === null ||
+      title === null ||
+      durationMs === undefined ||
+      durationMs <= 0
+    ) {
       return nothing;
     }
     return found<RecentSong>({

@@ -15,13 +15,15 @@ beforeAll(async () => {
   );
 }, 60_000);
 
-afterAll(() => miniflare.dispose());
+afterAll(async () => {
+  await miniflare.dispose();
+});
 
 const runCase = async (suite: string, name: string) => {
   const response = await miniflare.dispatchFetch(
     `http://workerd.test/${suite}?case=${encodeURIComponent(name)}`
   );
-  return response.json();
+  return await response.json();
 };
 
 it.each(blobsContract.map(({ name }) => name))(
