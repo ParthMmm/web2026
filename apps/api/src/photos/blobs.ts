@@ -10,7 +10,7 @@ export type BlobKey = typeof BlobKey.Type;
 
 export interface BlobBody {
   readonly size: number;
-  readonly body: Stream.Stream<Uint8Array, unknown>;
+  readonly body: Stream.Stream<Uint8Array, BlobUnavailable>;
 }
 
 export interface Expected {
@@ -18,27 +18,27 @@ export interface Expected {
   readonly sha256: Sha256;
 }
 
-export class BlobMissing extends Schema.TaggedError<BlobMissing>()(
-  "BlobMissing",
-  {
-    key: BlobKey,
-  }
-) {}
+export class BlobMissing extends Schema.TaggedError<
+  BlobMissing,
+  { readonly brand: unique symbol }
+>()("BlobMissing", {
+  key: BlobKey,
+}) {}
 
-export class BlobRejected extends Schema.TaggedError<BlobRejected>()(
-  "BlobRejected",
-  {
-    key: BlobKey,
-  }
-) {}
+export class BlobRejected extends Schema.TaggedError<
+  BlobRejected,
+  { readonly brand: unique symbol }
+>()("BlobRejected", {
+  key: BlobKey,
+}) {}
 
-export class BlobUnavailable extends Schema.TaggedError<BlobUnavailable>()(
-  "BlobUnavailable",
-  {
-    cause: Schema.Defect(),
-    operation: Schema.String,
-  }
-) {}
+export class BlobUnavailable extends Schema.TaggedError<
+  BlobUnavailable,
+  { readonly brand: unique symbol }
+>()("BlobUnavailable", {
+  cause: Schema.Defect(),
+  operation: Schema.String,
+}) {}
 
 /**
  * Every implementation keeps one invariant: an object exists at a key only if

@@ -82,7 +82,7 @@ const AlbumsHandlers = HttpApiBuilder.group(
 export const photosApp = <E, G>(
   owner: Layer.Layer<Photos | Publishing | Tags | Albums, E, Digest.Digest>,
   gallery: Layer.Layer<PublicGallery, G, Digest.Digest>,
-  ownerToken: Redacted.Redacted<string>
+  ownerToken: Redacted.Redacted
 ) =>
   Layer.mergeAll(
     HttpApiBuilder.layer(Api).pipe(

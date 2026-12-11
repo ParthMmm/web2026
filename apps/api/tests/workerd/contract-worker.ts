@@ -24,11 +24,13 @@ interface Env {
 }
 
 // SAFETY: makeHelpers reads only `LogicalId` from the bucket resource, to find the binding in env.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeHelpers reads only LogicalId from the bucket resource
 const privateBucket = { LogicalId: "Private" } as Cloudflare.R2.Bucket;
 // SAFETY: as above, for the public bucket.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeHelpers reads only LogicalId from the bucket resource
 const publicBucket = { LogicalId: "Public" } as Cloudflare.R2.Bucket;
 
-const run = async (effect: Effect.Effect<void, unknown>) => {
+const run = async <E>(effect: Effect.Effect<void, E>) => {
   const exit = await Effect.runPromiseExit(effect);
   return Response.json(
     Exit.isSuccess(exit)
@@ -38,7 +40,7 @@ const run = async (effect: Effect.Effect<void, unknown>) => {
 };
 
 export default {
-  fetch: (request: Request, env: Env) => {
+  fetch: async (request: Request, env: Env) => {
     const url = new URL(request.url);
     const name = url.searchParams.get("case");
     const blobs = Layer.succeed(
@@ -48,7 +50,7 @@ export default {
 
     const contract = blobsContract.find((entry) => entry.name === name);
     if (url.pathname === "/blobs" && contract !== undefined) {
-      return run(
+      return await run(
         contract
           .run(contractKey(crypto.randomUUID()))
           .pipe(Effect.provide(blobs))
@@ -74,7 +76,7 @@ export default {
         Layer.provide(D1Client.layer({ db: env.Db })),
         Layer.provideMerge(Digest.layerWebCrypto)
       );
-      return run(scenario.run.pipe(Effect.provide(photos)));
+      return await run(scenario.run.pipe(Effect.provide(photos)));
     }
 
     return new Response(`unknown case ${name}`, { status: 404 });

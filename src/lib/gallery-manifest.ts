@@ -291,7 +291,7 @@ const parsedBody = async <T>(
 /** One list of the index a response holds, with the tags and albums it
     lists, or `null` when its body is not JSON or does not follow the
     contract. */
-export const indexOf = (
+export const indexOf = async (
   response: Response,
   list: ListKey
 ): Promise<{
@@ -299,7 +299,7 @@ export const indexOf = (
   tags: TagChoice[];
   albums: AlbumChoice[];
 } | null> =>
-  parsedBody(response, (value) => {
+  await parsedBody(response, (value) => {
     const index = parseIndex(value, list);
     return index === null
       ? null
@@ -307,5 +307,5 @@ export const indexOf = (
   });
 
 /** The photos a page response holds, or `null` as for `indexOf`. */
-export const pageOf = (response: Response): Promise<Photo[] | null> =>
-  parsedBody(response, parsePage);
+export const pageOf = async (response: Response): Promise<Photo[] | null> =>
+  await parsedBody(response, parsePage);

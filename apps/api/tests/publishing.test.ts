@@ -85,7 +85,7 @@ const harness = (hooks: Hooks = noHooks) => {
       hookCalls(hooks).pipe(Layer.provideMerge(publicBlobs.publicLayer))
     ),
     Layer.provideMerge(testUploadUrls),
-    Layer.provideMerge(migratedSqlite()),
+    Layer.provideMerge(migratedSqlite),
     Layer.provideMerge(Digest.layerWebCrypto),
     Layer.provideMerge(Layer.succeed(GalleryPageSize, PAGE_SIZE))
   );
@@ -138,9 +138,9 @@ const textOf = ({ body }: BlobBody) =>
 const gallery = Effect.gen(function* readGallery() {
   const reader = yield* PublicGallery;
   const indexText = yield* textOf(yield* reader.index);
-  const index = Schema.decodeUnknownSync(Schema.fromJsonString(GalleryIndex))(
-    indexText
-  );
+  const index = yield* Schema.decodeUnknownEffect(
+    Schema.fromJsonString(GalleryIndex)
+  )(indexText);
   const texts = [indexText];
   const pages: (typeof GalleryPage.Type)[] = [];
   for (const path of index.lists.all.pages) {
@@ -158,7 +158,9 @@ const gallery = Effect.gen(function* readGallery() {
     const text = yield* textOf(body);
     texts.push(text);
     pages.push(
-      Schema.decodeUnknownSync(Schema.fromJsonString(GalleryPage))(text)
+      yield* Schema.decodeUnknownEffect(Schema.fromJsonString(GalleryPage))(
+        text
+      )
     );
   }
   return {
@@ -334,9 +336,12 @@ it.effect(
       yield* Photos.use((photos) => photos.begin(uploading.manifest));
       const unknown = yield* declare(validBodies(3));
 
-      const onUploading: readonly Effect.Effect<unknown, unknown>[] = [
-        publishing.publish(uploading.photoId, details),
-        publishing.unpublish(uploading.photoId),
+      const onUploading: readonly Effect.Effect<
+        void,
+        { readonly _tag: string }
+      >[] = [
+        Effect.asVoid(publishing.publish(uploading.photoId, details)),
+        Effect.asVoid(publishing.unpublish(uploading.photoId)),
       ];
       for (const call of onUploading) {
         expect(yield* Effect.flip(call)).toEqual(
@@ -346,9 +351,12 @@ it.effect(
           })
         );
       }
-      const onUnknown: readonly Effect.Effect<unknown, unknown>[] = [
-        publishing.publish(unknown.photoId, details),
-        publishing.unpublish(unknown.photoId),
+      const onUnknown: readonly Effect.Effect<
+        void,
+        { readonly _tag: string }
+      >[] = [
+        Effect.asVoid(publishing.publish(unknown.photoId, details)),
+        Effect.asVoid(publishing.unpublish(unknown.photoId)),
       ];
       for (const call of onUnknown) {
         expect(yield* Effect.flip(call)).toEqual(
@@ -1089,6 +1097,7 @@ it.effect(
       );
       expect(after.photos).toEqual(original.photos);
       yield* expectGalleryMatchesD1(publicBlobs.objects);
+      return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
 );

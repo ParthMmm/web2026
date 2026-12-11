@@ -64,7 +64,7 @@ afterEach(() => {
 });
 
 test("Apple Music: a song plays from when it takes the top of the history, for its length plus the grace", async () => {
-  spyOn(console, "warn").mockImplementation(() => null);
+  spyOn(console, "warn").mockImplementation(() => {});
   const env = await appleMusicEnv();
 
   for (const history of histories(4)) {

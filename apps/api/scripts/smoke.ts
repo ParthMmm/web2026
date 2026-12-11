@@ -21,7 +21,9 @@ const server = Bun.spawn(["bun", "scripts/serve.ts"], {
   stderr: "inherit",
   stdout: "pipe",
 });
-const timeout = setTimeout(() => server.kill(), 300_000);
+const timeout = setTimeout(() => {
+  server.kill();
+}, 300_000);
 try {
   const reader = server.stdout.getReader();
   const first = await reader.read();
@@ -33,8 +35,8 @@ try {
       process.stdout.write(chunk);
     }
   })();
-  const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//u)?.[0];
-  if (!url) {
+  const url = /http:\/\/127\.0\.0\.1:\d+\//u.exec(output)?.[0];
+  if (url === undefined) {
     throw new Error(`Server did not start: ${output}`);
   }
   const client = Bun.spawn(
