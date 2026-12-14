@@ -9,7 +9,7 @@
     "astro": "astro",
     "deploy": "alchemy deploy --stage prod",
     "destroy": "alchemy destroy --stage prod",
-    "lint": "bun install --frozen-lockfile --cwd apps/api && ultracite check --deny-warnings",
+    "lint": "astro sync && bun install --frozen-lockfile --cwd apps/api && ultracite check --deny-warnings",
     "lint:fix": "ultracite fix",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
