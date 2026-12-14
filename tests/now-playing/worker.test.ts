@@ -34,7 +34,7 @@ test("a malformed Apple Music key does not hide what Last.fm reports", async () 
 });
 
 test("an upstream that refuses the request is named in the logs, with the reason", async () => {
-  const warn = spyOn(console, "warn").mockImplementation(() => null);
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
   const object = nowPlaying(lastfmEnv, { lastfm: failing(401) });
 
   const message = await object.pollAt(NOON);

@@ -51,10 +51,12 @@ export type Manifest = typeof Manifest.Type;
 export type VariantKind = keyof Manifest;
 export type DerivativeKind = Exclude<VariantKind, "original">;
 
-// SAFETY: a Struct's field names are exactly the keys of its Type, which VariantKind names.
-export const variantKinds = Object.keys(
-  Manifest.fields
-) as readonly VariantKind[];
+export const variantKinds = [
+  "original",
+  "w480",
+  "w1200",
+  "w2400",
+] as const satisfies readonly VariantKind[];
 export const VariantKindSchema = Schema.Literals(variantKinds);
 
 export const isDerivativeKind = (kind: VariantKind): kind is DerivativeKind =>
@@ -196,7 +198,13 @@ export const normalizeTagLabel = (label: string): string =>
 export const tagKey = (label: string): string =>
   normalizeTagLabel(label).toLowerCase();
 
-const labelLength = (label: string) => [...normalizeTagLabel(label)].length;
+const labelLength = (label: string) => {
+  let count = 0;
+  for (const _codePoint of normalizeTagLabel(label)) {
+    count += 1;
+  }
+  return count;
+};
 
 /** A label the owner sends. The Worker keeps it normalized; one with no words, or too long, is refused. */
 export const TagLabel = Schema.String.check(
@@ -303,46 +311,51 @@ export const Problem = Schema.Union([
 ]);
 export type Problem = typeof Problem.Type;
 
-export class PhotoNotFound extends Schema.TaggedError<PhotoNotFound>()(
-  "PhotoNotFound",
-  { photoId: PhotoId },
-  { httpApiStatus: 404 }
-) {}
+export class PhotoNotFound extends Schema.TaggedError<
+  PhotoNotFound,
+  { readonly brand: unique symbol }
+>()("PhotoNotFound", { photoId: PhotoId }, { httpApiStatus: 404 }) {}
 
-export class TagNotFound extends Schema.TaggedError<TagNotFound>()(
-  "TagNotFound",
-  { tagIds: Schema.Array(TagId) },
-  { httpApiStatus: 404 }
-) {}
+export class TagNotFound extends Schema.TaggedError<
+  TagNotFound,
+  { readonly brand: unique symbol }
+>()("TagNotFound", { tagIds: Schema.Array(TagId) }, { httpApiStatus: 404 }) {}
 
-export class AlbumNotFound extends Schema.TaggedError<AlbumNotFound>()(
-  "AlbumNotFound",
-  { albumId: AlbumId },
-  { httpApiStatus: 404 }
-) {}
+export class AlbumNotFound extends Schema.TaggedError<
+  AlbumNotFound,
+  { readonly brand: unique symbol }
+>()("AlbumNotFound", { albumId: AlbumId }, { httpApiStatus: 404 }) {}
 
 /** Another album has this title, matched as tags match. */
-export class AlbumTitleTaken extends Schema.TaggedError<AlbumTitleTaken>()(
-  "AlbumTitleTaken",
-  { albumId: AlbumId },
-  { httpApiStatus: 409 }
-) {}
+export class AlbumTitleTaken extends Schema.TaggedError<
+  AlbumTitleTaken,
+  { readonly brand: unique symbol }
+>()("AlbumTitleTaken", { albumId: AlbumId }, { httpApiStatus: 409 }) {}
 
-export class AlbumPhotoAlreadyMember extends Schema.TaggedError<AlbumPhotoAlreadyMember>()(
+export class AlbumPhotoAlreadyMember extends Schema.TaggedError<
+  AlbumPhotoAlreadyMember,
+  { readonly brand: unique symbol }
+>()(
   "AlbumPhotoAlreadyMember",
   { albumId: AlbumId, photoId: PhotoId },
   { httpApiStatus: 409 }
 ) {}
 
 /** The album holds its most photos already. */
-export class AlbumFull extends Schema.TaggedError<AlbumFull>()(
+export class AlbumFull extends Schema.TaggedError<
+  AlbumFull,
+  { readonly brand: unique symbol }
+>()(
   "AlbumFull",
   { albumId: AlbumId, limit: Schema.Int },
   { httpApiStatus: 409 }
 ) {}
 
 /** An order that names a photo the album lacks, leaves one out, or names one twice. */
-export class AlbumOrderMismatch extends Schema.TaggedError<AlbumOrderMismatch>()(
+export class AlbumOrderMismatch extends Schema.TaggedError<
+  AlbumOrderMismatch,
+  { readonly brand: unique symbol }
+>()(
   "AlbumOrderMismatch",
   {
     albumId: AlbumId,
@@ -353,43 +366,48 @@ export class AlbumOrderMismatch extends Schema.TaggedError<AlbumOrderMismatch>()
   { httpApiStatus: 422 }
 ) {}
 
-export class PhotoManifestConflict extends Schema.TaggedError<PhotoManifestConflict>()(
-  "PhotoManifestConflict",
-  { photoId: PhotoId },
-  { httpApiStatus: 409 }
-) {}
+export class PhotoManifestConflict extends Schema.TaggedError<
+  PhotoManifestConflict,
+  { readonly brand: unique symbol }
+>()("PhotoManifestConflict", { photoId: PhotoId }, { httpApiStatus: 409 }) {}
 
-export class PhotoNotDraft extends Schema.TaggedError<PhotoNotDraft>()(
-  "PhotoNotDraft",
-  { photoId: PhotoId },
-  { httpApiStatus: 409 }
-) {}
+export class PhotoNotDraft extends Schema.TaggedError<
+  PhotoNotDraft,
+  { readonly brand: unique symbol }
+>()("PhotoNotDraft", { photoId: PhotoId }, { httpApiStatus: 409 }) {}
 
-export class PhotoAlreadyDraft extends Schema.TaggedError<PhotoAlreadyDraft>()(
-  "PhotoAlreadyDraft",
-  { photoId: PhotoId },
-  { httpApiStatus: 409 }
-) {}
+export class PhotoAlreadyDraft extends Schema.TaggedError<
+  PhotoAlreadyDraft,
+  { readonly brand: unique symbol }
+>()("PhotoAlreadyDraft", { photoId: PhotoId }, { httpApiStatus: 409 }) {}
 
-export class LengthMismatch extends Schema.TaggedError<LengthMismatch>()(
+export class LengthMismatch extends Schema.TaggedError<
+  LengthMismatch,
+  { readonly brand: unique symbol }
+>()(
   "LengthMismatch",
   { expected: ByteCount, kind: VariantKindSchema, received: Schema.Int },
   { httpApiStatus: 422 }
 ) {}
 
-export class HashMismatch extends Schema.TaggedError<HashMismatch>()(
-  "HashMismatch",
-  { kind: VariantKindSchema },
-  { httpApiStatus: 422 }
-) {}
+export class HashMismatch extends Schema.TaggedError<
+  HashMismatch,
+  { readonly brand: unique symbol }
+>()("HashMismatch", { kind: VariantKindSchema }, { httpApiStatus: 422 }) {}
 
-export class FinalizeRejected extends Schema.TaggedError<FinalizeRejected>()(
+export class FinalizeRejected extends Schema.TaggedError<
+  FinalizeRejected,
+  { readonly brand: unique symbol }
+>()(
   "FinalizeRejected",
   { photoId: PhotoId, problems: Schema.NonEmptyArray(Problem) },
   { httpApiStatus: 422 }
 ) {}
 
-export class StorageUnavailable extends Schema.TaggedError<StorageUnavailable>()(
+export class StorageUnavailable extends Schema.TaggedError<
+  StorageUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "StorageUnavailable",
   { operation: Schema.String },
   { httpApiStatus: 503 }

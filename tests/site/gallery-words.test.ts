@@ -30,7 +30,7 @@ const part = (dialog: ReturnType<typeof viewer>, selector: string) => {
     throw new Error(`The larger view has no ${selector}.`);
   }
   if (!(element instanceof HTMLElement)) {
-    throw new Error(`${selector} is not an HTML element.`);
+    throw new TypeError(`${selector} is not an HTML element.`);
   }
   return element;
 };

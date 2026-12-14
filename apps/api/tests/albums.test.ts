@@ -102,6 +102,7 @@ it.effect(
         a,
         d,
       ]);
+      return yield* Effect.void;
     }).pipe(Effect.provide(harness().layer))
 );
 
@@ -132,6 +133,7 @@ it.effect(
         ...rest,
         middle,
       ]);
+      return yield* Effect.void;
     }).pipe(Effect.provide(harness().layer))
 );
 
@@ -166,6 +168,7 @@ it.effect(
         missing: [],
       });
       expect((yield* albums.get(album.id)).photoIds).toEqual([a, b]);
+      return yield* Effect.void;
     }).pipe(Effect.provide(harness().layer))
 );
 
@@ -177,12 +180,12 @@ it.effect("refuses an unknown album or photo", () =>
     const missingAlbum = AlbumId.make(999);
     const missingPhoto = PhotoId.make("f".repeat(64));
 
-    const calls: Effect.Effect<unknown, { readonly _tag: string }>[] = [
-      albums.get(missingAlbum),
-      albums.rename(missingAlbum, "x"),
-      albums.add(missingAlbum, photoId),
-      albums.drop(missingAlbum, photoId),
-      albums.order(missingAlbum, []),
+    const calls: Effect.Effect<void, { readonly _tag: string }>[] = [
+      Effect.asVoid(albums.get(missingAlbum)),
+      Effect.asVoid(albums.rename(missingAlbum, "x")),
+      Effect.asVoid(albums.add(missingAlbum, photoId)),
+      Effect.asVoid(albums.drop(missingAlbum, photoId)),
+      Effect.asVoid(albums.order(missingAlbum, [])),
     ];
     for (const call of calls) {
       expect(yield* Effect.flip(call)).toMatchObject({
@@ -236,6 +239,7 @@ it.effect(
       expect(index.lists[albumListKey(open.id)]?.photoCount).toBe(1);
       expect(JSON.stringify(index)).not.toContain(hidden);
       expect(JSON.stringify(index)).not.toContain("secret");
+      return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
 );
@@ -301,6 +305,7 @@ it.effect(
           key.startsWith("v2/albums/")
         )
       ).toEqual([]);
+      return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
 );
@@ -314,7 +319,7 @@ interface RetryCase {
     albumId: AlbumId,
     a: PhotoId,
     b: PhotoId
-  ) => Effect.Effect<unknown, { readonly _tag: string }, Albums>;
+  ) => Effect.Effect<void, { readonly _tag: string }, Albums>;
   /** The album's public list after the change, or null when the album leaves the gallery. */
   readonly expected: (a: PhotoId, b: PhotoId) => readonly PhotoId[] | null;
   readonly title: string;
@@ -324,7 +329,8 @@ interface RetryCase {
 
 const retryCases: readonly RetryCase[] = [
   {
-    change: (albumId, _a, b) => Albums.use((albums) => albums.add(albumId, b)),
+    change: (albumId, _a, b) =>
+      Albums.use((albums) => Effect.asVoid(albums.add(albumId, b))),
     expected: (a, b) => [a, b],
     name: "add",
     repeatAnswers: "AlbumPhotoAlreadyMember",
@@ -332,7 +338,8 @@ const retryCases: readonly RetryCase[] = [
     withB: false,
   },
   {
-    change: (albumId, _a, b) => Albums.use((albums) => albums.drop(albumId, b)),
+    change: (albumId, _a, b) =>
+      Albums.use((albums) => Effect.asVoid(albums.drop(albumId, b))),
     expected: (a) => [a],
     name: "drop",
     title: "Coast",
@@ -347,7 +354,7 @@ const retryCases: readonly RetryCase[] = [
   },
   {
     change: (albumId) =>
-      Albums.use((albums) => albums.rename(albumId, "Shore")),
+      Albums.use((albums) => Effect.asVoid(albums.rename(albumId, "Shore"))),
     expected: (a, b) => [a, b],
     name: "rename",
     title: "Shore",
@@ -355,7 +362,7 @@ const retryCases: readonly RetryCase[] = [
   },
   {
     change: (albumId, a, b) =>
-      Albums.use((albums) => albums.order(albumId, [b, a])),
+      Albums.use((albums) => Effect.asVoid(albums.order(albumId, [b, a]))),
     expected: (a, b) => [b, a],
     name: "order",
     title: "Coast",
@@ -390,19 +397,18 @@ for (const retry of retryCases) {
 
         // The retry repeats a change D1 already holds, and answers as any repeat does.
         const again = retry.change(album.id, a, b);
-        if (retry.repeatAnswers === undefined) {
-          yield* again;
-        } else {
-          expect(yield* Effect.flip(again)).toMatchObject({
-            _tag: retry.repeatAnswers,
-          });
-        }
+        const repeatTag = yield* Effect.match(again, {
+          onFailure: (error) => error._tag,
+          onSuccess: () => null,
+        });
+        expect(repeatTag).toBe(retry.repeatAnswers ?? null);
 
         const expected = retry.expected(a, b);
         expect(yield* listedIn(list)).toEqual(expected);
-        if (expected !== null) {
-          expect((yield* readIndex).lists[list]?.title).toBe(retry.title);
-        }
+        expect((yield* readIndex).lists[list]?.title).toBe(
+          expected === null ? undefined : retry.title
+        );
+        return yield* Effect.void;
       }).pipe(Effect.provide(layer));
     }
   );
@@ -462,6 +468,7 @@ it.effect(
       expect((yield* albums.get(album.id)).photoIds).toHaveLength(
         ALBUM_PHOTO_LIMIT
       );
+      return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
 );

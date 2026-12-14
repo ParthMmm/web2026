@@ -95,4 +95,4 @@ export const validBodies = (seed = 0): Bodies => ({
   w480: webp("VP8 ", ...EDGES.w480),
 });
 
-export const fixture = () => declare(validBodies());
+export const fixture = declare(validBodies());

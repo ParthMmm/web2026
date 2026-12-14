@@ -138,10 +138,11 @@ const SEEDS: Seed[] = [
 const sha256 = (data: string | Uint8Array): string =>
   createHash("sha256").update(data).digest("hex");
 
-const drawing = (seed: Seed): Buffer => {
+const drawing = (seed: Seed): Uint8Array => {
   const { width, height, hues } = seed;
   const [sky, ground] = hues;
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+  return new TextEncoder().encode(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="hsl(${sky} 55% 78%)"/>
@@ -151,7 +152,8 @@ const drawing = (seed: Seed): Buffer => {
   <rect width="100%" height="100%" fill="url(#sky)"/>
   <circle cx="${width * 0.68}" cy="${height * 0.42}" r="${Math.min(width, height) * 0.12}" fill="hsl(45 80% 90%)"/>
   <rect y="${height * 0.62}" width="100%" height="${height * 0.38}" fill="hsl(${ground} 35% 28%)"/>
-</svg>`);
+</svg>`
+  );
 };
 
 rmSync(OUT, { force: true, recursive: true });

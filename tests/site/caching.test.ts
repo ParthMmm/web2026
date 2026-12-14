@@ -35,7 +35,7 @@ test("the host caches content-hashed files for a year without revalidating", () 
     headersFor(path.join(dir, "_headers"), "/_astro/*").get("cache-control") ??
     "";
   const maxAge = Number(
-    cacheControl.match(/max-age=(?<seconds>\d+)/u)?.groups?.seconds
+    /max-age=(?<seconds>\d+)/u.exec(cacheControl)?.groups?.seconds
   );
 
   expect(cacheControl).toContain("immutable");

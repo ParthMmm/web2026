@@ -6,7 +6,7 @@ import { OwnerAuth, Unauthorized } from "./contract.ts";
 const encode = (text: string) => new TextEncoder().encode(text);
 
 // Digests have one fixed length, so the constant-time compare never leaks the token's length.
-export const ownerTokenAuth = (token: Redacted.Redacted<string>) =>
+export const ownerTokenAuth = (token: Redacted.Redacted) =>
   Layer.effect(
     OwnerAuth,
     Effect.gen(function* buildOwnerAuth() {

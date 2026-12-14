@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import path from "node:path";
 
+import { Schema } from "effect";
+
 import { aspectRatio, firstRowCount } from "../../src/lib/gallery";
 import { createFeed } from "../../src/lib/gallery-feed";
 import type { GallerySource } from "../../src/lib/gallery-feed";
@@ -44,7 +46,44 @@ const fixtureSource = (list: ListKey): GallerySource & { reads: string[] } => {
   };
 };
 
-const readIndex = () => Bun.file(path.join(FIXTURE, "v2/index.json")).json();
+const FixtureCover = Schema.Struct({
+  height: Schema.Number,
+  path: Schema.String,
+  width: Schema.Number,
+});
+
+const FixtureList = Schema.Struct({
+  pageCount: Schema.Number,
+  pageSize: Schema.Number,
+  pages: Schema.Array(Schema.String),
+  photoCount: Schema.Number,
+});
+
+const FixtureAlbumList = Schema.Struct({
+  cover: FixtureCover,
+  pageCount: Schema.Number,
+  pageSize: Schema.Number,
+  pages: Schema.Array(Schema.String),
+  photoCount: Schema.Number,
+  title: Schema.String,
+});
+
+const FixtureIndex = Schema.Struct({
+  generatedAt: Schema.String,
+  lists: Schema.StructWithRest(
+    Schema.Struct({
+      "albums/4": FixtureAlbumList,
+      all: FixtureList,
+    }),
+    [Schema.Record(Schema.String, Schema.Json)]
+  ),
+  version: Schema.Number,
+});
+
+const readIndex = async () =>
+  Schema.decodeSync(Schema.fromJsonString(FixtureIndex))(
+    await Bun.file(path.join(FIXTURE, "v2/index.json")).text()
+  );
 
 /** Loads every page of `list`, as the page does while the reader scrolls. */
 const loadAll = async (list: ListKey) => {

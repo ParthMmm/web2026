@@ -61,7 +61,7 @@ export class Publishing extends Context.Service<
       const privateBlobs = yield* Blobs;
       const publicBlobs = yield* PublicBlobs;
       const ledger = yield* makeLedger;
-      const writeGallery = yield* makeGalleryWriter;
+      const { write: writeGallery } = yield* makeGalleryWriter;
 
       const requireFinalized = Effect.fnUntraced(function* requireFinalized(
         photoId: PhotoId
@@ -84,7 +84,7 @@ export class Publishing extends Context.Service<
             const facts = manifest[kind];
             const target = publicKey(photoId, kind, facts.sha256);
             if (yield* publicBlobs.holds(target, facts)) {
-              return;
+              return yield* Effect.void;
             }
             const source = yield* privateBlobs.read(
               finalKey(photoId, kind, facts.sha256)
@@ -95,7 +95,7 @@ export class Publishing extends Context.Service<
                 operation: "publish.read",
               });
             }
-            yield* publicBlobs
+            return yield* publicBlobs
               .put(target, source.body, facts)
               .pipe(
                 Effect.catchTag("BlobRejected", (cause) =>
@@ -131,7 +131,7 @@ export class Publishing extends Context.Service<
         Effect.gen(function* keepPublicCopies() {
           yield* copyDerivatives(photoId, manifest).pipe(storage);
           if (Option.isSome(yield* publishedRow(photoId))) {
-            return;
+            return yield* Effect.void;
           }
           yield* removePublicCopies(photoId).pipe(storage);
           const current = yield* publishedRow(photoId);
@@ -142,6 +142,7 @@ export class Publishing extends Context.Service<
               current.value.manifest
             );
           }
+          return yield* Effect.void;
         });
 
       const publish = (

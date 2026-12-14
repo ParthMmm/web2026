@@ -66,15 +66,18 @@ const bucketOf = (names: string, tags: Record<string, [string, string]>) => {
       photoCount: members.length,
     };
   };
-  const index: WireIndex = {
-    generatedAt: "2026-11-10T18:05:00.000Z",
-    lists: Object.fromEntries([
-      ["all", listOf("all", names)],
-      ...Object.entries(tags).map(([key, [label, members]]) => [
+  const entries: readonly [string, WireList][] = [
+    ["all", listOf("all", names)],
+    ...Object.entries(tags).map(
+      ([key, [label, members]]): [string, WireList] => [
         key,
         { ...listOf(key, members), label },
-      ]),
-    ]),
+      ]
+    ),
+  ];
+  const index: WireIndex = {
+    generatedAt: "2026-11-10T18:05:00.000Z",
+    lists: Object.fromEntries(entries),
     version: 2,
   };
   return { index, pages };
@@ -88,13 +91,13 @@ const sourceOf = (
 ): GallerySource & { reads: string[] } => {
   const reads: string[] = [];
   return {
-    index: () => {
+    index: async () => {
       reads.push("v2/index.json");
-      return Promise.resolve(parseIndex(index, list));
+      return await Promise.resolve(parseIndex(index, list));
     },
-    page: (path) => {
+    page: async (path) => {
       reads.push(path);
-      return Promise.resolve(parsePage(pages.get(path)));
+      return await Promise.resolve(parsePage(pages.get(path)));
     },
     reads,
   };

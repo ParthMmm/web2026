@@ -52,9 +52,9 @@ export const createFeed = (source: GallerySource): Feed => {
     return parsed !== null;
   };
 
-  const readPage = (number: number): Promise<Photo[] | null> => {
+  const readPage = async (number: number): Promise<Photo[] | null> => {
     const path = index.pages[number];
-    return path === undefined ? Promise.resolve(null) : source.page(path);
+    return path === undefined ? null : await source.page(path);
   };
 
   const add = (page: readonly Photo[]): Photo[] => {
@@ -125,7 +125,7 @@ export const createFeed = (source: GallerySource): Feed => {
     return addAfterShown(pages);
   };
 
-  const more = (): Promise<readonly Photo[] | null> => {
+  const more = async (): Promise<readonly Photo[] | null> => {
     loading ??= (async () => {
       try {
         return await loadNext();
@@ -133,7 +133,7 @@ export const createFeed = (source: GallerySource): Feed => {
         loading = null;
       }
     })();
-    return loading;
+    return await loading;
   };
 
   return {

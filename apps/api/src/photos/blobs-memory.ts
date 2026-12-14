@@ -96,6 +96,7 @@ export const makeMemoryBlobs = () => {
               return yield* new BlobMissing({ key: from });
             }
             objects.set(to, yield* verified(to, source.bytes, expect));
+            return yield* Effect.void;
           }),
         holds: (key, expect) =>
           fault("holds").pipe(

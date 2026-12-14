@@ -72,7 +72,7 @@ const header = () =>
   h({ color: COLOR.ink1, fontSize: 26, fontWeight: 500 }, profile.name);
 
 const headline = (card: OgCard) => {
-  if (card.quiet) {
+  if (card.quiet !== undefined && card.quiet !== "") {
     return h(
       {
         color: COLOR.ink1,
@@ -90,7 +90,7 @@ const headline = (card: OgCard) => {
 
   return h(
     { flexDirection: "column", gap: 22 },
-    card.kicker
+    card.kicker !== undefined && card.kicker !== ""
       ? h({ color: COLOR.ink3, fontSize: 28, fontWeight: 500 }, card.kicker)
       : null,
     h(
@@ -107,7 +107,7 @@ const headline = (card: OgCard) => {
         card.title
       )
     ),
-    card.description
+    card.description !== undefined && card.description !== ""
       ? h(
           {
             color: COLOR.ink3,

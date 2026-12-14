@@ -117,24 +117,24 @@ export class NowPlaying extends DurableObject<Env> {
     }
   }
 
-  private orbis(): Promise<Answer<Track>> {
+  private async orbis(): Promise<Answer<Track>> {
     const { ORBIS_API_KEY, ORBIS_API_URL, ORBIS_USERNAME } = this.env;
     if (!(ORBIS_API_KEY && ORBIS_API_URL && ORBIS_USERNAME)) {
-      return Promise.resolve(nothing);
+      return nothing;
     }
-    return readOrbis({
+    return await readOrbis({
       apiKey: ORBIS_API_KEY,
       apiUrl: ORBIS_API_URL,
       username: ORBIS_USERNAME,
     });
   }
 
-  private lastfm(): Promise<Answer<Track>> {
+  private async lastfm(): Promise<Answer<Track>> {
     const { LASTFM_API_KEY, LASTFM_USER } = this.env;
     if (!(LASTFM_API_KEY && LASTFM_USER)) {
-      return Promise.resolve(nothing);
+      return nothing;
     }
-    return readLastfm({ apiKey: LASTFM_API_KEY, user: LASTFM_USER });
+    return await readLastfm({ apiKey: LASTFM_API_KEY, user: LASTFM_USER });
   }
 
   /** The song at the top of Apple Music's history, when `observe` counts it as playing. */
@@ -188,12 +188,12 @@ export class NowPlaying extends DurableObject<Env> {
 }
 
 export default {
-  fetch(request, env) {
+  async fetch(request, env) {
     const origin = request.headers.get("origin");
     if (origin !== null && !env.ALLOWED_ORIGINS.split(",").includes(origin)) {
       return new Response("Forbidden", { status: 403 });
     }
-    return env.NOW_PLAYING.getByName(ROOM).fetch(request);
+    return await env.NOW_PLAYING.getByName(ROOM).fetch(request);
   },
   scheduled(_controller, env, ctx) {
     ctx.waitUntil(env.NOW_PLAYING.getByName(ROOM).refresh());

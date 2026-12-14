@@ -13,8 +13,8 @@ const photosPage = (galleryUrl?: string): string => {
   return page.html;
 };
 
-const sitemap = (galleryUrl?: string): Promise<string> =>
-  Bun.file(`${builtSite(galleryUrl).dir}/sitemap-0.xml`).text();
+const sitemap = async (galleryUrl?: string): Promise<string> =>
+  await Bun.file(`${builtSite(galleryUrl).dir}/sitemap-0.xml`).text();
 
 test("without a gallery address, the photos page builds, says so, and nothing points to it", async () => {
   const html = photosPage();

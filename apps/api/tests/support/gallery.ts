@@ -39,7 +39,7 @@ export const harness = () => {
     Layer.provideMerge(makeMemoryBlobs().layer),
     Layer.provideMerge(publicBlobs.publicLayer),
     Layer.provideMerge(testUploadUrls),
-    Layer.provideMerge(migratedSqlite()),
+    Layer.provideMerge(migratedSqlite),
     Layer.provideMerge(Digest.layerWebCrypto),
     Layer.provideMerge(Layer.succeed(GalleryPageSize, PAGE_SIZE))
   );
@@ -87,7 +87,7 @@ const textOf = ({ body }: BlobBody) =>
 
 export const readIndex = Effect.gen(function* readIndex() {
   const reader = yield* PublicGallery;
-  return Schema.decodeUnknownSync(Schema.fromJsonString(GalleryIndex))(
+  return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(GalleryIndex))(
     yield* textOf(yield* reader.index)
   );
 });
@@ -112,9 +112,9 @@ export const listedIn = (list: GalleryListKey) =>
       if (body === null) {
         return yield* Effect.die(new Error(`${path} is missing`));
       }
-      const page = Schema.decodeUnknownSync(Schema.fromJsonString(GalleryPage))(
-        yield* textOf(body)
-      );
+      const page = yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(GalleryPage)
+      )(yield* textOf(body));
       ids.push(...page.photos.map((photo) => photo.id));
     }
     return ids;

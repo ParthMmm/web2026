@@ -28,7 +28,7 @@ const harness = () => {
   const layer = Photos.layer.pipe(
     Layer.provideMerge(blobs.layer),
     Layer.provideMerge(testUploadUrls),
-    Layer.provideMerge(migratedSqlite()),
+    Layer.provideMerge(migratedSqlite),
     Layer.provideMerge(Digest.layerWebCrypto)
   );
   return { ...blobs, layer };
@@ -79,7 +79,7 @@ it.effect(
     const { layer, objects } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
 
       const begun = yield* photos.begin(manifest);
       expect(begun).toMatchObject({
@@ -108,7 +108,7 @@ it.effect(
     const { layer, objects } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
 
       const tampered = Uint8Array.from(bodies.original);
@@ -135,7 +135,7 @@ it.effect(
     const { layer, objects } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
 
       const failure = yield* photos
@@ -164,7 +164,7 @@ it.effect(
     const { layer, objects } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
 
       const failure = yield* photos
@@ -192,17 +192,17 @@ it.effect(
     const { layer } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, photoId } = yield* fixture();
+      const { bodies, photoId } = yield* fixture;
       const store = photos.store({
         body: Stream.make(bodies.original),
         contentLength: bodies.original.length,
         kind: "original",
         photoId,
       });
-      const calls: readonly Effect.Effect<unknown, unknown>[] = [
-        store,
-        photos.get(photoId),
-        photos.finalize(photoId),
+      const calls: readonly Effect.Effect<void, { readonly _tag: string }>[] = [
+        Effect.asVoid(store),
+        Effect.asVoid(photos.get(photoId)),
+        Effect.asVoid(photos.finalize(photoId)),
       ];
       for (const call of calls) {
         expect(yield* Effect.flip(call)).toMatchObject({
@@ -218,7 +218,7 @@ it.effect("store answers PhotoAlreadyDraft after finalize", () => {
   const { layer } = harness();
   return Effect.gen(function* run() {
     const photos = yield* Photos;
-    const { bodies, manifest, photoId } = yield* fixture();
+    const { bodies, manifest, photoId } = yield* fixture;
     yield* photos.begin(manifest);
     yield* uploadAll(photoId, bodies);
     yield* photos.finalize(photoId);
@@ -236,7 +236,7 @@ it.effect(
     const { layer } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
       yield* uploadAll(photoId, bodies, ["original", "w1200"]);
 
@@ -302,7 +302,7 @@ it.effect(
   () => {
     const { faults, layer, objects } = harness();
     return Effect.gen(function* run() {
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* Photos.use((photos) => photos.begin(manifest));
       yield* uploadAll(photoId, bodies);
       for (const staged of keysUnder(objects, `staging/${photoId}/w1200-`)) {
@@ -325,7 +325,7 @@ it.effect(
     const { layer } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const first = yield* fixture();
+      const first = yield* fixture;
       yield* photos.begin(first.manifest);
       yield* uploadAll(first.photoId, first.bodies);
 
@@ -350,7 +350,7 @@ it.effect(
     const { layer, objects } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const first = yield* fixture();
+      const first = yield* fixture;
       yield* photos.begin(first.manifest);
       yield* uploadAll(first.photoId, first.bodies);
       yield* photos.finalize(first.photoId);
@@ -390,7 +390,7 @@ it.effect(
     const { faults, layer, objects } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const first = yield* fixture();
+      const first = yield* fixture;
       yield* photos.begin(first.manifest);
       yield* uploadAll(first.photoId, first.bodies);
       yield* photos.finalize(first.photoId);
@@ -422,7 +422,7 @@ it.effect(
     const { faults, layer, objects } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
       yield* uploadAll(photoId, bodies);
 
@@ -446,7 +446,7 @@ it.effect(
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const sql = yield* SqlClient.SqlClient;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
       yield* uploadAll(photoId, bodies);
 
@@ -473,7 +473,7 @@ it.effect(
     const { faults, layer } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
       faults.failNext("put");
       const failure = yield* Effect.flip(
@@ -498,7 +498,7 @@ it.effect(
     const { faults, layer, objects } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
       yield* uploadAll(photoId, bodies);
       faults.beforeNext(
@@ -518,7 +518,7 @@ it.effect(
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const sql = yield* SqlClient.SqlClient;
-      const first = yield* fixture();
+      const first = yield* fixture;
       yield* photos.begin(first.manifest);
       yield* uploadAll(first.photoId, first.bodies);
       yield* sql.unsafe(
@@ -548,7 +548,7 @@ it.effect(
     const { faults, layer } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const first = yield* fixture();
+      const first = yield* fixture;
       yield* photos.begin(first.manifest);
       yield* uploadAll(first.photoId, first.bodies);
       const rerendered = yield* declare({
@@ -687,7 +687,7 @@ it.effect(
     const { layer } = harness();
     return Effect.gen(function* run() {
       const photos = yield* Photos;
-      const { manifest, photoId } = yield* fixture();
+      const { manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
 
       const upload = yield* photos.originalUpload(photoId);
@@ -732,10 +732,10 @@ it.effect(
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const blobs = yield* Blobs;
-      const { bodies, manifest, photoId } = yield* fixture();
+      const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
       const upload = yield* photos.originalUpload(photoId);
-      const signedKey = Schema.decodeSync(BlobKey)(
+      const signedKey = yield* Schema.decodeEffect(BlobKey)(
         decodeURIComponent(new URL(upload.url).pathname).slice(
           `/${TEST_S3.bucketName}/`.length
         )
@@ -768,7 +768,7 @@ it.effect("originalUpload refuses an unknown photo and one past upload", () => {
   const { layer } = harness();
   return Effect.gen(function* run() {
     const photos = yield* Photos;
-    const { bodies, manifest, photoId } = yield* fixture();
+    const { bodies, manifest, photoId } = yield* fixture;
 
     expect(
       yield* photos.originalUpload(photoId).pipe(Effect.flip)

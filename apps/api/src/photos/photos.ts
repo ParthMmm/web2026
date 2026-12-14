@@ -366,7 +366,7 @@ export class Photos extends Context.Service<
                   new LengthMismatch({ expected: facts.bytes, kind, received })
                 )
               : otherwise;
-          yield* blobs
+          return yield* blobs
             .put(stagingKey(photoId, kind, facts.sha256), metered, facts)
             .pipe(
               Effect.catchTags({

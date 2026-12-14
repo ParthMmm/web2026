@@ -180,6 +180,7 @@ it.effect(
         (key) => key.startsWith("v2/") && key !== "v2/index.json"
       );
       expect(stored.toSorted()).toEqual([...listed].toSorted());
+      return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
 );

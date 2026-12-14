@@ -60,8 +60,8 @@ export const bundle = async (
   );
 };
 
-export const bundleWorker = () =>
-  bundle({
+export const bundleWorker = async () =>
+  await bundle({
     source: makeEffectVirtualEntry(
       {},
       { name: "web2026-photos", stage: "test" }

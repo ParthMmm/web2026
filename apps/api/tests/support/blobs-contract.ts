@@ -4,13 +4,18 @@ import { Effect, Exit, Stream } from "effect";
 import { Digest } from "effect/crypto";
 
 import { BlobKey, Blobs } from "../../src/photos/blobs.ts";
+import type {
+  BlobMissing,
+  BlobRejected,
+  BlobUnavailable,
+} from "../../src/photos/blobs.ts";
 import { ByteCount, Sha256 } from "../../src/photos/domain.ts";
 
 export interface BlobsCase {
   readonly name: string;
   readonly run: (
     key: (name: string) => BlobKey
-  ) => Effect.Effect<void, unknown, Blobs>;
+  ) => Effect.Effect<void, BlobMissing | BlobRejected | BlobUnavailable, Blobs>;
 }
 
 const bytesOf = (length: number) =>
@@ -66,7 +71,7 @@ export const blobsContract: readonly BlobsCase[] = [
         };
         const failure = yield* blobs
           .put(key("b"), Stream.make(bytes), wrong)
-          .pipe(Effect.flip);
+          .pipe(Effect.flip, Effect.orDie);
         strictEqual(failure._tag, "BlobRejected");
         strictEqual(yield* blobs.range(key("b"), 0, 1), null);
       }),
@@ -124,13 +129,13 @@ export const blobsContract: readonly BlobsCase[] = [
 
         const bad = yield* blobs
           .copy(key("from"), key("to-bad"), { ...expected, sha256: WRONG_SHA })
-          .pipe(Effect.flip);
+          .pipe(Effect.flip, Effect.orDie);
         strictEqual(bad._tag, "BlobRejected");
         strictEqual(yield* blobs.range(key("to-bad"), 0, 1), null);
 
         const missing = yield* blobs
           .copy(key("absent"), key("to-2"), expected)
-          .pipe(Effect.flip);
+          .pipe(Effect.flip, Effect.orDie);
         strictEqual(missing._tag, "BlobMissing");
       }),
   },

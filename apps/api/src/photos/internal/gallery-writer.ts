@@ -97,7 +97,7 @@ const byAlbum = (
  * Writers that read one gallery version read the same records, so they name the same keys.
  */
 export const makeGalleryWriter: Effect.Effect<
-  Effect.Effect<void, StorageUnavailable>,
+  { readonly write: Effect.Effect<void, StorageUnavailable> },
   never,
   PublicBlobs | SqlClient.SqlClient | Digest.Digest
 > = Effect.gen(function* makeGalleryWriter() {
@@ -158,7 +158,8 @@ export const makeGalleryWriter: Effect.Effect<
           .filter((file) => stale.has(file.key))
           .map((file) =>
             pageFile(file.list, file.page, file.number, file.revision + 1)
-          )
+          ),
+        { concurrency: 1 }
       );
       const byPlace = new Map(
         bumped.map((file) => [`${file.list}/${file.number}`, file])
@@ -175,7 +176,10 @@ export const makeGalleryWriter: Effect.Effect<
     list: GalleryListKey,
     pages: readonly GalleryPageValue[]
   ) =>
-    Effect.all(pages.map((page, index) => pageFile(list, page, index + 1, 0)));
+    Effect.all(
+      pages.map((page, index) => pageFile(list, page, index + 1, 0)),
+      { concurrency: 1 }
+    );
 
   const listPages = (list: GalleryListKey, entries: readonly GalleryEntry[]) =>
     pageFiles(list, galleryPages(entries, pageSize));
@@ -184,15 +188,18 @@ export const makeGalleryWriter: Effect.Effect<
     const entries = yield* ledger.published;
     const tags = byTag(entries, yield* tagLedger.published);
     const albums = byAlbum(entries, yield* albumLedger.published);
-    const lists = yield* Effect.all([
-      listPages("all", entries),
-      ...tags.map(({ entries: tagged, tag }) =>
-        listPages(tagListKey(tag.id), tagged)
-      ),
-      ...albums.map(({ albumId, entries: members }) =>
-        pageFiles(albumListKey(albumId), albumPages(members, pageSize))
-      ),
-    ]);
+    const lists = yield* Effect.all(
+      [
+        listPages("all", entries),
+        ...tags.map(({ entries: tagged, tag }) =>
+          listPages(tagListKey(tag.id), tagged)
+        ),
+        ...albums.map(({ albumId, entries: members }) =>
+          pageFiles(albumListKey(albumId), albumPages(members, pageSize))
+        ),
+      ],
+      { concurrency: 1 }
+    );
     const files = yield* withoutRemovedKeys(lists.flat());
     const keysOf = (list: GalleryListKey) =>
       files.filter((file) => file.list === list).map((file) => file.key);
@@ -238,7 +245,8 @@ export const makeGalleryWriter: Effect.Effect<
     );
     const pages = files;
     const stored = (yield* Effect.all(
-      GALLERY_PAGE_PREFIXES.map((prefix) => publicBlobs.list(prefix))
+      GALLERY_PAGE_PREFIXES.map((prefix) => publicBlobs.list(prefix)),
+      { concurrency: 1 }
     )).flat();
     const storedKeys = new Set(stored);
     yield* Effect.forEach(
@@ -258,7 +266,7 @@ export const makeGalleryWriter: Effect.Effect<
     }
   });
 
-  return Effect.gen(function* writeGallery() {
+  const write = Effect.gen(function* writeGallery() {
     let written: number;
     let current: number;
     do {
@@ -272,4 +280,6 @@ export const makeGalleryWriter: Effect.Effect<
     ),
     storage
   );
+
+  return { write };
 });

@@ -12,7 +12,9 @@ beforeAll(async () => {
   workerd = await startWorkerd(await bundleWorker(), { OWNER_TOKEN: TOKEN });
 }, 120_000);
 
-afterAll(() => workerd?.dispose());
+afterAll(async () => {
+  await workerd?.dispose();
+});
 
 const UNKNOWN = `/v1/photos/${"a".repeat(64)}`;
 

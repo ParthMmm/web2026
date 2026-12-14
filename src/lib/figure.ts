@@ -23,8 +23,10 @@ const PLAYED = "figures-played";
 
 const playedFigures = (): string[] => {
   try {
-    // SAFETY: only playOnce writes this key, always as a JSON array of keys.
-    return JSON.parse(sessionStorage.getItem(PLAYED) ?? "[]") as string[];
+    const raw: unknown = JSON.parse(sessionStorage.getItem(PLAYED) ?? "[]");
+    return Array.isArray(raw)
+      ? raw.filter((item): item is string => typeof item === "string")
+      : [];
   } catch {
     return [];
   }
@@ -73,10 +75,15 @@ export const sequence = () => {
       const id = run;
       return {
         /** Resolves `true` after `ms`, or `false` once a newer run started. */
-        wait: (ms: number) =>
+        wait: async (ms: number) =>
           // oxlint-disable-next-line promise/avoid-new -- the browser has no promise form of setTimeout
-          new Promise<boolean>((resolve) => {
-            setTimeout(() => resolve(id === run), reducedMotion() ? 0 : ms);
+          await new Promise<boolean>((resolve) => {
+            setTimeout(
+              () => {
+                resolve(id === run);
+              },
+              reducedMotion() ? 0 : ms
+            );
           }),
       };
     },

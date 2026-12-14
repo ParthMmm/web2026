@@ -1,3 +1,4 @@
+/// <reference types="bun" />
 /**
  * Signs in to Apple Music once and prints the Music User Token for
  * APPLE_MUSIC_USER_TOKEN. Apple expires it after about six months; run this again then.
@@ -10,7 +11,7 @@ const PORT = 4399;
 
 const required = (name: string): string => {
   const value = process.env[name];
-  if (!value) {
+  if (value === undefined || value === "") {
     throw new Error(`Set ${name} in .env first.`);
   }
   return value;
@@ -55,7 +56,9 @@ const server = Bun.serve({
       process.stdout.write(
         `\nAPPLE_MUSIC_USER_TOKEN=${await request.text()}\n`
       );
-      setTimeout(() => server.stop(), 100);
+      setTimeout(() => {
+        void server.stop();
+      }, 100);
       return new Response("ok");
     }
     return new Response(page, {

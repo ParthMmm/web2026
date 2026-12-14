@@ -60,7 +60,7 @@ export class Tags extends Context.Service<
     Effect.gen(function* buildTags() {
       const ledger = yield* makeLedger;
       const tagLedger = yield* makeTagLedger;
-      const writeGallery = yield* makeGalleryWriter;
+      const { write: writeGallery } = yield* makeGalleryWriter;
 
       const requirePhoto = Effect.fnUntraced(function* requirePhoto(
         photoId: PhotoId

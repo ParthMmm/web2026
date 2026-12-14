@@ -50,7 +50,7 @@ export const standings = (
   const matches = [...played];
   for (const [table, winner] of winners.entries()) {
     const pair = pairings[table];
-    if (winner && pair) {
+    if (winner !== undefined && pair !== undefined) {
       matches.push([winner, pair[0] === winner ? pair[1] : pair[0]]);
     }
   }
@@ -90,10 +90,10 @@ const UINT32_RANGE = 2 ** 32;
 
 /** A familiar-style 5×5 pixel sprite, mirrored, seeded from the name. */
 export const sprite = (name: string): boolean[] => {
-  let seed = [...name].reduce(
-    (hash, char) => (hash * 31 + (char.codePointAt(0) ?? 0)) % UINT32_RANGE,
-    7
-  );
+  let seed = 7;
+  for (const char of name) {
+    seed = (seed * 31 + (char.codePointAt(0) ?? 0)) % UINT32_RANGE;
+  }
   const half: boolean[] = [];
   for (let i = 0; i < 15; i += 1) {
     seed = (seed * 1_103_515_245 + 12_345) % UINT32_RANGE;

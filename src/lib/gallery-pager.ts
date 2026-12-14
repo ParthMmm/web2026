@@ -70,6 +70,8 @@ export const createPager = <T>({
       }
       return started;
     },
-    stop: () => watcher?.stop(),
+    stop: () => {
+      watcher?.stop();
+    },
   };
 };
