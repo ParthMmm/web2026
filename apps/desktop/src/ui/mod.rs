@@ -74,10 +74,7 @@ pub fn run(library_root: PathBuf, inputs: Vec<PathBuf>) {
         // drawing mid-run.
         app = app
             .open_inactive()
-            .window_options(WindowOptions {
-                always_on_top: true,
-                ..WindowOptions::default()
-            })
+            .window_options(WindowOptions::default().always_on_top(true))
             .macos_window(
                 MacWindowOptions::default()
                     .nonactivating_panel(true)

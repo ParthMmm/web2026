@@ -18,4 +18,4 @@ A local macOS photo library, drawn with [Rune](https://github.com/anomalyco/rune
 
 ## Bumping Rune
 
-Change the rev in `Cargo.toml` and copy Rune's `[patch.crates-io]` list at that rev, then run `cargo update -p rune -p rune-kit` and `scripts/rune-pins` until it passes; its header says why. Read the golden diff against Rune's `CHANGELOG.md` before you rewrite it.
+Change the rev in `Cargo.toml` and copy Rune's `[patch.crates-io]` list at that rev (Rune has none since `c0929cf`, so neither does this app), then run `cargo update -p rune -p rune-kit` and `scripts/rune-pins` until it passes; its header says why. Read the golden diff against Rune's changelog (`CHANGELOG.md` and the fragments in `changelog/unreleased/`) before you rewrite it.

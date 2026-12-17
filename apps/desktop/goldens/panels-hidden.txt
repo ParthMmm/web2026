@@ -6,7 +6,7 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
    title	group	title	-	-	-	128,12.6,96,18.8	#00000000	-	1.00
     #0	text	-	-	All photos	-	128,12.6,73.6,18.8	#00000000	#edededff	1.00
     photo-count	text	photo-count	-	24	-	209.6,14.5,14.4,15	#00000000	#7f7f7fff	1.00
-   #2	group	-	-	-	-	224,22,650.5,0	#00000000	-	1.00
+   #2	group	-	-	-	-	224,22,650.4,0	#00000000	-	1.00
    title-bar-commands	group	title-bar-commands	-	-	-	874.5,10,315.5,24	#00000000	-	1.00
     zoom	group	zoom	-	-	-	874.5,10,132,24	#00000000	-	1.00
      zoom-out	button	zoom-out	Smaller photos (⌘−)	-	Smaller photos (⌘−)	874.5,12,20,20	#00000000	-	1.00

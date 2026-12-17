@@ -169,13 +169,13 @@ fn tile(s: &Gallery, photo: &GalleryPhoto, look: &Look, layout: GridLayout) -> E
         .role("button")
         .label(photo.record.file_name())
         .checked(selected)
-        .on_press_tx(move |s: &mut Gallery, tx: &mut Tx| {
+        .on_press(move |s: &mut Gallery, tx: &mut Tx| {
             if s.benchmark.is_none() {
                 let mods = tx.mods();
                 s.click(&id, mods, tx);
             }
         })
-        .on_double_press_tx(move |s: &mut Gallery, tx: &mut Tx| {
+        .on_double_press(move |s: &mut Gallery, tx: &mut Tx| {
             if s.focus() != Some(&open) {
                 s.click(&open, Mods::default(), tx);
             }
