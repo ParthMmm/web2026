@@ -49,11 +49,16 @@ jobs:
         env:
           CELLAR: ${{ steps.vips-deps.outputs.cellar }}
         run: |
+          # Link first: the keg's own libraries are linked through $prefix/opt/vips. otool -L
+          # prints each file's name, then one tab-indented line for each library it links.
           prefix=$(brew --prefix)
+          linked=false
+          brew link vips && linked=true
           missing=$(find "$CELLAR" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) \
-            -exec otool -L {} + 2>/dev/null | awk -v p="$prefix/" 'index($1, p) == 1 { print $1 }' |
+            -exec otool -L {} + 2>/dev/null |
+            awk -v p="$prefix/" '/^\t/ && index($1, p) == 1 { print $1 }' |
             sort -u | while read -r lib; do [ -e "$lib" ] || echo "$lib"; done)
-          if [ -n "$missing" ] || ! brew link vips || ! vips --version; then
+          if [ "$linked" != true ] || [ -n "$missing" ] || ! vips --version; then
             echo "The cached keg links libraries that are gone or does not run; building it:"
             echo "$missing"
             brew unlink vips || true
