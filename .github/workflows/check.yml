@@ -17,7 +17,7 @@ jobs:
           bun-version: "1.4.1"
       - uses: actions/setup-node@v4
         with:
-          node-version: "26.13.1"
+          node-version: "26.15.1"
       - run: node --version
       - run: bun install --frozen-lockfile
       - run: bun run check
