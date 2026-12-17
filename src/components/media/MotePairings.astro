@@ -6,44 +6,47 @@ const table = standings([]);
 
 /* Each player's familiar takes its own hue, like a realm colour. */
 const hue = (name: string): number =>
-	[...name].reduce((sum, char) => sum + (char.codePointAt(0) ?? 0) * 37, 0) % 360;
+  [...name].reduce((sum, char) => sum + (char.codePointAt(0) ?? 0) * 37, 0) %
+  360;
 ---
 
 <figure class="panel" data-mote>
   <div class="cols">
     <div class="col">
       <p class="cap">
-        Round {round.number} · <span class="clock" data-clock>{round.remaining}</span> on every screen
+        Round {round.number} ·{" "}
+        <span class="clock" data-clock>
+          {round.remaining}
+        </span>{" "}
+        on every screen
       </p>
       <ul class="pairings">
-        {
-          pairings.map(([a, b], index) => (
-            <li>
-              <span class="table">{index + 1}</span>
-              <span class="match">
-                <button
-                  type="button"
-                  data-table={index}
-                  data-player={a}
-                  aria-label={`${a} wins table ${index + 1}`}
-                  aria-pressed="false"
-                >
-                  {a}
-                </button>
-                <span class="vs">vs</span>
-                <button
-                  type="button"
-                  data-table={index}
-                  data-player={b}
-                  aria-label={`${b} wins table ${index + 1}`}
-                  aria-pressed="false"
-                >
-                  {b}
-                </button>
-              </span>
-            </li>
-          ))
-        }
+        {pairings.map(([a, b], index) => (
+          <li>
+            <span class="table">{index + 1}</span>
+            <span class="match">
+              <button
+                type="button"
+                data-table={index}
+                data-player={a}
+                aria-label={`${a} wins table ${index + 1}`}
+                aria-pressed="false"
+              >
+                {a}
+              </button>
+              <span class="vs">vs</span>
+              <button
+                type="button"
+                data-table={index}
+                data-player={b}
+                aria-label={`${b} wins table ${index + 1}`}
+                aria-pressed="false"
+              >
+                {b}
+              </button>
+            </span>
+          </li>
+        ))}
       </ul>
       <p class="hint">Tap a player to report their win.</p>
       <p class="sr-only" role="status" data-announce></p>
@@ -59,31 +62,37 @@ const hue = (name: string): number =>
           </tr>
         </thead>
         <tbody data-standings>
-          {
-            table.map((s) => (
-              <tr data-name={s.name}>
-                <td class="player">
-                  <svg
-                    class="familiar"
-                    viewBox="0 0 5 5"
-                    aria-hidden="true"
-                    style={`--hue: ${hue(s.name)}`}
-                  >
-                    {sprite(s.name).map(
-                      (on, i) => on && <rect x={i % 5} y={Math.floor(i / 5)} width="1" height="1" />,
-                    )}
-                  </svg>
-                  {s.name}
-                </td>
-                <td class="num" data-points>
-                  {s.points}
-                </td>
-                <td class="num quiet" data-omw>
-                  {percent(s.omw)}
-                </td>
-              </tr>
-            ))
-          }
+          {table.map((s) => (
+            <tr data-name={s.name}>
+              <td class="player">
+                <svg
+                  class="familiar"
+                  viewBox="0 0 5 5"
+                  aria-hidden="true"
+                  style={`--hue: ${hue(s.name)}`}
+                >
+                  {sprite(s.name).map(
+                    (on, i) =>
+                      on && (
+                        <rect
+                          x={i % 5}
+                          y={Math.floor(i / 5)}
+                          width="1"
+                          height="1"
+                        />
+                      )
+                  )}
+                </svg>
+                {s.name}
+              </td>
+              <td class="num" data-points>
+                {s.points}
+              </td>
+              <td class="num quiet" data-omw>
+                {percent(s.omw)}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -99,7 +108,11 @@ const hue = (name: string): number =>
     const body = root.querySelector<HTMLElement>("[data-standings]");
     const announce = root.querySelector<HTMLElement>("[data-announce]");
     const clock = root.querySelector<HTMLElement>("[data-clock]");
-    const buttons = [...root.querySelectorAll<HTMLButtonElement>("button[data-player]")];
+
+    const buttons = [
+      ...root.querySelectorAll<HTMLButtonElement>("button[data-player]"),
+    ];
+
     if (!body || !clock) {
       continue;
     }
@@ -109,12 +122,19 @@ const hue = (name: string): number =>
     const render = () => {
       for (const button of buttons) {
         const winner = winners[Number(button.dataset.table)];
-        button.setAttribute("aria-pressed", String(winner === button.dataset.player));
-        button.toggleAttribute("data-lost", winner !== undefined && winner !== button.dataset.player);
+        button.setAttribute(
+          "aria-pressed",
+          String(winner === button.dataset.player)
+        );
+        button.toggleAttribute(
+          "data-lost",
+          winner !== undefined && winner !== button.dataset.player
+        );
       }
 
       const table = standings(winners);
       const [leader] = table;
+
       if (announce && leader) {
         announce.textContent = `Standings updated. ${leader.name} leads with ${leader.points} points.`;
       }
@@ -123,11 +143,14 @@ const hue = (name: string): number =>
       flip(rows, () => {
         for (const standing of table) {
           const row = rows.find((r) => r.dataset.name === standing.name);
+
           if (!row) {
             continue;
           }
+
           const points = row.querySelector<HTMLElement>("[data-points]");
           const omw = row.querySelector<HTMLElement>("[data-omw]");
+
           for (const [cell, text] of [
             [points, String(standing.points)],
             [omw, percent(standing.omw)],
@@ -139,6 +162,7 @@ const hue = (name: string): number =>
               cell.classList.add("changed");
             }
           }
+
           body.append(row);
         }
       });
@@ -154,11 +178,15 @@ const hue = (name: string): number =>
     }
 
     /* The round clock counts down in real time while the figure is on screen. */
-    const [minutes = 0, seconds = 0] = (clock.textContent ?? "").split(":").map(Number);
+    const [minutes = 0, seconds = 0] = (clock.textContent ?? "")
+      .split(":")
+      .map(Number);
+
     let remaining = minutes * 60 + seconds;
     let timer: ReturnType<typeof setInterval> | undefined;
     onVisibility(root, (visible) => {
       clearInterval(timer);
+
       if (visible) {
         timer = setInterval(() => {
           remaining = Math.max(remaining - 1, 0);

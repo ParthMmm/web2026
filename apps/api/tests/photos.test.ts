@@ -25,12 +25,14 @@ import { TEST_S3, testUploadUrls } from "./support/upload-urls.ts";
 
 const harness = () => {
   const blobs = makeMemoryBlobs();
+
   const layer = Photos.layer.pipe(
     Layer.provideMerge(blobs.layer),
     Layer.provideMerge(testUploadUrls),
     Layer.provideMerge(migratedSqlite),
     Layer.provideMerge(Digest.layerWebCrypto)
   );
+
   return { ...blobs, layer };
 };
 
@@ -41,6 +43,7 @@ const uploadAll = (
 ) =>
   Effect.gen(function* uploadVariants() {
     const photos = yield* Photos;
+
     for (const kind of kinds) {
       yield* photos.store({
         body: Stream.make(bodies[kind]),
@@ -77,6 +80,7 @@ it.effect(
   "finalize makes a fully uploaded photo a draft, and every later call returns the same draft",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* fixture;
@@ -106,6 +110,7 @@ it.effect(
   "store rejects bytes that do not hash to the declared sha256 and keeps nothing",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* fixture;
@@ -113,6 +118,7 @@ it.effect(
 
       const tampered = Uint8Array.from(bodies.original);
       tampered[0] = 0xff - (tampered[0] ?? 0);
+
       const failure = yield* photos
         .store({
           body: Stream.make(tampered),
@@ -133,6 +139,7 @@ it.effect(
   "store rejects a declared length that differs before reading the body",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* fixture;
@@ -162,6 +169,7 @@ it.effect(
   "store names a body that ends early a LengthMismatch with the bytes counted",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* fixture;
@@ -190,20 +198,24 @@ it.effect(
   "store, get and finalize answer PhotoNotFound for an undeclared photo",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, photoId } = yield* fixture;
+
       const store = photos.store({
         body: Stream.make(bodies.original),
         contentLength: bodies.original.length,
         kind: "original",
         photoId,
       });
+
       const calls: readonly Effect.Effect<void, { readonly _tag: string }>[] = [
         Effect.asVoid(store),
         Effect.asVoid(photos.get(photoId)),
         Effect.asVoid(photos.finalize(photoId)),
       ];
+
       for (const call of calls) {
         expect(yield* Effect.flip(call)).toMatchObject({
           _tag: "PhotoNotFound",
@@ -216,6 +228,7 @@ it.effect(
 
 it.effect("store answers PhotoAlreadyDraft after finalize", () => {
   const { layer } = harness();
+
   return Effect.gen(function* run() {
     const photos = yield* Photos;
     const { bodies, manifest, photoId } = yield* fixture;
@@ -226,6 +239,7 @@ it.effect("store answers PhotoAlreadyDraft after finalize", () => {
     const failure = yield* uploadAll(photoId, bodies, ["w480"]).pipe(
       Effect.flip
     );
+
     expect(failure).toMatchObject({ _tag: "PhotoAlreadyDraft", photoId });
   }).pipe(Effect.provide(layer));
 });
@@ -234,6 +248,7 @@ it.effect(
   "finalize lists every missing variant and leaves the photo uploading",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* fixture;
@@ -253,11 +268,13 @@ it.effect(
   "finalize rejects a derivative whose header declares other dimensions",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const { bodies, manifest, photoId } = yield* declare({
         ...validBodies(),
         w480: webp("VP8 ", EDGES.w480[0] + 1, EDGES.w480[1]),
       });
+
       yield* Photos.use((photos) => photos.begin(manifest));
       yield* uploadAll(photoId, bodies);
 
@@ -278,6 +295,7 @@ it.effect(
   "finalize rejects derivatives that are not WebP, carry metadata, or are animated",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const { bodies, manifest, photoId } = yield* declare({
         ...validBodies(),
@@ -285,6 +303,7 @@ it.effect(
         w2400: webp("VP8X", ...EDGES.w2400, animated),
         w480: Uint8Array.from(validBodies(1).original.subarray(0, 64)),
       });
+
       yield* Photos.use((photos) => photos.begin(manifest));
       yield* uploadAll(photoId, bodies);
 
@@ -301,10 +320,12 @@ it.effect(
   "finalize reports a staged object whose bytes rotted as Corrupt and promotes nothing for it",
   () => {
     const { faults, layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const { bodies, manifest, photoId } = yield* fixture;
       yield* Photos.use((photos) => photos.begin(manifest));
       yield* uploadAll(photoId, bodies);
+
       for (const staged of keysUnder(objects, `staging/${photoId}/w1200-`)) {
         faults.corrupt(staged);
       }
@@ -323,6 +344,7 @@ it.effect(
   "begin replaces the manifest while uploading, and an upload for the old bytes no longer counts",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const first = yield* fixture;
@@ -333,6 +355,7 @@ it.effect(
         ...first.bodies,
         w480: webp("VP8L", ...EDGES.w480),
       });
+
       const view = yield* photos.begin(rerendered.manifest);
 
       expect(view).toMatchObject({
@@ -348,6 +371,7 @@ it.effect(
   "begin with a re-rendered manifest reopens a draft, and the next finalize removes the superseded objects",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const first = yield* fixture;
@@ -359,6 +383,7 @@ it.effect(
         ...first.bodies,
         w480: webp("VP8L", ...EDGES.w480),
       });
+
       expect(yield* photos.begin(rerendered.manifest)).toMatchObject({
         _tag: "Uploading",
         manifest: rerendered.manifest,
@@ -388,16 +413,19 @@ it.effect(
   "a finalize whose cleanup of superseded objects fails still returns the draft, and finalize again removes them",
   () => {
     const { faults, layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const first = yield* fixture;
       yield* photos.begin(first.manifest);
       yield* uploadAll(first.photoId, first.bodies);
       yield* photos.finalize(first.photoId);
+
       const rerendered = yield* declare({
         ...first.bodies,
         w2400: webp("VP8L", ...EDGES.w2400),
       });
+
       yield* photos.begin(rerendered.manifest);
       yield* uploadAll(first.photoId, rerendered.bodies, ["w2400"]);
 
@@ -420,6 +448,7 @@ it.effect(
   "a finalize that fails part way through promotion converges when it runs again",
   () => {
     const { faults, layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* fixture;
@@ -443,6 +472,7 @@ it.effect(
   "a finalize that promoted everything but failed to mark converges after staging has expired",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const sql = yield* SqlClient.SqlClient;
@@ -471,11 +501,13 @@ it.effect(
   "store answers StorageUnavailable when storage fails before the body is read",
   () => {
     const { faults, layer } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
       faults.failNext("put");
+
       const failure = yield* Effect.flip(
         photos.store({
           body: Stream.make(bodies.w480),
@@ -484,6 +516,7 @@ it.effect(
           photoId,
         })
       );
+
       expect(failure).toMatchObject({
         _tag: "StorageUnavailable",
         operation: "put",
@@ -496,6 +529,7 @@ it.effect(
   "a finalize that loses a race to a finished finalize returns the draft",
   () => {
     const { faults, layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* fixture;
@@ -515,6 +549,7 @@ it.effect(
   "a final object promoted for an older manifest does not satisfy a re-declared one",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const sql = yield* SqlClient.SqlClient;
@@ -532,6 +567,7 @@ it.effect(
         ...first.bodies,
         w2400: webp("VP8L", ...EDGES.w2400),
       });
+
       const view = yield* photos.begin(rerendered.manifest);
 
       expect(view).toMatchObject({ _tag: "Uploading", missing: ["w2400"] });
@@ -546,11 +582,13 @@ it.effect(
   "a manifest re-declared between inspection and the mark fails finalize with PhotoManifestConflict",
   () => {
     const { faults, layer } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const first = yield* fixture;
       yield* photos.begin(first.manifest);
       yield* uploadAll(first.photoId, first.bodies);
+
       const rerendered = yield* declare({
         ...first.bodies,
         w480: webp("VP8L", ...EDGES.w480),
@@ -578,16 +616,20 @@ it.effect(
   "finalize rejects an extended WebP that hides an EXIF chunk behind a cleared header flag",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const hidden = Uint8Array.from(
         readFileSync(new URL("fixtures/webp/exif.webp", import.meta.url))
       );
+
       // Byte 20 holds the VP8X feature flags. The EXIF chunk itself stays in the file.
       hidden[20] = 0;
+
       const { bodies, manifest, photoId } = yield* declare({
         ...validBodies(),
         w480: hidden,
       });
+
       yield* Photos.use((photos) => photos.begin(manifest));
       yield* uploadAll(photoId, bodies);
 
@@ -603,6 +645,7 @@ it.effect(
   "finalize accepts an extended WebP that holds only an alpha chunk and its image",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const { bodies, manifest, photoId } = yield* declare({
         ...validBodies(),
@@ -610,6 +653,7 @@ it.effect(
           readFileSync(new URL("fixtures/webp/alpha.webp", import.meta.url))
         ),
       });
+
       const photos = yield* Photos;
       yield* photos.begin(manifest);
       yield* uploadAll(photoId, bodies);
@@ -623,25 +667,32 @@ it.effect(
   "list pages through every photo in photo ID order, with each one's current view",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const declared = [];
+
       for (const seed of [1, 2, 3, 4, 5]) {
         declared.push(yield* declare(validBodies(seed)));
       }
+
       for (const { manifest } of declared) {
         yield* photos.begin(manifest);
       }
+
       const [first] = declared;
+
       if (first === undefined) {
         return;
       }
+
       yield* uploadAll(first.photoId, first.bodies);
       const draft = yield* photos.finalize(first.photoId);
       const ids = declared.map(({ photoId }) => photoId).toSorted();
 
       const pages = [];
       let after: PhotoId | undefined;
+
       do {
         const page = yield* photos.list({ after, limit: 2 });
         pages.push(page.photos.map((view) => view.photoId));
@@ -666,11 +717,14 @@ it.effect(
 
 it.effect("list sets next only when more photos follow", () => {
   const { layer } = harness();
+
   return Effect.gen(function* run() {
     const photos = yield* Photos;
+
     for (const seed of [1, 2]) {
       yield* photos.begin((yield* declare(validBodies(seed))).manifest);
     }
+
     const page = yield* photos.list({ limit: 2 });
     expect(page.photos).toHaveLength(2);
     expect(page.next).toBe(null);
@@ -685,6 +739,7 @@ it.effect(
   "originalUpload signs a 15-minute PUT of the declared length and SHA-256 to the original's final key",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const { manifest, photoId } = yield* fixture;
@@ -729,12 +784,14 @@ it.effect(
   "an original written at the signed key counts as uploaded, and finalize leaves it in place",
   () => {
     const { layer, objects } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const blobs = yield* Blobs;
       const { bodies, manifest, photoId } = yield* fixture;
       yield* photos.begin(manifest);
       const upload = yield* photos.originalUpload(photoId);
+
       const signedKey = yield* Schema.decodeEffect(BlobKey)(
         decodeURIComponent(new URL(upload.url).pathname).slice(
           `/${TEST_S3.bucketName}/`.length
@@ -766,6 +823,7 @@ it.effect(
 
 it.effect("originalUpload refuses an unknown photo and one past upload", () => {
   const { layer } = harness();
+
   return Effect.gen(function* run() {
     const photos = yield* Photos;
     const { bodies, manifest, photoId } = yield* fixture;

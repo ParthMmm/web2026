@@ -2,21 +2,23 @@
 import { siteLabel } from "../data/site";
 
 interface Props {
-	title: string;
-	description: string;
-	url: string;
-	/** Short tag: what the thing is built on. */
-	stack: string;
-	tone: "green" | "orange";
-	/** The thing itself, linked beside the stack when it lives elsewhere. */
-	site?: string;
+  title: string;
+  description: string;
+  url: string;
+  /** Short tag: what the thing is built on. */
+  stack: string;
+  tone: "green" | "orange";
+  /** The thing itself, linked beside the stack when it lives elsewhere. */
+  site?: string;
 }
 
 const { title, description, url, stack, tone, site } = Astro.props;
 ---
 
 <section class={`feature tone-${tone}`}>
-  <div class="media"><slot /></div>
+  <div class="media">
+    <slot />
+  </div>
   <div class="caption">
     <h3 class="name">
       <a href={url}>{title}</a>
@@ -24,13 +26,11 @@ const { title, description, url, stack, tone, site } = Astro.props;
     <p class="desc">{description}</p>
     <p class="stack">
       {stack}
-      {
-        site && (
-          <a class="site" href={site} target="_blank" rel="noopener noreferrer">
-            {siteLabel(site)}
-          </a>
-        )
-      }
+      {site && (
+        <a class="site" href={site} target="_blank" rel="noopener noreferrer">
+          {siteLabel(site)}
+        </a>
+      )}
     </p>
   </div>
 </section>
@@ -90,7 +90,11 @@ const { title, description, url, stack, tone, site } = Astro.props;
   }
 
   .name a {
-    text-decoration-color: color-mix(in oklch, var(--tone-fill) 55%, transparent);
+    text-decoration-color: color-mix(
+      in oklch,
+      var(--tone-fill) 55%,
+      transparent
+    );
   }
 
   .desc {

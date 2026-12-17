@@ -12,6 +12,7 @@ const readFixture = (name: string) =>
 
 const parseFixture = (name: string) => {
   const bytes = readFixture(name);
+
   return parseWebpHeader(bytes.subarray(0, WEBP_PREFIX_BYTES), bytes.length);
 };
 

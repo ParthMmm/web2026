@@ -59,6 +59,7 @@ it.effect(
       const albums = yield* Albums;
       const album = yield* albums.create("Walks");
       const [a, b, c, d] = yield* Effect.forEach([1, 2, 3, 4], draft);
+
       if (
         a === undefined ||
         b === undefined ||
@@ -67,9 +68,11 @@ it.effect(
       ) {
         return yield* Effect.die(new Error("four photos"));
       }
+
       for (const photoId of [a, b, c, d]) {
         yield* albums.add(album.id, photoId);
       }
+
       expect((yield* albums.get(album.id)).photoIds).toEqual([a, b, c, d]);
 
       const twice = yield* Effect.flip(albums.add(album.id, b));
@@ -85,6 +88,7 @@ it.effect(
         a,
         c,
       ]);
+
       for (const _ of [1, 2, 3]) {
         expect((yield* albums.get(album.id)).photoIds).toEqual([d, b, a, c]);
       }
@@ -102,6 +106,7 @@ it.effect(
         a,
         d,
       ]);
+
       return yield* Effect.void;
     }).pipe(Effect.provide(harness().layer))
 );
@@ -116,16 +121,20 @@ it.effect(
          added ahead of it, so a renumber that reads its own writes ties two of
          them and the lower ID wins the tie. */
       const ids = (yield* Effect.forEach([1, 2, 3, 4, 5, 6], draft)).toSorted();
+
       for (const photoId of ids) {
         yield* albums.add(album.id, photoId);
       }
+
       const reversed = ids.toReversed();
       yield* albums.order(album.id, reversed);
 
       const middle = reversed.at(2);
+
       if (middle === undefined) {
         return yield* Effect.die(new Error("six photos"));
       }
+
       const rest = reversed.filter((photoId) => photoId !== middle);
       expect((yield* albums.drop(album.id, middle)).photoIds).toEqual(rest);
       expect((yield* albums.get(album.id)).photoIds).toEqual(rest);
@@ -133,6 +142,7 @@ it.effect(
         ...rest,
         middle,
       ]);
+
       return yield* Effect.void;
     }).pipe(Effect.provide(harness().layer))
 );
@@ -144,9 +154,11 @@ it.effect(
       const albums = yield* Albums;
       const album = yield* albums.create("Walks");
       const [a, b, outsider] = yield* Effect.forEach([1, 2, 3], draft);
+
       if (a === undefined || b === undefined || outsider === undefined) {
         return yield* Effect.die(new Error("three photos"));
       }
+
       yield* albums.add(album.id, a);
       yield* albums.add(album.id, b);
 
@@ -159,15 +171,18 @@ it.effect(
       });
       const short = yield* Effect.flip(albums.order(album.id, [b]));
       expect(short).toMatchObject({ duplicate: [], extra: [], missing: [a] });
+
       const extra = yield* Effect.flip(
         albums.order(album.id, [b, a, outsider])
       );
+
       expect(extra).toMatchObject({
         duplicate: [],
         extra: [outsider],
         missing: [],
       });
       expect((yield* albums.get(album.id)).photoIds).toEqual([a, b]);
+
       return yield* Effect.void;
     }).pipe(Effect.provide(harness().layer))
 );
@@ -187,11 +202,13 @@ it.effect("refuses an unknown album or photo", () =>
       Effect.asVoid(albums.drop(missingAlbum, photoId)),
       Effect.asVoid(albums.order(missingAlbum, [])),
     ];
+
     for (const call of calls) {
       expect(yield* Effect.flip(call)).toMatchObject({
         _tag: "AlbumNotFound",
       });
     }
+
     expect(
       yield* Effect.flip(albums.add(album.id, missingPhoto))
     ).toMatchObject({ _tag: "PhotoNotFound" });
@@ -202,13 +219,16 @@ it.effect(
   "an album of drafts rewrites nothing public and is absent from the index; changing a draft member of a public album rewrites nothing either",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const albums = yield* Albums;
       const shown = yield* published(1);
       const [hidden, other] = yield* Effect.forEach([2, 3], draft);
+
       if (hidden === undefined || other === undefined) {
         return yield* Effect.die(new Error("two drafts"));
       }
+
       const secret = yield* albums.create("Secret");
       const open = yield* albums.create("Open");
       yield* albums.add(open.id, shown);
@@ -239,6 +259,7 @@ it.effect(
       expect(index.lists[albumListKey(open.id)]?.photoCount).toBe(1);
       expect(JSON.stringify(index)).not.toContain(hidden);
       expect(JSON.stringify(index)).not.toContain("secret");
+
       return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
@@ -248,19 +269,24 @@ it.effect(
   "an album's list holds only its published photos in album order and page size, with its title and first photo as cover; publishing and unpublishing a member move it in and out",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const albums = yield* Albums;
       const publishing = yield* Publishing;
       const [a, b, c] = yield* Effect.forEach([1, 2, 3], published);
       const late = yield* draft(4);
+
       if (a === undefined || b === undefined || c === undefined) {
         return yield* Effect.die(new Error("three photos"));
       }
+
       const album = yield* albums.create("Coast");
+
       // Oldest first: the gallery's own order would be newest first.
       for (const photoId of [a, late, b, c]) {
         yield* albums.add(album.id, photoId);
       }
+
       const list = albumListKey(album.id);
 
       expect(yield* listedIn(list)).toEqual([a, b, c]);
@@ -293,9 +319,11 @@ it.effect(
       const listed = new Set<string>(
         Object.values((yield* readIndex).lists).flatMap((item) => item.pages)
       );
+
       const stored = [...publicBlobs.objects.keys()].filter(
         (key) => key.startsWith("v2/") && key !== "v2/index.json"
       );
+
       expect(stored.toSorted()).toEqual([...listed].toSorted());
 
       yield* albums.remove(album.id);
@@ -305,6 +333,7 @@ it.effect(
           key.startsWith("v2/albums/")
         )
       ).toEqual([]);
+
       return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
@@ -375,17 +404,22 @@ for (const retry of retryCases) {
     `${retry.name} sent again after its gallery write failed rewrites the public gallery`,
     () => {
       const { layer, publicBlobs } = harness();
+
       return Effect.gen(function* run() {
         const albums = yield* Albums;
         const [a, b] = yield* Effect.forEach([1, 2], published);
+
         if (a === undefined || b === undefined) {
           return yield* Effect.die(new Error("two photos"));
         }
+
         const album = yield* albums.create("Coast");
         yield* albums.add(album.id, a);
+
         if (retry.withB) {
           yield* albums.add(album.id, b);
         }
+
         const list = albumListKey(album.id);
         const before = snapshot(publicBlobs.objects);
 
@@ -397,10 +431,12 @@ for (const retry of retryCases) {
 
         // The retry repeats a change D1 already holds, and answers as any repeat does.
         const again = retry.change(album.id, a, b);
+
         const repeatTag = yield* Effect.match(again, {
           onFailure: (error) => error._tag,
           onSuccess: () => null,
         });
+
         expect(repeatTag).toBe(retry.repeatAnswers ?? null);
 
         const expected = retry.expected(a, b);
@@ -408,6 +444,7 @@ for (const retry of retryCases) {
         expect((yield* readIndex).lists[list]?.title).toBe(
           expected === null ? undefined : retry.title
         );
+
         return yield* Effect.void;
       }).pipe(Effect.provide(layer));
     }
@@ -436,12 +473,15 @@ it.effect(
   "the add that fills an album, sent again after its gallery write failed, rewrites the public gallery; a new photo at the limit is refused",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const albums = yield* Albums;
       const [a, b, c] = yield* Effect.forEach([1, 2, 3], published);
+
       if (a === undefined || b === undefined || c === undefined) {
         return yield* Effect.die(new Error("three photos"));
       }
+
       const album = yield* albums.create("Coast");
       yield* albums.add(album.id, a);
       yield* fillWithDrafts(album.id, ALBUM_PHOTO_LIMIT - 2);
@@ -468,6 +508,7 @@ it.effect(
       expect((yield* albums.get(album.id)).photoIds).toHaveLength(
         ALBUM_PHOTO_LIMIT
       );
+
       return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }

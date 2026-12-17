@@ -3,13 +3,33 @@
 
 <button id="themeToggle" type="button" aria-label="Switch to dark theme">
   <span class="icon-wrapper">
-    <svg class="theme-icon sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
-      <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <svg
+      class="theme-icon sun"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <g
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
         <circle cx="12" cy="12" r="4.25" />
         <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" />
       </g>
     </svg>
-    <svg class="theme-icon moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+    <svg
+      class="theme-icon moon"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      aria-hidden="true"
+      focusable="false"
+    >
       <path
         d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.25 8.25 0 1 0 10.2 10.2Z"
         fill="none"
@@ -39,7 +59,9 @@
     background: none;
     color: var(--color-ink-3);
     cursor: pointer;
-    transition: background-color 150ms ease, color 150ms ease;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -132,7 +154,10 @@
         .querySelector('meta[name="theme-color"]')
         ?.setAttribute("content", isDark ? CANVAS.dark : CANVAS.light);
       const button = document.querySelector("#themeToggle");
-      button?.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
+      button?.setAttribute(
+        "aria-label",
+        isDark ? "Switch to light theme" : "Switch to dark theme"
+      );
     };
 
     apply(stored ? stored === "dark" : systemDark.matches);
@@ -145,6 +170,7 @@
     const toggle = () => {
       const isDark = !document.documentElement.classList.contains("dark");
       apply(isDark);
+
       if (isDark === systemDark.matches) {
         choice.forget(KEY);
       } else {
@@ -156,11 +182,17 @@
       if (!event.target.closest?.("#themeToggle")) {
         return;
       }
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const reduced = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+
       if (reduced || !document.startViewTransition) {
         toggle();
+
         return;
       }
+
       await document.startViewTransition(toggle).ready;
       document.documentElement.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: 240,

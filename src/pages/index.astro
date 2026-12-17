@@ -10,8 +10,9 @@ import { profile, projects, work } from "../data/site";
 import Layout from "../layouts/Layout.astro";
 
 const title = "Parth Mangrola";
+
 const description =
-	"Parth Mangrola is a full-stack engineer. He runs Pallas, building products for clients, and makes apps for the things he's into: Magic: The Gathering nights, DJ sets, and trip planning.";
+  "Parth Mangrola is a full-stack engineer. He runs Pallas, building products for clients, and makes apps for the things he's into: Magic: The Gathering nights, DJ sets, and trip planning.";
 
 /* The flagships carry the page; everything else is the supporting index. */
 const FLAGSHIPS = new Set(["Möte", "Versos", "Orbis", "Beacon"]);
@@ -20,44 +21,52 @@ const otherProjects = projects.filter((p) => !FLAGSHIPS.has(p.title));
 const absolute = (url: string): string => new URL(url, profile.site).toString();
 
 const jsonLd = {
-	"@context": "https://schema.org",
-	"@type": "ProfilePage",
-	hasPart: [...projects, ...work]
-		.filter((item) => item.url)
-		.map((item) => ({
-			"@type": "CreativeWork",
-			author: { "@type": "Person", name: profile.name },
-			description: item.description,
-			name: item.title,
-			url: absolute(item.url ?? ""),
-		})),
-	mainEntity: {
-		"@type": "Person",
-		description,
-		image: absolute("/og/index.png"),
-		jobTitle: profile.role,
-		knowsAbout: [
-			"TypeScript",
-			"React",
-			"React Native",
-			"SwiftUI",
-			"Effect",
-			"Convex",
-			"Node.js",
-			"PostgreSQL",
-			"Cloudflare",
-			"AWS",
-		],
-		name: profile.name,
-		sameAs: [
-			"https://github.com/ParthMmm",
-			"https://www.linkedin.com/in/parthmangrola",
-			"https://twitter.com/parthmangrola",
-		],
-		url: profile.site,
-		worksFor: { "@type": "Organization", name: "Pallas", url: "https://pallas.so" },
-	},
-	url: profile.site,
+  "@context": "https://schema.org",
+  "@type": "ProfilePage",
+  hasPart: [...projects, ...work].flatMap((item) =>
+    item.url
+      ? [
+          {
+            "@type": "CreativeWork",
+            author: { "@type": "Person", name: profile.name },
+            description: item.description,
+            name: item.title,
+            url: absolute(item.url),
+          },
+        ]
+      : []
+  ),
+  mainEntity: {
+    "@type": "Person",
+    description,
+    image: absolute("/og/index.png"),
+    jobTitle: profile.role,
+    knowsAbout: [
+      "TypeScript",
+      "React",
+      "React Native",
+      "SwiftUI",
+      "Effect",
+      "Convex",
+      "Node.js",
+      "PostgreSQL",
+      "Cloudflare",
+      "AWS",
+    ],
+    name: profile.name,
+    sameAs: [
+      "https://github.com/ParthMmm",
+      "https://www.linkedin.com/in/parthmangrola",
+      "https://twitter.com/parthmangrola",
+    ],
+    url: profile.site,
+    worksFor: {
+      "@type": "Organization",
+      name: "Pallas",
+      url: "https://pallas.so",
+    },
+  },
+  url: profile.site,
 };
 ---
 
@@ -66,17 +75,21 @@ const jsonLd = {
 
   <section class="opening" aria-labelledby="thesis">
     <h1 id="thesis" class="thesis">
-      Hey! I'm Parth. <span class="quiet">I build apps for the things I'm&nbsp;into.</span>
+      Hey! I'm Parth.{" "}
+      <span class="quiet">I build apps for the things I'm&nbsp;into.</span>
     </h1>
     <div class="spine now">
       <div class="rail">
         <p class="rail-label">Now</p>
       </div>
       <p class="lede flow">
-        I run <a href="https://pallas.so" rel="noopener noreferrer">Pallas</a>, where I've
-        built healthcare platforms, SaaS products, and developer tools for clients. I like
-        making things that feel good to use, and I'm looking for a full-stack or design
-        engineering role.
+        I run{" "}
+        <a href="https://pallas.so" rel="noopener noreferrer">
+          Pallas
+        </a>
+        , where I've built healthcare platforms, SaaS products, and developer
+        tools for clients. I like making things that feel good to use, and I'm
+        looking for a full-stack or design engineering role.
       </p>
     </div>
   </section>
@@ -128,16 +141,19 @@ const jsonLd = {
     </div>
 
     <ul class="index tail">
-      {otherProjects.map((project) => <IndexRow {...project} />)}
+      {otherProjects.map((project) => (
+        <IndexRow {...project} />
+      ))}
     </ul>
   </Chapter>
 
   <Chapter label="Work">
     <ul class="index">
-      {work.map((item) => <IndexRow {...item} />)}
+      {work.map((item) => (
+        <IndexRow {...item} />
+      ))}
     </ul>
   </Chapter>
-
 </Layout>
 
 <style>

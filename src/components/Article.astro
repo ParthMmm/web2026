@@ -1,13 +1,13 @@
 ---
 interface Props {
-	/** Rail label: which part of the site this document belongs to. */
-	section: string;
-	sectionUrl: string;
-	title: string;
-	description?: string;
-	/** Live site or repository, when the thing itself is reachable. */
-	url?: string | undefined;
-	urlLabel?: string | undefined;
+  /** Rail label: which part of the site this document belongs to. */
+  section: string;
+  sectionUrl: string;
+  title: string;
+  description?: string;
+  /** Live site or repository, when the thing itself is reachable. */
+  url?: string | undefined;
+  urlLabel?: string | undefined;
 }
 
 const { section, sectionUrl, title, description, url, urlLabel } = Astro.props;
@@ -17,20 +17,20 @@ const { section, sectionUrl, title, description, url, urlLabel } = Astro.props;
   <hr class="rule" />
   <div class="spine header">
     <div class="rail">
-      <a href={sectionUrl} class="rail-label back">{section}</a>
+      <a href={sectionUrl} class="rail-label back">
+        {section}
+      </a>
     </div>
     <div class="flow">
       <h1>{title}</h1>
       {description && <p class="description">{description}</p>}
-      {
-        url && (
-          <p class="visit">
-            <a href={url} rel="noopener noreferrer" target="_blank">
-              {urlLabel ?? "Visit site"}
-            </a>
-          </p>
-        )
-      }
+      {url && (
+        <p class="visit">
+          <a href={url} rel="noopener noreferrer" target="_blank">
+            {urlLabel ?? "Visit site"}
+          </a>
+        </p>
+      )}
     </div>
   </div>
   <div class="spine body">

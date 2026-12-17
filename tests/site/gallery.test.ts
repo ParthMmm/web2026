@@ -93,13 +93,17 @@ const index = (all: ListFields) => ({
 
 const photo = (extra: WireFields = {}): Photo => {
   const parsed = parsePage(manifest([rawPhoto(extra)]));
+
   if (parsed === null) {
     throw new Error("The test photo should be valid.");
   }
+
   const [first] = parsed;
+
   if (first === undefined) {
     throw new Error("The test manifest should hold one photo.");
   }
+
   return first;
 };
 
@@ -151,9 +155,9 @@ test("an index that does not follow the contract is a failed load", () => {
   ];
 
   expect(
-    broken
-      .filter(([, value]) => parseIndex(value) !== null)
-      .map(([name]) => name)
+    broken.flatMap(([name, value]) =>
+      parseIndex(value) === null ? [] : [name]
+    )
   ).toEqual([]);
 });
 
@@ -255,15 +259,16 @@ test("a page that does not follow the contract is a failed load", () => {
     ["a duplicate id", manifest([rawPhoto(), rawPhoto()])],
   ];
 
-  const parsed = broken
-    .filter(([, value]) => parsePage(value) !== null)
-    .map(([name]) => name);
+  const parsed = broken.flatMap(([name, value]) =>
+    parsePage(value) === null ? [] : [name]
+  );
 
   expect(parsed).toEqual([]);
 });
 
 test("srcset lists each distinct width once, so an unscaled small original is not offered twice", () => {
   const small = photo();
+
   const sizes = {
     w1200: size("w1200", 900, 600),
     w2400: { ...size("w2400", 900, 600) },

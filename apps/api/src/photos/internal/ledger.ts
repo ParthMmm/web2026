@@ -91,9 +91,11 @@ const toStored = ({
   if (finalizedAt === null) {
     return { _tag: "Uploading", manifest, photoId };
   }
+
   if (publication === null || publishedAt === null || details === null) {
     return { _tag: "Draft", finalizedAt, manifest, photoId };
   }
+
   return {
     _tag: publication,
     details,
@@ -179,6 +181,7 @@ export interface Ledger {
 export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
   Effect.gen(function* makeLedger() {
     const sql = yield* SqlClient.SqlClient;
+
     const columns = sql.unsafe(
       "photo_id AS photoId, manifest, finalized_at AS finalizedAt, publication, published_at AS publishedAt, details"
     );
@@ -307,9 +310,11 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
             attempt("ledger.declare")
           )
         );
+
         if (!sameManifest(stored.manifest, manifest)) {
           return yield* new LedgerManifestConflict({ photoId });
         }
+
         return stored;
       });
 
@@ -320,9 +325,11 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
           nowMillis,
           photoId,
         }).pipe(attempt("ledger.markFinal"));
+
         const stored = Option.isSome(marked)
           ? Option.some(toStored(marked.value))
           : yield* find(photoId);
+
         if (
           Option.isSome(stored) &&
           isDraft(stored.value) &&
@@ -330,6 +337,7 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
         ) {
           return stored.value;
         }
+
         return yield* new LedgerManifestConflict({ photoId });
       });
 

@@ -11,9 +11,11 @@ const PORT = 4399;
 
 const required = (name: string): string => {
   const value = process.env[name];
+
   if (value === undefined || value === "") {
     throw new Error(`Set ${name} in .env first.`);
   }
+
   return value;
 };
 
@@ -52,6 +54,7 @@ const page = `<!doctype html>
 const server = Bun.serve({
   async fetch(request) {
     const { pathname } = new URL(request.url);
+
     if (request.method === "POST" && pathname === "/token") {
       process.stdout.write(
         `\nAPPLE_MUSIC_USER_TOKEN=${await request.text()}\n`
@@ -59,8 +62,10 @@ const server = Bun.serve({
       setTimeout(() => {
         void server.stop();
       }, 100);
+
       return new Response("ok");
     }
+
     return new Response(page, {
       headers: { "content-type": "text/html; charset=utf-8" },
     });

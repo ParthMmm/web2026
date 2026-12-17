@@ -141,6 +141,7 @@ const sha256 = (data: string | Uint8Array): string =>
 const drawing = (seed: Seed): Uint8Array => {
   const { width, height, hues } = seed;
   const [sky, ground] = hues;
+
   return new TextEncoder().encode(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
   <defs>
@@ -164,6 +165,7 @@ const photos = await Promise.all(
     const dir = path.join(OUT, "photos", id);
     mkdirSync(dir, { recursive: true });
     const original = drawing(seed);
+
     const sizes = Object.fromEntries(
       await Promise.all(
         Object.entries(WIDTHS).map(async ([key, longEdge]) => {
@@ -174,8 +176,10 @@ const photos = await Promise.all(
             })
             .webp({ quality: 60 })
             .toBuffer({ resolveWithObject: true });
+
           const file = `${key}-${sha256(data)}.webp`;
           writeFileSync(path.join(dir, file), data);
+
           return [
             key,
             {
@@ -187,8 +191,10 @@ const photos = await Promise.all(
         })
       )
     );
+
     const { alt, caption, capturedAt, film, publishedAt, shooting, title } =
       seed;
+
     return {
       photo: {
         alt,
@@ -209,6 +215,7 @@ const photos = await Promise.all(
 /** Writes `list`'s pages and returns its entry for the index. */
 const writeList = (list: string, members: typeof photos) => {
   mkdirSync(path.join(OUT, "v2", list), { recursive: true });
+
   const pages = Array.from(
     { length: Math.ceil(members.length / PAGE_SIZE) },
     (_, index) => {
@@ -221,11 +228,14 @@ const writeList = (list: string, members: typeof photos) => {
         null,
         2
       )}\n`;
+
       const page = `v2/${list}/page-${index + 1}-${sha256(body)}.json`;
       writeFileSync(path.join(OUT, page), body);
+
       return page;
     }
   );
+
   return {
     pageCount: pages.length,
     pageSize: PAGE_SIZE,
@@ -237,11 +247,14 @@ const writeList = (list: string, members: typeof photos) => {
 const albumLists = Object.entries(ALBUMS).map(([id, { members, title }]) => {
   const chosen = members.map((index) => {
     const member = photos[index];
+
     if (member === undefined) {
       throw new Error(`Album ${id} names seed ${index}, which does not exist.`);
     }
+
     return member;
   });
+
   return [
     `albums/${id}`,
     {

@@ -86,6 +86,7 @@ const rejectIfAny = (
   problems: readonly (readonly Problem[])[]
 ) => {
   const flat = problems.flat();
+
   return Arr.isReadonlyArrayNonEmpty(flat)
     ? Effect.fail(new FinalizeRejected({ photoId, problems: flat }))
     : Effect.void;
@@ -112,16 +113,21 @@ const webpProblems = (
   body: BodyScan
 ): readonly Problem[] => {
   const header = parseWebpHeader(prefix, totalBytes);
+
   if (header._tag === "NotWebp" || !body.wellFormed) {
     return [{ _tag: "NotWebp", kind }];
   }
+
   const problems: Problem[] = [];
+
   if (header.animated || body.animated) {
     problems.push({ _tag: "Animated", kind });
   }
+
   if (header.hasMetadata || body.hasMetadata) {
     problems.push({ _tag: "HasMetadata", kind });
   }
+
   if (header.width !== declared.width || header.height !== declared.height) {
     problems.push({
       _tag: "DimensionsMismatch",
@@ -130,6 +136,7 @@ const webpProblems = (
       kind,
     });
   }
+
   return problems;
 };
 
@@ -204,13 +211,17 @@ export class Photos extends Context.Service<
         Effect.gen(function* locateVariant() {
           const facts = stored.manifest[kind];
           const staged = stagingKey(stored.photoId, kind, facts.sha256);
+
           if (yield* blobs.holds(staged, facts)) {
             return { _tag: "Staged", key: staged, kind } as const;
           }
+
           const final = finalKey(stored.photoId, kind, facts.sha256);
+
           if (yield* blobs.holds(final, facts)) {
             return { _tag: "Final", key: final, kind } as const;
           }
+
           return { _tag: "Missing", kind } as const;
         });
 
@@ -245,26 +256,33 @@ export class Photos extends Context.Service<
           let hasMetadata = false;
           let images = 0;
           let offset = VP8X_BODY_START;
+
           for (let read = 0; offset < totalBytes; read += 1) {
             const header =
               read < MAX_BODY_CHUNKS
                 ? yield* blobs.range(key, offset, CHUNK_HEADER_BYTES)
                 : null;
+
             if (header === null || header.length < CHUNK_HEADER_BYTES) {
               return { animated, hasMetadata, wellFormed: false };
             }
+
             const chunk = readBodyChunk(header, offset);
+
             if (chunk.kind === "Unknown") {
               return { animated, hasMetadata, wellFormed: false };
             }
+
             animated ||= chunk.kind === "Animation";
             hasMetadata ||= chunk.kind === "Metadata";
             images += chunk.kind === "Image" ? 1 : 0;
             offset = chunk.next;
           }
+
           // An animation keeps its frames inside ANMF chunks, so it has no top-level image chunk.
           const wellFormed =
             offset === totalBytes && (animated ? images === 0 : images === 1);
+
           return { animated, hasMetadata, wellFormed } satisfies BodyScan;
         });
 
@@ -273,17 +291,22 @@ export class Photos extends Context.Service<
           if (at._tag === "Missing") {
             return missing(at.kind);
           }
+
           if (!isDerivativeKind(at.kind)) {
             return [];
           }
+
           const facts = stored.manifest[at.kind];
           const prefix = yield* blobs.range(at.key, 0, WEBP_PREFIX_BYTES);
+
           if (prefix === null) {
             return missing(at.kind);
           }
+
           const body = isExtended(prefix)
             ? yield* scanBody(at.key, facts.bytes)
             : SIMPLE_BODY;
+
           return webpProblems(at.kind, facts, prefix, facts.bytes, body);
         });
 
@@ -316,12 +339,14 @@ export class Photos extends Context.Service<
       ) {
         const photoId = photoIdOf(manifest);
         const now = yield* Clock.currentTimeMillis;
+
         const stored = yield* ledger.declare(photoId, manifest, now).pipe(
           Effect.catchTag("LedgerManifestConflict", () =>
             Effect.fail(new PhotoManifestConflict({ photoId }))
           ),
           storage
         );
+
         return yield* view(stored);
       });
 
@@ -332,10 +357,13 @@ export class Photos extends Context.Service<
       const store = ({ body, contentLength, kind, photoId }: StoreInput) =>
         Effect.gen(function* storeVariant() {
           const stored = yield* requirePhoto(photoId);
+
           if (stored._tag !== "Uploading") {
             return yield* new PhotoAlreadyDraft({ photoId });
           }
+
           const facts = stored.manifest[kind];
+
           if (contentLength !== facts.bytes) {
             return yield* new LengthMismatch({
               expected: facts.bytes,
@@ -343,8 +371,10 @@ export class Photos extends Context.Service<
               received: contentLength,
             });
           }
+
           let received = 0;
           let ended = false;
+
           const metered = body.pipe(
             Stream.tap((chunk) =>
               Effect.sync(() => {
@@ -357,6 +387,7 @@ export class Photos extends Context.Service<
               })
             )
           );
+
           // Only a body that overran, or ended short, is the client's fault; a store failure before the body ends is ours.
           const rejected = (
             otherwise: Effect.Effect<never, HashMismatch | StorageUnavailable>
@@ -366,6 +397,7 @@ export class Photos extends Context.Service<
                   new LengthMismatch({ expected: facts.bytes, kind, received })
                 )
               : otherwise;
+
           return yield* blobs
             .put(stagingKey(photoId, kind, facts.sha256), metered, facts)
             .pipe(
@@ -384,13 +416,17 @@ export class Photos extends Context.Service<
       const originalUpload = Effect.fn("Photos.originalUpload")(
         function* signOriginalUpload(photoId: PhotoId) {
           const stored = yield* requirePhoto(photoId);
+
           if (stored._tag !== "Uploading") {
             return yield* new PhotoAlreadyDraft({ photoId });
           }
+
           const facts = stored.manifest.original;
+
           const signed = yield* uploadUrls
             .signPut(finalKey(photoId, "original", facts.sha256), facts)
             .pipe(storage);
+
           return {
             expiresAt: DateTime.makeUnsafe(signed.expiresAt),
             headers: signed.headers,
@@ -412,6 +448,7 @@ export class Photos extends Context.Service<
                 finalKey(photoId, kind, manifest[kind].sha256)
               )
             );
+
             return blobs.remove(keys.filter((key) => !current.has(key)));
           }),
           Effect.catchTag("BlobUnavailable", ({ cause, operation }) =>
@@ -426,10 +463,13 @@ export class Photos extends Context.Service<
         photoId: PhotoId
       ) {
         const stored = yield* requirePhoto(photoId);
+
         if (stored._tag !== "Uploading") {
           yield* removeSuperseded(stored);
+
           return settledView(stored);
         }
+
         const locations = yield* locateAll(stored).pipe(storage);
         yield* rejectIfAny(
           photoId,
@@ -437,19 +477,24 @@ export class Photos extends Context.Service<
             concurrency: 4,
           }).pipe(storage)
         );
+
         const promotionProblems = yield* Effect.forEach(
           locations,
           (at) => promote(stored, at),
           { concurrency: 2 }
         ).pipe(storage);
+
         if (promotionProblems.flat().length > 0) {
           const current = yield* requirePhoto(photoId);
+
           if (current._tag !== "Uploading") {
             return settledView(current);
           }
         }
+
         yield* rejectIfAny(photoId, promotionProblems);
         const now = yield* Clock.currentTimeMillis;
+
         const draft = yield* ledger
           .markFinal(photoId, stored.manifest, now)
           .pipe(
@@ -458,6 +503,7 @@ export class Photos extends Context.Service<
             ),
             storage
           );
+
         yield* blobs
           .remove(
             locations.flatMap((at) => (at._tag === "Staged" ? [at.key] : []))
@@ -474,6 +520,7 @@ export class Photos extends Context.Service<
             )
           );
         yield* removeSuperseded(draft);
+
         return settledView(draft);
       });
 
@@ -485,6 +532,7 @@ export class Photos extends Context.Service<
         const page = rows.slice(0, limit);
         const photos = yield* Effect.forEach(page, view, { concurrency: 2 });
         const last = page.at(-1);
+
         return {
           next: rows.length > limit && last !== undefined ? last.photoId : null,
           photos,

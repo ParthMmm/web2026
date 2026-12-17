@@ -5,6 +5,7 @@ import { classNames, scopedClassNames, splitUtilities } from "./css";
 
 const CUSTOM_PROPERTY_DEFINITION =
   /(?:@property\s+|[{;"\s])(?<name>--[\w-]+)\s*[:{]/gu;
+
 /** `var(--name)` with nothing after the name: no fallback to use instead. */
 const CUSTOM_PROPERTY_READ = /var\(\s*(?<name>--[\w-]+)\s*\)/gu;
 const DATA_URI_FONT = /url\(\s*["']?data:(?:font|application\/font)[^)]*\)/gu;
@@ -22,11 +23,14 @@ test("no stylesheet embeds a font, so a page downloads only the fonts it renders
 test("Tailwind generates no utility under a class name a component styles itself", () => {
   const utilities = new Set<string>();
   const scoped = new Set<string>();
+
   for (const css of builtSite().stylesheets.values()) {
     const layers = splitUtilities(css);
+
     for (const name of classNames(layers.utilities)) {
       utilities.add(name);
     }
+
     for (const name of scopedClassNames(layers.rest)) {
       scoped.add(name);
     }
@@ -39,6 +43,7 @@ test("Tailwind generates no utility under a class name a component styles itself
 test("every custom property a page reads without a fallback is defined", () => {
   const { pages, stylesheets } = builtSite();
   const sources = [...stylesheets.values(), ...pages.map((page) => page.html)];
+
   const defined = new Set(
     sources.flatMap((source) =>
       [...source.matchAll(CUSTOM_PROPERTY_DEFINITION)].map(
@@ -46,6 +51,7 @@ test("every custom property a page reads without a fallback is defined", () => {
       )
     )
   );
+
   const read = new Set(
     sources.flatMap((source) =>
       [...source.matchAll(CUSTOM_PROPERTY_READ)].map(

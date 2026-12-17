@@ -134,6 +134,7 @@ export const makeTagLedger: Effect.Effect<
       attempt("tags.unknown"),
       Effect.map((rows) => {
         const known = new Set<number>(rows.map(({ id }) => id));
+
         return tagIds.filter((id) => !known.has(id));
       })
     );

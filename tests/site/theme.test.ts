@@ -8,12 +8,15 @@ const INLINE_SCRIPT = /<script>(?<code>[\s\S]*?)<\/script>/gu;
 /** The theme script exactly as the home page ships it. */
 const themeScript = (): string => {
   const home = builtSite().pages.find((page) => page.url === "/")?.html ?? "";
+
   const script = [...home.matchAll(INLINE_SCRIPT)]
     .map((match) => match.groups?.code ?? "")
     .find((code) => code.includes("theme-override"));
+
   if (script === undefined) {
     throw new Error("The home page has no inline theme script.");
   }
+
   return script;
 };
 
@@ -29,6 +32,7 @@ const openPage = (options: { storage: Storage; systemDark: boolean }) => {
   const classes = new Set<string>();
   const clicks: ((event: Click) => void)[] = [];
   const store = options.storage;
+
   const localStorage =
     store === "blocked"
       ? undefined
@@ -37,7 +41,9 @@ const openPage = (options: { storage: Storage; systemDark: boolean }) => {
           removeItem: (key: string) => store.delete(key),
           setItem: (key: string, value: string) => store.set(key, value),
         };
+
   const element = { setAttribute: () => null };
+
   const context = {
     document: {
       addEventListener: (type: string, listener: (event: Click) => void) => {
@@ -59,6 +65,7 @@ const openPage = (options: { storage: Storage; systemDark: boolean }) => {
       matches: query.includes("prefers-color-scheme") && options.systemDark,
     }),
   };
+
   Object.defineProperties(context, {
     // Chrome and Safari throw on the property read itself when site data is blocked.
     localStorage: {
@@ -66,12 +73,14 @@ const openPage = (options: { storage: Storage; systemDark: boolean }) => {
         if (localStorage === undefined) {
           throw new Error("SecurityError: The operation is insecure.");
         }
+
         return localStorage;
       },
     },
     window: { value: context },
   });
   runInNewContext(themeScript(), context);
+
   return {
     clickToggle: () => {
       for (const listener of clicks) {

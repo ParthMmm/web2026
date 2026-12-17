@@ -13,6 +13,7 @@ export const players = [
   "Stilgar",
   "Bix",
 ] as const;
+
 export type Player = (typeof players)[number];
 
 /** Rounds 1 and 2, as winner and loser. */
@@ -48,8 +49,10 @@ export const standings = (
   winners: readonly (Player | undefined)[]
 ): Standing[] => {
   const matches = [...played];
+
   for (const [table, winner] of winners.entries()) {
     const pair = pairings[table];
+
     if (winner !== undefined && pair !== undefined) {
       matches.push([winner, pair[0] === winner ? pair[1] : pair[0]]);
     }
@@ -58,10 +61,13 @@ export const standings = (
   const record = (name: Player) => {
     const wins = matches.filter(([w]) => w === name).length;
     const total = matches.filter(([w, l]) => w === name || l === name).length;
+
     return { total, wins };
   };
+
   const winRate = (name: Player) => {
     const { total, wins } = record(name);
+
     return Math.max(wins / total, MATCH_WIN_FLOOR);
   };
 
@@ -71,15 +77,20 @@ export const standings = (
         if (w === name) {
           return [l];
         }
+
         return l === name ? [w] : [];
       });
+
       const omw =
         opponents.reduce((sum, o) => sum + winRate(o), 0) / opponents.length;
+
       return { name, omw, points: record(name).wins * 3 };
     })
     .toSorted(
       (a, b) =>
-        b.points - a.points || b.omw - a.omw || a.name.localeCompare(b.name)
+        b.points - a.points ||
+        b.omw - a.omw ||
+        Number(a.name > b.name) - Number(a.name < b.name)
     );
 };
 
@@ -91,17 +102,22 @@ const UINT32_RANGE = 2 ** 32;
 /** A familiar-style 5×5 pixel sprite, mirrored, seeded from the name. */
 export const sprite = (name: string): boolean[] => {
   let seed = 7;
+
   for (const char of name) {
     seed = (seed * 31 + (char.codePointAt(0) ?? 0)) % UINT32_RANGE;
   }
+
   const half: boolean[] = [];
+
   for (let i = 0; i < 15; i += 1) {
     seed = (seed * 1_103_515_245 + 12_345) % UINT32_RANGE;
     half.push(Math.floor(seed / 2 ** 16) % 3 !== 0);
   }
+
   return Array.from({ length: 25 }, (_, i) => {
     const row = Math.floor(i / 5);
     const col = i % 5;
+
     return half[row * 3 + (col < 3 ? col : 4 - col)] ?? false;
   });
 };

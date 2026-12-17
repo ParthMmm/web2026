@@ -42,11 +42,14 @@ export const bundle = async (
     // repo root's extends Astro's, which CI never installs for this job.
     tsconfig: `${ROOT}tsconfig.json`,
   });
+
   const { output } = await build.generate({
     codeSplitting: false,
     format: "esm",
   });
+
   await build.close();
+
   return output.flatMap((chunk) =>
     chunk.type === "chunk"
       ? [
@@ -84,7 +87,9 @@ export const startWorkerd = async (
     port,
     r2Buckets: ["Private", "Public"],
   });
+
   const db = await miniflare.getD1Database("Db");
+
   for (const file of readdirSync(MIGRATIONS).toSorted()) {
     for (const statement of splitSqliteStatements(
       readFileSync(new URL(file, MIGRATIONS), "utf-8")
@@ -93,5 +98,6 @@ export const startWorkerd = async (
       await db.prepare(statement).run();
     }
   }
+
   return miniflare;
 };

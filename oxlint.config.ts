@@ -5,10 +5,12 @@ import astro from "ultracite/oxlint/astro";
 import core from "ultracite/oxlint/core";
 
 const testFiles = ["tests/**", "apps/api/tests/**", "**/*.test.ts"];
+
 const effectPlugins = [
   { name: "effect", specifier: "oxlint-plugin-effect/plugin" },
   { name: "enfect", specifier: "@enfect/oxlint" },
 ];
+
 const effectTsgoPlugins = correctness.plugins ?? [];
 
 export default defineConfig({
@@ -39,9 +41,44 @@ export default defineConfig({
       rules: {
         ...correctness.rules,
         ...antipattern.rules,
-        // Effect 4.1.2 ships HttpApi, HttpRouter, SqlClient, Digest, and @effect/vitest as unstable APIs.
+        // Effect 4.2.1 ships HttpApi, HttpRouter, SqlClient, Digest, and @effect/vitest as unstable APIs.
         // package.json and apps/api/package.json pin `effect` exactly, so an upgrade is a deliberate PR.
         "effecttsgo/unstable-api-usage": "off",
+        "effecttsgo/acquire-release-disposable": "error",
+        "effecttsgo/catch-all-tag-dispatch-to-catch-tag": "error",
+        "effecttsgo/catch-die-to-or-die": "error",
+        "effecttsgo/catch-if-tag-to-catch-tag": "error",
+        "effecttsgo/catch-to-ignore": "error",
+        "effecttsgo/catch-to-or-else-succeed": "error",
+        "effecttsgo/effect-map-flatten": "error",
+        "effecttsgo/effect-map-void": "error",
+        "effecttsgo/effect-succeed-with-undefined": "error",
+        "effecttsgo/effect-succeed-with-void": "error",
+        "effecttsgo/extends-native-error": "error",
+        "effecttsgo/flat-map-identity-to-flatten": "error",
+        "effecttsgo/flat-map-to-map": "error",
+        "effecttsgo/flat-map-to-tap": "error",
+        "effecttsgo/global-random-in-effect": "error",
+        "effecttsgo/map-const-to-as": "error",
+        "effecttsgo/missing-effect-service-dependency": "error",
+        "effecttsgo/multiple-catch-tag": "error",
+        "effecttsgo/nested-effect-gen-yield": "error",
+        "effecttsgo/process-env-in-effect": "error",
+        "effecttsgo/provide-layer-succeed-to-provide-service": "error",
+        "effecttsgo/race-first-with-sleep-to-timeout": "error",
+        "effecttsgo/redundant-or-die": "error",
+        "effecttsgo/redundant-schema-tag-identifier": "error",
+        "effecttsgo/result-match-to-from-result": "error",
+        "effecttsgo/run-of-exit-to-run-exit": "error",
+        "effecttsgo/schema-struct-with-tag": "error",
+        "effecttsgo/schema-union-of-literals": "error",
+        "effecttsgo/suspend-fail-to-fail-sync": "error",
+        "effecttsgo/sync-to-succeed": "error",
+        "effecttsgo/timeout-catch-tag-to-timeout-or-else": "error",
+        "effecttsgo/unnecessary-pipe": "error",
+        "effecttsgo/unnecessary-pipe-chain": "error",
+        "effect/noDynamicImports": "error",
+        "effect/noLocaleCompare": "error",
       },
     },
     {

@@ -47,12 +47,15 @@ export const r2Blobs = (
         const source = yield* bucket
           .get(from)
           .pipe(runtime, Effect.mapError(unavailable("copy.get")));
+
         if (source === null) {
           return yield* new BlobMissing({ key: from });
         }
+
         if (source.size !== expect.bytes) {
           return yield* new BlobRejected({ key: from });
         }
+
         return yield* write(
           to,
           Stream.mapError(source.body, unavailable("copy.get")),
@@ -76,15 +79,19 @@ export const r2Blobs = (
       Effect.gen(function* list() {
         const keys: BlobKey[] = [];
         let cursor: string | undefined;
+
         do {
           const page = yield* bucket
             .list(cursor === undefined ? { prefix } : { cursor, prefix })
             .pipe(runtime, Effect.mapError(unavailable("list")));
+
           for (const object of page.objects) {
             keys.push(BlobKey.make(object.key));
           }
+
           cursor = page.truncated ? page.cursor : undefined;
         } while (cursor !== undefined);
+
         return keys;
       }),
     put: (key, body, expect) =>

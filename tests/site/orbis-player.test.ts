@@ -45,6 +45,7 @@ test("pressing play on a finished set starts it again from the beginning", () =>
 test("whatever the visitor does, the player is never playing at or past the end, and only a tick while playing moves it", () => {
   for (const sequence of sequences(6)) {
     let player: Player = { _tag: "Paused", position: 1 };
+
     for (const event of sequence) {
       const before = player;
       ({ player } = step(player, event, LENGTH));

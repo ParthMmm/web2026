@@ -7,9 +7,11 @@ const NOINDEX = /<meta name="robots" content="noindex/u;
 
 const photosPage = (galleryUrl?: string): string => {
   const page = builtSite(galleryUrl).pages.find((p) => p.url === "/photos/");
+
   if (page === undefined) {
     throw new Error("The build has no /photos/ page.");
   }
+
   return page.html;
 };
 

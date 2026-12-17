@@ -14,8 +14,10 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 
 const DERIVATIVE_FILE =
   /^(?<kind>w480|w1200|w2400)-(?<sha256>[0-9a-f]{64})\.webp$/u;
+
 const PAGE_FILE =
   /^page-(?<number>[1-9]\d{0,8})-(?<sha256>[0-9a-f]{64})\.json$/u;
+
 /** A tag or album ID as a path names it: digits with no leading zero, so one list has one path. */
 const ID_SEGMENT = /^[1-9]\d{0,9}$/u;
 const isPhotoId = Schema.is(PhotoId);
@@ -60,10 +62,13 @@ export const galleryRoutes = HttpRouter.addAll(
     const servePage = (list: GalleryListKey, file: string | undefined) =>
       Effect.gen(function* readPage() {
         const { number, sha256 } = PAGE_FILE.exec(file ?? "")?.groups ?? {};
+
         if (number === undefined || !isSha256(sha256)) {
           return refused(404);
         }
+
         const body = yield* gallery.page(list, Number(number), sha256);
+
         return body === null
           ? refused(404)
           : found(body, "application/json", IMMUTABLE);
@@ -76,6 +81,7 @@ export const galleryRoutes = HttpRouter.addAll(
     const tagPage = HttpRouter.params.pipe(
       Effect.flatMap(({ file, tagId }) => {
         const id = Number(tagId);
+
         return ID_SEGMENT.test(tagId ?? "") && isTagId(id)
           ? servePage(tagListKey(id), file)
           : Effect.succeed(refused(404));
@@ -85,6 +91,7 @@ export const galleryRoutes = HttpRouter.addAll(
     const albumPage = HttpRouter.params.pipe(
       Effect.flatMap(({ albumId, file }) => {
         const id = Number(albumId);
+
         return ID_SEGMENT.test(albumId ?? "") && isAlbumId(id)
           ? servePage(albumListKey(id), file)
           : Effect.succeed(refused(404));
@@ -94,10 +101,13 @@ export const galleryRoutes = HttpRouter.addAll(
     const derivative = Effect.gen(function* serveDerivative() {
       const { file, photoId } = yield* HttpRouter.params;
       const { kind, sha256 } = DERIVATIVE_FILE.exec(file ?? "")?.groups ?? {};
+
       if (!isPhotoId(photoId) || !isDerivativeKind(kind) || !isSha256(sha256)) {
         return refused(404);
       }
+
       const body = yield* gallery.derivative(photoId, kind, sha256);
+
       return body === null
         ? refused(404)
         : found(body, "image/webp", IMMUTABLE);

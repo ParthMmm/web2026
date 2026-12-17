@@ -24,6 +24,7 @@ const bytesOf = (length: number) =>
 const expectFor = (bytes: Uint8Array) =>
   Effect.gen(function* digestExpected() {
     const digest = yield* Digest.Digest;
+
     return {
       bytes: ByteCount.make(bytes.length),
       sha256: Sha256.make(yield* digest.digestHex(Digest.sha256, bytes)),
@@ -65,13 +66,16 @@ export const blobsContract: readonly BlobsCase[] = [
       Effect.gen(function* run() {
         const blobs = yield* Blobs;
         const bytes = bytesOf(5000);
+
         const wrong = {
           bytes: ByteCount.make(bytes.length),
           sha256: WRONG_SHA,
         };
+
         const failure = yield* blobs
           .put(key("b"), Stream.make(bytes), wrong)
           .pipe(Effect.flip, Effect.orDie);
+
         strictEqual(failure._tag, "BlobRejected");
         strictEqual(yield* blobs.range(key("b"), 0, 1), null);
       }),
@@ -82,6 +86,7 @@ export const blobsContract: readonly BlobsCase[] = [
       Effect.gen(function* run() {
         const blobs = yield* Blobs;
         const bytes = bytesOf(5000);
+
         const exit = yield* Effect.exit(
           blobs.put(
             key("c"),
@@ -89,6 +94,7 @@ export const blobsContract: readonly BlobsCase[] = [
             yield* expectFor(bytes)
           )
         );
+
         strictEqual(Exit.isFailure(exit), true);
         strictEqual(yield* blobs.range(key("c"), 0, 1), null);
       }),
@@ -130,12 +136,14 @@ export const blobsContract: readonly BlobsCase[] = [
         const bad = yield* blobs
           .copy(key("from"), key("to-bad"), { ...expected, sha256: WRONG_SHA })
           .pipe(Effect.flip, Effect.orDie);
+
         strictEqual(bad._tag, "BlobRejected");
         strictEqual(yield* blobs.range(key("to-bad"), 0, 1), null);
 
         const missing = yield* blobs
           .copy(key("absent"), key("to-2"), expected)
           .pipe(Effect.flip, Effect.orDie);
+
         strictEqual(missing._tag, "BlobMissing");
       }),
   },

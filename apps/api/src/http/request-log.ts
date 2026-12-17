@@ -24,7 +24,9 @@ const outcomeOf = (
   if (Exit.isSuccess(exit)) {
     return exit.value.status;
   }
+
   const failure = exit.cause.reasons.find(Cause.isFailReason)?.error;
+
   return isTagged(failure) ? failure._tag : "defect";
 };
 
@@ -35,16 +37,20 @@ export const requestLog = Layer.succeed(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const { params } = yield* HttpRouter.RouteContext;
       const started = yield* Clock.currentTimeMillis;
+
       const annotations: RequestAnnotations = {
         operation: `${group.identifier}.${endpoint.identifier}`,
         requestId: request.headers["cf-ray"] ?? crypto.randomUUID(),
       };
+
       if (isPhotoId(params.photoId)) {
         annotations.photoId = params.photoId;
       }
+
       if (isKind(params.kind)) {
         annotations.kind = params.kind;
       }
+
       return yield* httpEffect.pipe(
         Effect.onExit((exit) =>
           Clock.currentTimeMillis.pipe(

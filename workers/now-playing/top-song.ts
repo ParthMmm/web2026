@@ -38,12 +38,14 @@ export const observe = (
   if (known._tag === "NeverSeen") {
     return { known: { _tag: "Undated", id: song.id }, playing: false };
   }
+
   if (known.id !== song.id) {
     return {
       known: { _tag: "Dated", id: song.id, since: now },
       playing: true,
     };
   }
+
   return {
     known,
     playing:
@@ -64,6 +66,7 @@ export const fromStored = (stored: StoredTopSong | undefined): TopSong => {
   if (stored === undefined) {
     return { _tag: "NeverSeen" };
   }
+
   return stored.since === 0
     ? { _tag: "Undated", id: stored.id }
     : { _tag: "Dated", id: stored.id, since: stored.since };

@@ -26,12 +26,14 @@ interface Env {
 // SAFETY: makeHelpers reads only `LogicalId` from the bucket resource, to find the binding in env.
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeHelpers reads only LogicalId from the bucket resource
 const privateBucket = { LogicalId: "Private" } as Cloudflare.R2.Bucket;
+
 // SAFETY: as above, for the public bucket.
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeHelpers reads only LogicalId from the bucket resource
 const publicBucket = { LogicalId: "Public" } as Cloudflare.R2.Bucket;
 
 const run = async <E>(effect: Effect.Effect<void, E>) => {
   const exit = await Effect.runPromiseExit(effect);
+
   return Response.json(
     Exit.isSuccess(exit)
       ? { ok: true }
@@ -43,12 +45,14 @@ export default {
   fetch: async (request: Request, env: Env) => {
     const url = new URL(request.url);
     const name = url.searchParams.get("case");
+
     const blobs = Layer.succeed(
       Blobs,
       r2Blobs(makeReadWrite(makeHelpers(env, privateBucket)))
     );
 
     const contract = blobsContract.find((entry) => entry.name === name);
+
     if (url.pathname === "/blobs" && contract !== undefined) {
       return await run(
         contract
@@ -58,11 +62,13 @@ export default {
     }
 
     const scenario = photosScenarios.find((entry) => entry.name === name);
+
     if (url.pathname === "/photos" && scenario !== undefined) {
       const publicBlobs = Layer.succeed(
         PublicBlobs,
         r2Blobs(makeReadWrite(makeHelpers(env, publicBucket)))
       );
+
       const photos = Layer.mergeAll(
         Photos.layer,
         Publishing.layer,
@@ -73,9 +79,12 @@ export default {
         Layer.provideMerge(blobs),
         Layer.provideMerge(publicBlobs),
         Layer.provideMerge(testUploadUrls),
+        // SAFETY: workerd builds the D1 binding itself, so no constructor in this bundle made it.
+        // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- workerd supplies the D1 binding
         Layer.provide(D1Client.layer({ db: env.Db })),
         Layer.provideMerge(Digest.layerWebCrypto)
       );
+
       return await run(scenario.run.pipe(Effect.provide(photos)));
     }
 

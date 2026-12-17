@@ -17,14 +17,18 @@ const pagerOf = (names: string) => {
   const { reads, source, state } = sourceOf(bucketOf(names));
   const feed = createFeed(source);
   const tiles: string[] = [];
+
   const watcher: TestWatcher = {
     near: async () => await Promise.resolve(false),
     watching: null,
   };
+
   const failures: boolean[] = [];
+
   const pager = createPager<string>({
     addTiles: () => {
       tiles.push(...ids(feed.photos.slice(tiles.length)).split(""));
+
       return tiles.at(-1) ?? null;
     },
     feed,
@@ -33,6 +37,7 @@ const pagerOf = (names: string) => {
     },
     watcher: (near) => {
       watcher.near = near;
+
       return {
         stop: () => {
           watcher.watching = null;
@@ -43,6 +48,7 @@ const pagerOf = (names: string) => {
       };
     },
   });
+
   return { failures, pager, reads, state, tiles, watcher };
 };
 

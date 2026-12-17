@@ -20,6 +20,7 @@ const PhotosHandlers = HttpApiBuilder.group(
   Effect.fn(function* handlePhotos(handlers) {
     const photos = yield* Photos;
     const publishing = yield* Publishing;
+
     return handlers.handleAll({
       begin: ({ payload }) => photos.begin(payload.manifest),
       finalize: ({ params }) => photos.finalize(params.photoId),
@@ -45,6 +46,7 @@ const TagsHandlers = HttpApiBuilder.group(
   "tags",
   Effect.fn(function* handleTags(handlers) {
     const tags = yield* Tags;
+
     return handlers.handleAll({
       create: ({ payload }) => tags.create(payload.label),
       list: () => tags.list,
@@ -60,6 +62,7 @@ const AlbumsHandlers = HttpApiBuilder.group(
   "albums",
   Effect.fn(function* handleAlbums(handlers) {
     const albums = yield* Albums;
+
     return handlers.handleAll({
       add: ({ params, payload }) => albums.add(params.albumId, payload.photoId),
       create: ({ payload }) => albums.create(payload.title),

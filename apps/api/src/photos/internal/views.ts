@@ -30,13 +30,17 @@ export const settledView = (
     case "Draft": {
       return draftView(stored);
     }
+
     case "Published": {
       return publishedView(stored);
     }
+
     case "Unpublishing": {
       const { details, finalizedAt, manifest, photoId }: Unpublishing = stored;
+
       return { _tag: "Unpublishing", details, finalizedAt, manifest, photoId };
     }
+
     default: {
       return stored satisfies never;
     }

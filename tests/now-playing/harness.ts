@@ -63,6 +63,7 @@ const empty: Variables = {
 };
 
 export const lastfmEnv = { LASTFM_API_KEY: "key", LASTFM_USER: "parth" };
+
 export const orbisEnv = {
   ORBIS_API_KEY: "key",
   ORBIS_API_URL: `https://${HOSTS.orbis}/api`,
@@ -76,8 +77,10 @@ export const appleMusicEnv = async () => {
     true,
     ["sign"]
   );
+
   const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
   const body = btoa(String.fromCodePoint(...new Uint8Array(pkcs8)));
+
   return {
     APPLE_MUSIC_KEY_ID: "KEYID",
     APPLE_MUSIC_PRIVATE_KEY: `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`,
@@ -89,6 +92,7 @@ export const appleMusicEnv = async () => {
 /** One Durable Object with in-memory storage, a clock, and scripted upstreams. */
 export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
   const stored = new Map<string, Stored>();
+
   const ctx: State = {
     getWebSockets: () => [],
     storage: {
@@ -103,29 +107,37 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
       },
     },
   };
+
   const answer = (url: URL): Upstream => {
     const source = (["appleMusic", "lastfm", "orbis"] as const).find(
       (name) => HOSTS[name] === url.hostname
     );
+
     const upstream = source && upstreams[source];
+
     return upstream
       ? upstream()
       : new Error(`Unexpected request to ${url.toString()}`);
   };
+
   const fetched = mock(async (input: Request | string | URL) => {
     const response = answer(
       new URL(input instanceof Request ? input.url : input)
     );
+
     if (response instanceof Error) {
       throw response;
     }
+
     return await Promise.resolve(response);
   });
+
   Object.assign(globalThis, { fetch: fetched });
 
   // SAFETY: the object reads only the state faked above, and no namespace.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- fake DurableObjectState and Env for test harness
   const object = new NowPlaying(ctx as never, { ...empty, ...env } as never);
+
   return {
     /** Sets the clock, runs the cron's refresh, and returns what a reader then gets. */
     pollAt: async (time: number): Promise<NowPlayingMessage> => {
@@ -133,9 +145,11 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
       await object.refresh();
       const response = await object.fetch(new Request("https://now.test/"));
       const message = parseNowPlayingMessage(await response.text());
+
       if (message === null) {
         throw new Error("The object answered with something a reader rejects.");
       }
+
       return message;
     },
   };

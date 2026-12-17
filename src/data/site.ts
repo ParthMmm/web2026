@@ -86,6 +86,7 @@ export const projects: Record[] = [
 /** "https://github.com/ParthMmm/orbis" reads as "github.com/ParthMmm/orbis". */
 export const siteLabel = (url: string): string => {
   const { host, pathname } = new URL(url);
+
   return `${host.replace(/^www\./u, "")}${pathname}`.replace(/\/$/u, "");
 };
 

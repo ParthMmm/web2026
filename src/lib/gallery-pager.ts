@@ -43,6 +43,7 @@ export const createPager = <T>({
   const show = () => {
     const last = addTiles();
     watcher?.stop();
+
     if (last !== null && !feed.complete) {
       watcher?.watch(last);
     }
@@ -51,11 +52,15 @@ export const createPager = <T>({
   const more = async (): Promise<boolean> => {
     const added = await feed.more();
     showFailed(added === null);
+
     if (added === null) {
       watcher?.stop();
+
       return false;
     }
+
     show();
+
     return true;
   };
 
@@ -65,9 +70,11 @@ export const createPager = <T>({
     more,
     start: async () => {
       const started = await feed.start();
+
       if (started) {
         show();
       }
+
       return started;
     },
     stop: () => {

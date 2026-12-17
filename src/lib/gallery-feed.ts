@@ -46,23 +46,28 @@ export const createFeed = (source: GallerySource): Feed => {
 
   const readIndex = async (fresh: boolean): Promise<boolean> => {
     const parsed = await source.index(fresh);
+
     if (parsed !== null) {
       index = parsed;
     }
+
     return parsed !== null;
   };
 
   const readPage = async (number: number): Promise<Photo[] | null> => {
     const path = index.pages[number];
+
     return path === undefined ? null : await source.page(path);
   };
 
   const add = (page: readonly Photo[]): Photo[] => {
     const added = page.filter((photo) => !seen.has(photo.id));
+
     for (const photo of added) {
       seen.add(photo.id);
       photos.push(photo);
     }
+
     return added;
   };
 
@@ -74,15 +79,21 @@ export const createFeed = (source: GallerySource): Feed => {
     if (number < 0) {
       return [];
     }
+
     const page = await readPage(number);
+
     if (page === null) {
       return null;
     }
+
     const [first] = page;
+
     if (first === undefined || seen.has(first.id)) {
       return [page];
     }
+
     const before = await readBackFrom(number - 1);
+
     return before === null ? null : [...before, page];
   };
 
@@ -92,6 +103,7 @@ export const createFeed = (source: GallerySource): Feed => {
   const addAfterShown = (pages: readonly Photo[][]): Photo[] => {
     const read = pages.flat();
     const lastShown = read.findLastIndex((photo) => seen.has(photo.id));
+
     return add(read.slice(lastShown + 1));
   };
 
@@ -100,28 +112,38 @@ export const createFeed = (source: GallerySource): Feed => {
       if (next >= index.pages.length) {
         return [];
       }
+
       const page = await readPage(next);
+
       if (page !== null) {
         next += 1;
+
         return add(page);
       }
+
       resuming = true;
     }
+
     if (!(await readIndex(true))) {
       return null;
     }
+
     // A removed photo moves later ones back, so the loaded count can point
     // past a photo not yet shown; read back from there.
     const last = Math.min(
       Math.floor(photos.length / index.pageSize),
       index.pages.length - 1
     );
+
     const pages = await readBackFrom(last);
+
     if (pages === null) {
       return null;
     }
+
     resuming = false;
     next = last + 1;
+
     return addAfterShown(pages);
   };
 
@@ -133,6 +155,7 @@ export const createFeed = (source: GallerySource): Feed => {
         loading = null;
       }
     })();
+
     return await loading;
   };
 

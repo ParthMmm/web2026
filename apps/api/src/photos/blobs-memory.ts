@@ -29,16 +29,20 @@ const concat = (chunks: readonly Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(
     chunks.reduce((total, chunk) => total + chunk.length, 0)
   );
+
   let at = 0;
+
   for (const chunk of chunks) {
     out.set(chunk, at);
     at += chunk.length;
   }
+
   return out;
 };
 
 export const makeMemoryBlobs = () => {
   const objects = new Map<BlobKey, StoredBlob>();
+
   const pending = new Map<
     BlobOperation,
     Effect.Effect<void, BlobUnavailable>
@@ -53,6 +57,7 @@ export const makeMemoryBlobs = () => {
     },
     corrupt: (key: BlobKey) => {
       const blob = objects.get(key);
+
       if (blob !== undefined) {
         const bytes = Uint8Array.from(blob.bytes);
         bytes[bytes.length - 1] = 0xff - (bytes.at(-1) ?? 0);
@@ -71,6 +76,7 @@ export const makeMemoryBlobs = () => {
     Effect.suspend(() => {
       const effect = pending.get(operation);
       pending.delete(operation);
+
       return effect ?? Effect.void;
     });
 
@@ -81,9 +87,11 @@ export const makeMemoryBlobs = () => {
       const verified = (key: BlobKey, bytes: Uint8Array, expect: Expected) =>
         Effect.gen(function* verifyBlob() {
           const sha256 = yield* digest.digestHex(Digest.sha256, bytes);
+
           if (bytes.length !== expect.bytes || sha256 !== expect.sha256) {
             return yield* new BlobRejected({ key });
           }
+
           return { bytes, sha256: expect.sha256 };
         });
 
@@ -92,16 +100,20 @@ export const makeMemoryBlobs = () => {
           Effect.gen(function* copy() {
             yield* fault("copy");
             const source = objects.get(from);
+
             if (source === undefined) {
               return yield* new BlobMissing({ key: from });
             }
+
             objects.set(to, yield* verified(to, source.bytes, expect));
+
             return yield* Effect.void;
           }),
         holds: (key, expect) =>
           fault("holds").pipe(
             Effect.map(() => {
               const blob = objects.get(key);
+
               return (
                 blob?.bytes.length === expect.bytes &&
                 blob.sha256 === expect.sha256
@@ -119,6 +131,7 @@ export const makeMemoryBlobs = () => {
         put: (key, body, expect) =>
           Effect.gen(function* put() {
             yield* fault("put");
+
             const bytes = concat(
               yield* Stream.runCollect(body).pipe(
                 Effect.mapError(
@@ -126,6 +139,7 @@ export const makeMemoryBlobs = () => {
                 )
               )
             );
+
             objects.set(key, yield* verified(key, bytes, expect));
           }),
         range: (key, offset, length) =>
@@ -139,6 +153,7 @@ export const makeMemoryBlobs = () => {
           fault("read").pipe(
             Effect.map(() => {
               const blob = objects.get(key);
+
               return blob === undefined
                 ? null
                 : { body: Stream.make(blob.bytes), size: blob.bytes.length };

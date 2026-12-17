@@ -74,6 +74,7 @@ it("every shared view fixture decodes and re-encodes to the same JSON", () => {
   for (const view of fixtures.views) {
     expect(roundTrip(PhotoView, view)).toEqual(view);
   }
+
   expect(roundTrip(BeginRequest, fixtures.begin)).toEqual(fixtures.begin);
   expect(roundTrip(PhotoDetails, fixtures.publish)).toEqual(fixtures.publish);
   expect(roundTrip(PhotoPage, fixtures.page)).toEqual(fixtures.page);
@@ -100,6 +101,7 @@ it("every shared view fixture decodes and re-encodes to the same JSON", () => {
 
 it("every shared error fixture carries its error's tag and status and round-trips", () => {
   expect(fixtures.errors).toHaveLength(errors.length);
+
   for (const [index, error] of errors.entries()) {
     const fixture = fixtures.errors[index];
     expect(error.ast.annotations?.httpApiStatus).toBe(fixture?.status);
@@ -125,6 +127,7 @@ it("the gallery index schema refuses another version, a page count that does not
   const { all } = index.lists;
   const sea = index.lists["tags/1"];
   const coast = index.lists["albums/2"];
+
   for (const invalid of [
     { ...index, lists: { ...index.lists, "albums/2": { ...sea } } },
     {

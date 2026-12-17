@@ -48,15 +48,19 @@ const byTag = (
 ): readonly TagEntries[] => {
   const entryOf = new Map(entries.map((entry) => [entry.photoId, entry]));
   const lists = new Map<TagId, TagEntries>();
+
   for (const { photoId, tag } of tags) {
     const entry = entryOf.get(photoId);
+
     if (entry === undefined) {
       continue;
     }
+
     const list = lists.get(tag.id) ?? { entries: [], tag };
     list.entries.push(entry);
     lists.set(tag.id, list);
   }
+
   return [...lists.values()];
 };
 
@@ -73,15 +77,19 @@ const byAlbum = (
 ): readonly AlbumEntries[] => {
   const entryOf = new Map(entries.map((entry) => [entry.photoId, entry]));
   const lists = new Map<AlbumId, AlbumEntries>();
+
   for (const { albumId, photoId, title } of members) {
     const entry = entryOf.get(photoId);
+
     if (entry === undefined) {
       continue;
     }
+
     const list = lists.get(albumId) ?? { albumId, entries: [], title };
     list.entries.push(entry);
     lists.set(albumId, list);
   }
+
   return [...lists.values()];
 };
 
@@ -151,8 +159,10 @@ export const makeGalleryWriter: Effect.Effect<
   ) {
     let files = first;
     let removed = yield* ledger.removedPages(files.map((file) => file.key));
+
     while (removed.size > 0) {
       const stale = removed;
+
       const bumped = yield* Effect.all(
         files
           .filter((file) => stale.has(file.key))
@@ -161,14 +171,17 @@ export const makeGalleryWriter: Effect.Effect<
           ),
         { concurrency: 1 }
       );
+
       const byPlace = new Map(
         bumped.map((file) => [`${file.list}/${file.number}`, file])
       );
+
       files = files.map(
         (file) => byPlace.get(`${file.list}/${file.number}`) ?? file
       );
       removed = yield* ledger.removedPages(bumped.map((file) => file.key));
     }
+
     return files;
   });
 
@@ -188,6 +201,7 @@ export const makeGalleryWriter: Effect.Effect<
     const entries = yield* ledger.published;
     const tags = byTag(entries, yield* tagLedger.published);
     const albums = byAlbum(entries, yield* albumLedger.published);
+
     const lists = yield* Effect.all(
       [
         listPages("all", entries),
@@ -200,15 +214,20 @@ export const makeGalleryWriter: Effect.Effect<
       ],
       { concurrency: 1 }
     );
+
     const files = yield* withoutRemovedKeys(lists.flat());
+
     const keysOf = (list: GalleryListKey) =>
       files.filter((file) => file.list === list).map((file) => file.key);
+
     const allPages = keysOf("all");
+
     const tagPages = tags.map(({ entries: tagged, tag }) => ({
       pages: keysOf(tagListKey(tag.id)),
       photoCount: tagged.length,
       tag,
     }));
+
     const index = yield* hashed(
       encodeGalleryIndex(
         galleryIndex(
@@ -226,6 +245,7 @@ export const makeGalleryWriter: Effect.Effect<
           })),
           albums.flatMap(({ albumId, entries: members, title }) => {
             const [first] = members;
+
             return first === undefined
               ? []
               : [
@@ -243,11 +263,14 @@ export const makeGalleryWriter: Effect.Effect<
         )
       )
     );
+
     const pages = files;
+
     const stored = (yield* Effect.all(
       GALLERY_PAGE_PREFIXES.map((prefix) => publicBlobs.list(prefix)),
       { concurrency: 1 }
     )).flat();
+
     const storedKeys = new Set(stored);
     yield* Effect.forEach(
       pages.filter((page) => !storedKeys.has(page.key)),
@@ -257,9 +280,11 @@ export const makeGalleryWriter: Effect.Effect<
     yield* putFile({ ...index, key: GALLERY_INDEX_KEY });
     const listed = new Set<string>(pages.map((page) => page.key));
     const unlisted = stored.filter((key) => !listed.has(key));
+
     if (unlisted.length > 0) {
       const recorded = yield* ledger.recordRemovedPages(unlisted, written);
       const removable = unlisted.filter((key) => recorded.has(key));
+
       if (removable.length > 0) {
         yield* publicBlobs.remove(removable);
       }
@@ -269,6 +294,7 @@ export const makeGalleryWriter: Effect.Effect<
   const write = Effect.gen(function* writeGallery() {
     let written: number;
     let current: number;
+
     do {
       written = yield* ledger.galleryVersion;
       yield* writePass(written);

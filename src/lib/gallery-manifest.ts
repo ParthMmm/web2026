@@ -11,8 +11,18 @@ import type { AlbumChoice, ListKey, TagChoice } from "./gallery-tags";
 import { isAlbumList, isTagList } from "./gallery-tags";
 
 const SIZE_FILE = /^w(?:480|1200|2400)-[0-9a-f]{64}\.webp$/u;
+
 const PAGE_PATH =
   /^v2\/(?<list>all|(?:tags|albums)\/[1-9]\d*)\/page-(?<number>[1-9]\d*)-[0-9a-f]{64}\.json$/u;
+
+/** Orders two names by UTF-16 code unit after lowercasing, so the order
+    does not depend on the process locale. */
+const compareWithoutCase = (a: string, b: string): number => {
+  const left = a.toLowerCase();
+  const right = b.toLowerCase();
+
+  return Number(left > right) - Number(left < right);
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -27,16 +37,22 @@ const parseSize = (
   id: string | null,
   key: SizeKey
 ): Size | null => {
-  if (
-    !(isRecord(value) && isDimension(value.width) && isDimension(value.height))
-  ) {
+  if (!(
+    isRecord(value) &&
+    isDimension(value.width) &&
+    isDimension(value.height)
+  )) {
     return null;
   }
+
   const { path } = value;
+
   if (typeof path !== "string") {
     return null;
   }
+
   const [folder, photoId, file, ...rest] = path.split("/");
+
   const valid =
     rest.length === 0 &&
     folder === "photos" &&
@@ -45,6 +61,7 @@ const parseSize = (
     file !== undefined &&
     SIZE_FILE.test(file) &&
     file.startsWith(`${key}-`);
+
   return valid ? { height: value.height, path, width: value.width } : null;
 };
 
@@ -52,6 +69,7 @@ const optionalText = (value: unknown): string | undefined | null => {
   if (value === undefined) {
     return undefined;
   }
+
   return typeof value === "string" ? value : null;
 };
 
@@ -69,6 +87,7 @@ const optional = <T>(
   if (value === undefined) {
     return undefined;
   }
+
   return is(value) ? value : null;
 };
 
@@ -94,19 +113,24 @@ const TEXT_DETAILS = [
     these keys are copied, whatever else the photo holds. */
 const parseDetails = (value: Record<string, unknown>): Details | null => {
   const details: Details = {};
+
   for (const key of TEXT_DETAILS) {
     const text = optionalText(value[key]);
+
     if (text === null) {
       return null;
     }
+
     if (text !== undefined) {
       details[key] = text;
     }
   }
+
   const exposure = optional(value.exposure, isExposure);
   const fNumber = optional(value.fNumber, isPositiveNumber);
   const focalLengthMm = optional(value.focalLengthMm, isPositiveNumber);
   const iso = optional(value.iso, isPositiveInteger);
+
   if (
     exposure === null ||
     fNumber === null ||
@@ -115,19 +139,24 @@ const parseDetails = (value: Record<string, unknown>): Details | null => {
   ) {
     return null;
   }
+
   if (exposure !== undefined) {
     const { denominator, numerator } = exposure;
     details.exposure = { denominator, numerator };
   }
+
   if (fNumber !== undefined) {
     details.fNumber = fNumber;
   }
+
   if (focalLengthMm !== undefined) {
     details.focalLengthMm = focalLengthMm;
   }
+
   if (iso !== undefined) {
     details.iso = iso;
   }
+
   return details;
 };
 
@@ -135,7 +164,9 @@ const parsePhoto = (value: unknown): Photo | null => {
   if (!isRecord(value)) {
     return null;
   }
+
   const { id, publishedAt, sizes } = value;
+
   if (
     typeof id !== "string" ||
     !HEX_64.test(id) ||
@@ -144,13 +175,16 @@ const parsePhoto = (value: unknown): Photo | null => {
   ) {
     return null;
   }
+
   const w480 = parseSize(sizes.w480, id, "w480");
   const w1200 = parseSize(sizes.w1200, id, "w1200");
   const w2400 = parseSize(sizes.w2400, id, "w2400");
   const details = parseDetails(value);
+
   if (w480 === null || w1200 === null || w2400 === null || details === null) {
     return null;
   }
+
   return { ...details, id, publishedAt, sizes: { w1200, w2400, w480 } };
 };
 
@@ -163,6 +197,7 @@ const isPageList = (value: unknown, list: ListKey): value is string[] =>
   value.every((path, index) => {
     const groups =
       typeof path === "string" ? PAGE_PATH.exec(path)?.groups : undefined;
+
     return groups?.list === list && groups.number === String(index + 1);
   });
 
@@ -170,13 +205,16 @@ const parseList = (value: unknown, list: ListKey): GalleryIndex | null => {
   if (!isRecord(value)) {
     return null;
   }
+
   const { pageCount, pageSize, pages, photoCount } = value;
+
   const valid =
     isCount(photoCount) &&
     isDimension(pageSize) &&
     isPageList(pages, list) &&
     pageCount === pages.length &&
     pageCount === Math.ceil(photoCount / pageSize);
+
   return valid ? { pageSize, pages, photoCount } : null;
 };
 
@@ -197,10 +235,13 @@ export const parseIndex = (
   list: ListKey = "all"
 ): GalleryIndex | null => {
   const lists = listsOf(value);
+
   if (lists === null || parseList(lists.all, "all") === null) {
     return null;
   }
+
   const found = lists[list];
+
   return found === undefined && list !== "all"
     ? NO_PHOTOS
     : parseList(found, list);
@@ -210,14 +251,17 @@ export const parseIndex = (
     not follow the contract is left out, and the rest still show. */
 export const parseTags = (value: unknown): TagChoice[] => {
   const lists = listsOf(value) ?? {};
+
   return Object.entries(lists)
     .flatMap(([key, entry]): TagChoice[] => {
       if (!isTagList(key) || !isRecord(entry)) {
         return [];
       }
+
       const list = key;
       const parsed = parseList(entry, list);
       const { label } = entry;
+
       return parsed !== null &&
         parsed.photoCount > 0 &&
         typeof label === "string" &&
@@ -225,9 +269,7 @@ export const parseTags = (value: unknown): TagChoice[] => {
         ? [{ label, list, photoCount: parsed.photoCount }]
         : [];
     })
-    .toSorted((a, b) =>
-      a.label.localeCompare(b.label, undefined, { sensitivity: "base" })
-    );
+    .toSorted((a, b) => compareWithoutCase(a.label, b.label));
 };
 
 /** The albums the index lists, by title without case. An album list that
@@ -235,15 +277,18 @@ export const parseTags = (value: unknown): TagChoice[] => {
     is left out, and the rest still show. */
 export const parseAlbums = (value: unknown): AlbumChoice[] => {
   const lists = listsOf(value) ?? {};
+
   return Object.entries(lists)
     .flatMap(([key, entry]): AlbumChoice[] => {
       if (!isAlbumList(key) || !isRecord(entry)) {
         return [];
       }
+
       const list = key;
       const parsed = parseList(entry, list);
       const cover = parseSize(entry.cover, null, "w480");
       const { title } = entry;
+
       return parsed !== null &&
         parsed.photoCount > 0 &&
         cover !== null &&
@@ -252,9 +297,7 @@ export const parseAlbums = (value: unknown): AlbumChoice[] => {
         ? [{ cover, list, photoCount: parsed.photoCount, title }]
         : [];
     })
-    .toSorted((a, b) =>
-      a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
-    );
+    .toSorted((a, b) => compareWithoutCase(a.title, b.title));
 };
 
 /** A page's photos, or `null` when the value does not follow the contract.
@@ -263,16 +306,21 @@ export const parsePage = (value: unknown): Photo[] | null => {
   if (!isRecord(value) || !Array.isArray(value.photos)) {
     return null;
   }
+
   const photos: Photo[] = [];
   const seen = new Set<string>();
+
   for (const raw of value.photos) {
     const photo = parsePhoto(raw);
+
     if (photo === null || seen.has(photo.id)) {
       return null;
     }
+
     seen.add(photo.id);
     photos.push(photo);
   }
+
   return photos;
 };
 
@@ -282,6 +330,7 @@ const parsedBody = async <T>(
 ): Promise<T | null> => {
   try {
     const body: unknown = await response.json();
+
     return parse(body);
   } catch {
     return null;
@@ -301,6 +350,7 @@ export const indexOf = async (
 } | null> =>
   await parsedBody(response, (value) => {
     const index = parseIndex(value, list);
+
     return index === null
       ? null
       : { albums: parseAlbums(value), index, tags: parseTags(value) };

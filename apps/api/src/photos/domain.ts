@@ -5,9 +5,11 @@ import { Schema } from "effect";
 const Hex64 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 
 export const Sha256 = Hex64.pipe(Schema.brand("Sha256"));
+
 export type Sha256 = typeof Sha256.Type;
 
 export const PhotoId = Hex64.pipe(Schema.brand("PhotoId"));
+
 export type PhotoId = typeof PhotoId.Type;
 
 /** The largest body the Worker takes. Derivatives go through the Worker, so none is larger. */
@@ -19,6 +21,7 @@ export const MAX_ORIGINAL_BYTES = 5_000_000_000;
 export const ByteCount = Schema.Int.check(
   Schema.isBetween({ maximum: MAX_ORIGINAL_BYTES, minimum: 1 })
 ).pipe(Schema.brand("ByteCount"));
+
 export type ByteCount = typeof ByteCount.Type;
 
 const Original = Schema.Struct({ bytes: ByteCount, sha256: Sha256 });
@@ -31,6 +34,7 @@ const derivative = (longestEdge: number) => {
   const edge = Schema.Int.check(
     Schema.isBetween({ maximum: longestEdge, minimum: 1 })
   );
+
   return Schema.Struct({
     bytes: DerivativeByteCount,
     height: edge,
@@ -46,9 +50,11 @@ export const Manifest = Schema.Struct({
   w1200: derivative(1200),
   w2400: derivative(2400),
 });
+
 export type Manifest = typeof Manifest.Type;
 
 export type VariantKind = keyof Manifest;
+
 export type DerivativeKind = Exclude<VariantKind, "original">;
 
 export const variantKinds = [
@@ -57,6 +63,7 @@ export const variantKinds = [
   "w1200",
   "w2400",
 ] as const satisfies readonly VariantKind[];
+
 export const VariantKindSchema = Schema.Literals(variantKinds);
 
 export const isDerivativeKind = (kind: VariantKind): kind is DerivativeKind =>
@@ -80,6 +87,7 @@ export const Draft = Schema.TaggedStruct("Draft", {
   manifest: Manifest,
   photoId: PhotoId,
 }).annotate({ title: "Draft" });
+
 export type DraftView = typeof Draft.Type;
 
 const boundedText = (maxLength: number) =>
@@ -123,6 +131,7 @@ export const PhotoDetails = Schema.Struct({
   lens: boundedText(100),
   title: boundedText(PHOTO_TITLE_LIMIT),
 });
+
 export type PhotoDetails = typeof PhotoDetails.Type;
 
 export const Published = Schema.TaggedStruct("Published", {
@@ -132,6 +141,7 @@ export const Published = Schema.TaggedStruct("Published", {
   photoId: PhotoId,
   publishedAt: Schema.DateTimeUtcFromString,
 }).annotate({ title: "Published" });
+
 export type PublishedView = typeof Published.Type;
 
 /** Public removal has started and has not finished. Another unpublish finishes it. */
@@ -141,6 +151,7 @@ const Unpublishing = Schema.TaggedStruct("Unpublishing", {
   manifest: Manifest,
   photoId: PhotoId,
 }).annotate({ title: "Unpublishing" });
+
 type UnpublishingView = typeof Unpublishing.Type;
 
 export type SettledView = DraftView | PublishedView | UnpublishingView;
@@ -151,6 +162,7 @@ export const PhotoView = Schema.Union([
   Published,
   Unpublishing,
 ]);
+
 export type PhotoView = typeof PhotoView.Type;
 
 /**
@@ -164,6 +176,7 @@ export const OriginalUpload = Schema.Struct({
   method: Schema.Literal("PUT"),
   url: Schema.String,
 });
+
 export type OriginalUpload = typeof OriginalUpload.Type;
 
 export const MAX_PAGE = 200;
@@ -177,6 +190,7 @@ export const PhotoPage = Schema.Struct({
   next: Schema.NullOr(PhotoId),
   photos: Schema.Array(PhotoView),
 });
+
 export type PhotoPage = typeof PhotoPage.Type;
 
 /** The largest tag ID D1 hands out that a URL path still names in ten digits. */
@@ -185,6 +199,7 @@ const MAX_TAG_ID = 9_999_999_999;
 export const TagId = Schema.Int.check(
   Schema.isBetween({ maximum: MAX_TAG_ID, minimum: 1 })
 ).pipe(Schema.brand("TagId"));
+
 export type TagId = typeof TagId.Type;
 
 /** The longest tag label, in characters, once trimmed and single-spaced. */
@@ -200,9 +215,11 @@ export const tagKey = (label: string): string =>
 
 const labelLength = (label: string) => {
   let count = 0;
+
   for (const _codePoint of normalizeTagLabel(label)) {
     count += 1;
   }
+
   return count;
 };
 
@@ -210,6 +227,7 @@ const labelLength = (label: string) => {
 export const TagLabel = Schema.String.check(
   Schema.makeFilter((label) => {
     const length = labelLength(label);
+
     return length >= 1 && length <= TAG_LABEL_LIMIT
       ? undefined
       : `a tag label holds 1 to ${TAG_LABEL_LIMIT} characters once trimmed`;
@@ -217,12 +235,14 @@ export const TagLabel = Schema.String.check(
 );
 
 export const Tag = Schema.Struct({ id: TagId, label: Schema.String });
+
 export type Tag = typeof Tag.Type;
 
 export const CreateTag = Schema.Struct({ label: TagLabel });
 
 /** Every tag, ordered by label without case. */
 export const TagList = Schema.Struct({ tags: Schema.Array(Tag) });
+
 export type TagList = typeof TagList.Type;
 
 /** A photo's tags, ordered by label without case. */
@@ -230,6 +250,7 @@ export const PhotoTags = Schema.Struct({
   photoId: PhotoId,
   tags: Schema.Array(Tag),
 });
+
 export type PhotoTags = typeof PhotoTags.Type;
 
 /** The whole set of tags a photo should carry; any others are removed. */
@@ -243,6 +264,7 @@ const MAX_ALBUM_ID = 9_999_999_999;
 export const AlbumId = Schema.Int.check(
   Schema.isBetween({ maximum: MAX_ALBUM_ID, minimum: 1 })
 ).pipe(Schema.brand("AlbumId"));
+
 export type AlbumId = typeof AlbumId.Type;
 
 /** The longest album title, in characters, once trimmed and single-spaced. */
@@ -258,6 +280,7 @@ export const albumKey = tagKey;
 export const AlbumTitle = Schema.String.check(
   Schema.makeFilter((title) => {
     const length = labelLength(title);
+
     return length >= 1 && length <= ALBUM_TITLE_LIMIT
       ? undefined
       : `an album title holds 1 to ${ALBUM_TITLE_LIMIT} characters once trimmed`;
@@ -270,10 +293,12 @@ export const Album = Schema.Struct({
   photoCount: Schema.Int,
   title: Schema.String,
 });
+
 export type Album = typeof Album.Type;
 
 /** Every album, ordered by title without case. */
 export const AlbumList = Schema.Struct({ albums: Schema.Array(Album) });
+
 export type AlbumList = typeof AlbumList.Type;
 
 /** An album and its photos in album order, drafts included. */
@@ -282,6 +307,7 @@ export const AlbumPhotos = Schema.Struct({
   photoIds: Schema.Array(PhotoId),
   title: Schema.String,
 });
+
 export type AlbumPhotos = typeof AlbumPhotos.Type;
 
 export const CreateAlbum = Schema.Struct({ title: AlbumTitle });
@@ -309,6 +335,7 @@ export const Problem = Schema.Union([
     kind: VariantKindSchema,
   }),
 ]);
+
 export type Problem = typeof Problem.Type;
 
 export class PhotoNotFound extends Schema.TaggedError<

@@ -1,56 +1,57 @@
 ---
 import "@fontsource/geist-mono/400.css";
 import "../styles/global.css";
-
 import { SEO } from "astro-seo";
+
 import Footer from "../components/Footer.astro";
 import Masthead from "../components/Masthead.astro";
 import { ogImageAlt, ogImagePath } from "../data/og";
 
 interface Props {
-	title: string;
-	description: string;
-	/** For a page with no address of its own, such as the not-found page:
+  title: string;
+  description: string;
+  /** For a page with no address of its own, such as the not-found page:
 	    keeps it out of search results and gives it no canonical or share tags. */
-	noindex?: boolean;
+  noindex?: boolean;
 }
 
 const { title, description, noindex = false } = Astro.props;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 
 const shareTags = () => {
-	/* Link unfurlers don't resolve relative URLs, so the image must be absolute. */
-	const image = new URL(ogImagePath(Astro.url.pathname), Astro.site).toString();
-	const imageAlt = ogImageAlt(Astro.url.pathname);
-	return {
-		openGraph: {
-			basic: {
-				image,
-				title,
-				type: "website",
-				url: canonicalURL.toString(),
-			},
-			image: {
-				alt: imageAlt,
-				height: 630,
-				type: "image/png",
-				width: 1200,
-			},
-			optional: {
-				description,
-				siteName: "Parth Mangrola",
-			},
-		},
-		twitter: {
-			card: "summary_large_image" as const,
-			creator: "@parthmangrola",
-			description,
-			image,
-			imageAlt,
-			site: "@parthmangrola",
-			title,
-		},
-	};
+  /* Link unfurlers don't resolve relative URLs, so the image must be absolute. */
+  const image = new URL(ogImagePath(Astro.url.pathname), Astro.site).toString();
+  const imageAlt = ogImageAlt(Astro.url.pathname);
+
+  return {
+    openGraph: {
+      basic: {
+        image,
+        title,
+        type: "website",
+        url: canonicalURL.toString(),
+      },
+      image: {
+        alt: imageAlt,
+        height: 630,
+        type: "image/png",
+        width: 1200,
+      },
+      optional: {
+        description,
+        siteName: "Parth Mangrola",
+      },
+    },
+    twitter: {
+      card: "summary_large_image" as const,
+      creator: "@parthmangrola",
+      description,
+      image,
+      imageAlt,
+      site: "@parthmangrola",
+      title,
+    },
+  };
 };
 ---
 
@@ -82,7 +83,9 @@ const shareTags = () => {
     />
   </head>
   <body>
-    <a href="#main" class="skip">Skip to content</a>
+    <a href="#main" class="skip">
+      Skip to content
+    </a>
     <div class="page">
       <Masthead />
       <main id="main">

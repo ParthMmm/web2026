@@ -8,6 +8,7 @@ const PAGE_SIZE = 3;
 const photo = (name: string): Photo => {
   const id = name.repeat(64).slice(0, 64);
   const size = { height: 320, path: `photos/${id}/w480-x.webp`, width: 480 };
+
   return {
     id,
     publishedAt: "2026-11-10T18:04:00.000Z",
@@ -20,6 +21,7 @@ const photo = (name: string): Photo => {
 export const bucketOf = (names: string) => {
   const photos = names.split("").map(photo);
   const pages = new Map<string, Photo[]>();
+
   for (let start = 0; start < photos.length; start += PAGE_SIZE) {
     const page = photos.slice(start, start + PAGE_SIZE);
     pages.set(
@@ -27,11 +29,13 @@ export const bucketOf = (names: string) => {
       page
     );
   }
+
   const index: GalleryIndex = {
     pageSize: PAGE_SIZE,
     pages: [...pages.keys()],
     photoCount: photos.length,
   };
+
   return { index, pages };
 };
 
@@ -39,16 +43,20 @@ export const bucketOf = (names: string) => {
 export const sourceOf = (initial: ReturnType<typeof bucketOf>) => {
   const reads: string[] = [];
   const state = { bucket: initial };
+
   const source: GallerySource = {
     index: async (fresh) => {
       reads.push(fresh ? "index (fresh)" : "index");
+
       return await Promise.resolve(state.bucket.index);
     },
     page: async (path) => {
       reads.push(path);
+
       return await Promise.resolve(state.bucket.pages.get(path) ?? null);
     },
   };
+
   return { reads, source, state };
 };
 

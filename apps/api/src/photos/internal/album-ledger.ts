@@ -239,6 +239,7 @@ export const makeAlbumLedger: Effect.Effect<
   // both read it with `json_each`, whose key is each ID's place in the list.
   const order: AlbumLedger["order"] = (albumId, photoIds) => {
     const ids = JSON.stringify(photoIds);
+
     return sql`
       UPDATE album_photo SET position = (
         SELECT CAST(key AS INTEGER) FROM json_each(${ids})

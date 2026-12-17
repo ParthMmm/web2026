@@ -1,7 +1,8 @@
 ---
 import type { GetStaticPaths } from "astro";
-import { getCollection, render } from 'astro:content';
-import type { CollectionEntry } from 'astro:content';
+import { getCollection, render } from "astro:content";
+import type { CollectionEntry } from "astro:content";
+
 import Article from "../../components/Article.astro";
 import ContentWrapper from "../../components/ContentWrapper.astro";
 import Versions from "../../components/Versions.astro";
@@ -11,15 +12,21 @@ import Layout from "../../layouts/Layout.astro";
 /* A project is one write-up, `<slug>.md`, or a folder of versions,
    `<slug>/v1.md`, `<slug>/v2.md`, … for a project rebuilt more than once. */
 export const getStaticPaths = (async () => {
-	const groups = new Map<string, CollectionEntry<"projects">[]>();
-	for (const entry of await getCollection("projects")) {
-		const [slug = entry.id] = entry.id.split("/");
-		groups.set(slug, [...(groups.get(slug) ?? []), entry]);
-	}
-	return [...groups].map(([slug, entries]) => ({
-		params: { slug },
-		props: { entries: entries.toSorted((a, b) => a.data.pubDate.valueOf() - b.data.pubDate.valueOf()) },
-	}));
+  const groups = new Map<string, CollectionEntry<"projects">[]>();
+
+  for (const entry of await getCollection("projects")) {
+    const [slug = entry.id] = entry.id.split("/");
+    groups.set(slug, [...(groups.get(slug) ?? []), entry]);
+  }
+
+  return [...groups].map(([slug, entries]) => ({
+    params: { slug },
+    props: {
+      entries: entries.toSorted(
+        (a, b) => a.data.pubDate.valueOf() - b.data.pubDate.valueOf()
+      ),
+    },
+  }));
 }) satisfies GetStaticPaths;
 
 const { slug } = Astro.params;
@@ -28,17 +35,19 @@ const isVersioned = entries.some((entry) => entry.id.includes("/"));
 const latest = entries.at(-1) ?? entries[0];
 
 const versions = await Promise.all(
-	entries.map(async (entry) => {
-		const { Content } = await render(entry);
-		return {
-			Content,
-			description: entry.data.description,
-			period: entry.data.period,
-			title: entry.data.title,
-			version: entry.data.version ?? entry.id,
-		};
-	}),
+  entries.map(async (entry) => {
+    const { Content } = await render(entry);
+
+    return {
+      Content,
+      description: entry.data.description,
+      period: entry.data.period,
+      title: entry.data.title,
+      version: entry.data.version ?? entry.id,
+    };
+  })
 );
+
 const { Content } = versions.at(-1) ?? versions[0];
 
 const record = projects.find((project) => project.url === `/projects/${slug}/`);
@@ -48,16 +57,16 @@ const site = record?.site;
 const isRepo = site?.startsWith("https://github.com/") ?? false;
 
 const jsonLd = {
-	"@context": "https://schema.org",
-	"@type": "SoftwareApplication",
-	applicationCategory: latest.data.applicationCategory,
-	author: { "@type": "Person", name: profile.name, url: profile.site },
-	codeRepository: isRepo ? site : undefined,
-	datePublished: entries[0].data.pubDate.toISOString().slice(0, 10),
-	description,
-	name: title,
-	operatingSystem: latest.data.operatingSystem,
-	url: site ?? new URL(`/projects/${slug}/`, profile.site).toString(),
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  applicationCategory: latest.data.applicationCategory,
+  author: { "@type": "Person", name: profile.name, url: profile.site },
+  codeRepository: isRepo ? site : undefined,
+  datePublished: entries[0].data.pubDate.toISOString().slice(0, 10),
+  description,
+  name: title,
+  operatingSystem: latest.data.operatingSystem,
+  url: site ?? new URL(`/projects/${slug}/`, profile.site).toString(),
 };
 ---
 
@@ -71,14 +80,12 @@ const jsonLd = {
     url={site}
     urlLabel={site && (isRepo ? "View on GitHub" : `Visit ${siteLabel(site)}`)}
   >
-    {
-      isVersioned ? (
-        <Versions {versions} />
-      ) : (
-        <ContentWrapper>
-          <Content />
-        </ContentWrapper>
-      )
-    }
+    {isVersioned ? (
+      <Versions {versions} />
+    ) : (
+      <ContentWrapper>
+        <Content />
+      </ContentWrapper>
+    )}
   </Article>
 </Layout>

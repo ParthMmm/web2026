@@ -45,6 +45,7 @@ export const GalleryPhoto = Schema.Struct({
     w2400: GallerySize,
   }),
 });
+
 type GalleryPhotoValue = typeof GalleryPhoto.Type;
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -113,6 +114,7 @@ export const GalleryIndex = Schema.Struct({
   ]),
   version: Schema.Literal(2),
 });
+
 type GalleryIndexValue = typeof GalleryIndex.Type;
 
 export const GalleryPage = Schema.Struct({
@@ -122,6 +124,7 @@ export const GalleryPage = Schema.Struct({
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
   ),
 });
+
 type GalleryPageValue = typeof GalleryPage.Type;
 
 export interface GalleryEntry {
@@ -135,12 +138,15 @@ const byCapturedAt: Order.Order<GalleryPhotoValue> = (self, that) => {
   if (self.capturedAt === that.capturedAt) {
     return 0;
   }
+
   if (self.capturedAt === undefined) {
     return 1;
   }
+
   if (that.capturedAt === undefined) {
     return -1;
   }
+
   return Order.flip(Order.String)(self.capturedAt, that.capturedAt);
 };
 
@@ -162,6 +168,7 @@ const photoOf = ({
     path: publicKey(photoId, kind, manifest[kind].sha256),
     width: manifest[kind].width,
   });
+
   return {
     ...details,
     id: photoId,
@@ -225,12 +232,14 @@ export const galleryIndex = (
       { ...listOf(tag), label: tag.label },
     ])
   );
+
   const albumLists = Object.fromEntries(
     albums.map((album) => [
       albumListKey(album.albumId),
       { ...listOf(album), cover: album.cover, title: album.title },
     ])
   );
+
   return {
     generatedAt,
     lists: { ...tagLists, ...albumLists, all: listOf(all) },

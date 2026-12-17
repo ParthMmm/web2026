@@ -18,6 +18,7 @@ import path from "node:path";
 
 /** Markdown files under these prefixes are not checked: dated records. */
 const skipPrefixes = ["docs/adr/"];
+
 /** Dated records that name paths that were true on their date. Name each file. */
 const skipFiles = new Set<string>();
 
@@ -39,9 +40,11 @@ const candidate = (raw: string): string | undefined => {
     .replace(/[#?].*$/u, "")
     .replace(/:\d+(?:[-:]\d+)*$/u, "")
     .replace(/^\.\//u, "");
+
   if (token === "" || notAPath.test(token) || !token.includes("/")) {
     return undefined;
   }
+
   return extension.test(token) && !token.includes("node_modules/")
     ? token
     : undefined;
@@ -64,18 +67,21 @@ const problemsIn = (file: string): string[] => {
   const found: string[] = [];
   let fenced = false;
   const lines = readFileSync(path.join(root, file), "utf-8").split("\n");
+
   for (const [index, line] of lines.entries()) {
     if (/^\s*(?:```|~~~)/u.test(line)) {
       fenced = !fenced;
     } else if (!fenced) {
       for (const raw of tokensOf(line)) {
         const token = candidate(raw);
+
         if (token !== undefined && !exists(token, from)) {
           found.push(`${file}:${index + 1}: ${token}`);
         }
       }
     }
   }
+
   return found;
 };
 
@@ -95,4 +101,5 @@ if (problems.length > 0) {
   console.error(problems.map((problem) => `  ${problem}`).join("\n"));
   process.exit(1);
 }
+
 console.log("check-doc-paths: every path a Markdown file names exists");

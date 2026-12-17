@@ -26,11 +26,13 @@ export interface SignedPut {
 
 const base64OfHex = (hex: string) => {
   let binary = "";
+
   for (let index = 0; index < hex.length; index += 2) {
     binary += String.fromCodePoint(
       Number.parseInt(hex.slice(index, index + 2), 16)
     );
   }
+
   return btoa(binary);
 };
 
@@ -64,14 +66,18 @@ export class UploadUrls extends Context.Service<
             const s3 = yield* credentials;
             const now = yield* Clock.currentTimeMillis;
             const path = key.split("/").map(encodeURIComponent).join("/");
+
             const url = new URL(
               `${s3.endpoint.replace(/\/+$/u, "")}/${encodeURIComponent(s3.bucketName)}/${path}`
             );
+
             url.searchParams.set("X-Amz-Expires", String(UPLOAD_URL_SECONDS));
+
             const headers = {
               "content-length": String(expect.bytes),
               "x-amz-checksum-sha256": base64OfHex(expect.sha256),
             };
+
             const signed = yield* SigV4.sign({
               accessKeyId: s3.accessKeyId,
               allHeaders: true,
@@ -84,6 +90,7 @@ export class UploadUrls extends Context.Service<
               signQuery: true,
               url: url.toString(),
             });
+
             return {
               expiresAt: now + UPLOAD_URL_SECONDS * 1000,
               headers,

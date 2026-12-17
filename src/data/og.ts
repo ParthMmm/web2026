@@ -94,11 +94,13 @@ const toSlug = (pathname: string): string =>
    let a new page ship with the wrong link preview and say nothing. */
 const resolve = (pathname: string): OgSlug => {
   const slug = toSlug(pathname);
+
   if (!isOgSlug(slug)) {
     throw new Error(
       `No share card for ${pathname}. Its link previews would have no image of their own. Fix: add "${slug}" to \`ogCards\` in src/data/og.ts.`
     );
   }
+
   return slug;
 };
 
@@ -110,6 +112,7 @@ export const ogImagePath = (pathname: string): string =>
 export const ogImageAlt = (pathname: string): string => {
   const { kicker, title, quiet, description }: OgCard =
     ogCards[resolve(pathname)];
+
   return [kicker, [title, quiet].filter(Boolean).join(" "), description]
     .filter(Boolean)
     .join(". ");
