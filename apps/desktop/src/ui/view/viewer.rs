@@ -192,7 +192,7 @@ fn step_button(
             .hover(look.c.hover)
             .press_scale(0.95)
             .cursor(rune::Cursor::Pointer)
-            .on_press_tx(move |s: &mut Gallery, tx: &mut Tx| s.move_selection(movement, false, tx));
+            .on_press(move |s: &mut Gallery, tx: &mut Tx| s.move_selection(movement, false, tx));
     } else {
         button = button.opacity(0.3);
     }
@@ -230,9 +230,7 @@ fn filmstrip(s: &Gallery, look: &Look, index: usize) -> El {
                     .border(2.0, if current { look.fg } else { Color::TRANSPARENT })
                     .opacity(if current { 1.0 } else { 0.7 })
                     .cursor(rune::Cursor::Pointer)
-                    .on_press_tx(move |s: &mut Gallery, tx: &mut Tx| {
-                        s.select_position(position, tx)
-                    })
+                    .on_press(move |s: &mut Gallery, tx: &mut Tx| s.select_position(position, tx))
                     .child(
                         el().size(FILM_FRAME_WIDTH, FILM_FRAME_HEIGHT)
                             .radius(3.0)

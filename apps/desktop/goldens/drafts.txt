@@ -35,9 +35,9 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
       sidebar-list	list	sidebar-list	Library	-	-	0,52,232,184	#00000000	-	1.00
        library	group	library	Library	-	-	8,52,216,118	#00000000	-	1.00
         section-header	heading	section-header	Library	-	-	8,52,216,28	#00000000	-	1.00
-         section-title	group	section-title	-	-	-	16,59,39.9,18	#00000000	-	1.00
-          #0	text	-	-	Library	-	16,59,39.9,18	#00000000	#9a9a9aff	1.00
-         spacer	group	spacer	-	-	-	55.9,68,160.1,0	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,59,39.8,18	#00000000	-	1.00
+          #0	text	-	-	Library	-	16,59,39.8,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	55.8,68,160.2,0	#00000000	-	1.00
         all-photos	listitem	all-photos	All photos	-	-	8,82,216,28	#00000000	-	1.00
          icon	icon	icon	-	-	-	16,88,16,16	#00000000	#9a9a9aff	1.00
          label	text	label	-	All photos	-	38,86,158.5,20	#00000000	#9a9a9aff	1.00
@@ -135,7 +135,7 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
           description-count	text	description-count	-	0 / 300	-	1140.8,453.9,37.2,12	#00000000	#7f7f7fff	1.00
          description	textbox	description	-	-	-	922,469.9,256,51	#060606ff	-	1.00
           scroll	group	scroll	-	-	-	930,477.9,240,35	#00000000	-	1.00
-           input	textbox	input	Description		-	930,477.9,240,17.5	#00000000	#edededff	1.00
+           input	textbox	input	Description		-	930,477.9,240,35	#00000000	#edededff	1.00
         #2	group	-	-	-	-	922,528.9,256,84.5	#00000000	-	1.00
          #0	group	-	-	-	-	922,528.9,256,12	#00000000	-	1.00
           #0	text	-	-	Caption	-	922,528.9,212.2,12	#00000000	#9a9a9aff	1.00

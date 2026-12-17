@@ -6,7 +6,7 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
    title	group	title	-	-	-	248,12.6,96,18.8	#00000000	-	1.00
     #0	text	-	-	All photos	-	248,12.6,73.6,18.8	#00000000	#171717ff	1.00
     photo-count	text	photo-count	-	24	-	329.6,14.5,14.4,15	#00000000	#b2b2b2ff	1.00
-   #2	group	-	-	-	-	344,22,530.5,0	#00000000	-	1.00
+   #2	group	-	-	-	-	344,22,530.4,0	#00000000	-	1.00
    title-bar-commands	group	title-bar-commands	-	-	-	874.5,10,315.5,24	#00000000	-	1.00
     zoom	group	zoom	-	-	-	874.5,10,132,24	#00000000	-	1.00
      zoom-out	button	zoom-out	Smaller photos (⌘−)	-	Smaller photos (⌘−)	874.5,12,20,20	#00000000	-	1.00
@@ -35,9 +35,9 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
       sidebar-list	list	sidebar-list	Library	-	-	0,52,232,184	#00000000	-	1.00
        library	group	library	Library	-	-	8,52,216,118	#00000000	-	1.00
         section-header	heading	section-header	Library	-	-	8,52,216,28	#00000000	-	1.00
-         section-title	group	section-title	-	-	-	16,59,39.9,18	#00000000	-	1.00
-          #0	text	-	-	Library	-	16,59,39.9,18	#00000000	#6b6b6bff	1.00
-         spacer	group	spacer	-	-	-	55.9,68,160.1,0	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,59,39.8,18	#00000000	-	1.00
+          #0	text	-	-	Library	-	16,59,39.8,18	#00000000	#6b6b6bff	1.00
+         spacer	group	spacer	-	-	-	55.8,68,160.2,0	#00000000	-	1.00
         all-photos	listitem	all-photos	All photos	-	-	8,82,216,28	#0000000f	-	1.00
          icon	icon	icon	-	-	-	16,88,16,16	#00000000	#171717ff	1.00
          label	text	label	-	All photos	-	38,86,158.5,20	#00000000	#171717ff	1.00
@@ -182,7 +182,7 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
           description-count	text	description-count	-	0 / 300	-	1140.8,435.9,37.2,12	#00000000	#b2b2b2ff	1.00
          description	textbox	description	-	-	-	922,451.9,256,51	#ffffffff	-	1.00
           scroll	group	scroll	-	-	-	930,459.9,240,35	#00000000	-	1.00
-           input	textbox	input	Description		-	930,459.9,240,17.5	#00000000	#171717ff	1.00
+           input	textbox	input	Description		-	930,459.9,240,35	#00000000	#171717ff	1.00
         #2	group	-	-	-	-	922,510.9,256,84.5	#00000000	-	1.00
          #0	group	-	-	-	-	922,510.9,256,12	#00000000	-	1.00
           #0	text	-	-	Caption	-	922,510.9,212.2,12	#00000000	#6b6b6bff	1.00

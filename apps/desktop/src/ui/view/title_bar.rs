@@ -229,7 +229,7 @@ fn import(s: &Gallery, look: &Look) -> El {
         .child(icon(look.glyph.chevron_down, 12.0).color(look.on_primary));
     if enabled {
         main = main.on_press(|s: &mut Gallery| s.choose_files());
-        more = more.on_press_tx(|_: &mut Gallery, tx: &mut Tx| {
+        more = more.on_press(|_: &mut Gallery, tx: &mut Tx| {
             let menu = PopupMenu::new()
                 .item(PopupItem::new("files", "Files or folders…"))
                 .item(PopupItem::new("photos", "From Photos…"));

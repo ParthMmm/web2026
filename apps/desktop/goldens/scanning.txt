@@ -5,7 +5,7 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
     icon	icon	icon	-	-	-	92,14,16,16	#00000000	#edededff	1.00
    title	group	title	-	-	-	248,12.6,73.6,18.8	#00000000	-	1.00
     #0	text	-	-	All photos	-	248,12.6,73.6,18.8	#00000000	#edededff	1.00
-   #2	group	-	-	-	-	321.6,22,696.9,0	#00000000	-	1.00
+   #2	group	-	-	-	-	321.6,22,696.8,0	#00000000	-	1.00
    title-bar-commands	group	title-bar-commands	-	-	-	1018.5,10,171.5,24	#00000000	-	1.00
     toggle-info	button	toggle-info	Hide info (⌘I)	-	Hide info (⌘I)	1018.5,10,24,24	#ffffff1c	-	1.00
      icon	icon	icon	-	-	-	1022.5,14,16,16	#00000000	#edededff	1.00
@@ -25,9 +25,9 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
       sidebar-list	list	sidebar-list	Library	-	-	0,52,232,184	#00000000	-	1.00
        library	group	library	Library	-	-	8,52,216,118	#00000000	-	1.00
         section-header	heading	section-header	Library	-	-	8,52,216,28	#00000000	-	1.00
-         section-title	group	section-title	-	-	-	16,59,39.9,18	#00000000	-	1.00
-          #0	text	-	-	Library	-	16,59,39.9,18	#00000000	#9a9a9aff	1.00
-         spacer	group	spacer	-	-	-	55.9,68,160.1,0	#00000000	-	1.00
+         section-title	group	section-title	-	-	-	16,59,39.8,18	#00000000	-	1.00
+          #0	text	-	-	Library	-	16,59,39.8,18	#00000000	#9a9a9aff	1.00
+         spacer	group	spacer	-	-	-	55.8,68,160.2,0	#00000000	-	1.00
         all-photos	listitem	all-photos	All photos	-	-	8,82,216,28	#ffffff1c	-	1.00
          icon	icon	icon	-	-	-	16,88,16,16	#00000000	#edededff	1.00
          label	text	label	-	All photos	-	38,86,164.6,20	#00000000	#edededff	1.00
