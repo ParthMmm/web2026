@@ -36,6 +36,7 @@ export const parseNowPlayingMessage = (
 ): NowPlayingMessage | null => {
   try {
     const parsed: unknown = JSON.parse(raw);
+
     return isNowPlayingMessage(parsed) ? { playing: parsed.playing } : null;
   } catch {
     return null;

@@ -6,6 +6,7 @@ import type { Effect, Stream } from "effect";
 import type { ByteCount, Sha256 } from "./domain.ts";
 
 export const BlobKey = Schema.String.pipe(Schema.brand("BlobKey"));
+
 export type BlobKey = typeof BlobKey.Type;
 
 export interface BlobBody {

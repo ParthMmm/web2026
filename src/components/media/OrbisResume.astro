@@ -1,5 +1,6 @@
 ---
 import { Image } from "astro:assets";
+
 import icon from "../../assets/orbis-icon.png";
 import { clock } from "../../lib/clock";
 import tracklist from "./skin-on-skin.json";
@@ -8,14 +9,18 @@ import tracklist from "./skin-on-skin.json";
    1:25:00. The cues are the ones Versos returned for this set in production;
    the Versos figure shows how it matched them. */
 const set = {
-	length: 7173,
-	link: "https://www.youtube.com/watch?v=x8r5otKq75w&t=5100s",
-	position: 5100,
-	source: "Intercell",
-	title: "Skin On Skin at Intercell x Glitch Festival 2026",
+  length: 7173,
+  link: "https://www.youtube.com/watch?v=x8r5otKq75w&t=5100s",
+  position: 5100,
+  source: "Intercell",
+  title: "Skin On Skin at Intercell x Glitch Festival 2026",
 };
 
-const cues = tracklist.tracks.map((t) => ({ artist: t.artist, at: t.at, title: t.title }));
+const cues = tracklist.tracks.map((t) => ({
+  artist: t.artist,
+  at: t.at,
+  title: t.title,
+}));
 
 const current = cues.findLast((cue) => cue.at <= set.position);
 ---
@@ -30,7 +35,12 @@ const current = cues.findLast((cue) => cue.at <= set.position);
   <div class="now">
     <Image class="art" src={icon} alt="" width={88} height={88} />
     <span class="meta">
-      <a class="title" href={set.link} target="_blank" rel="noopener noreferrer">
+      <a
+        class="title"
+        href={set.link}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
         {set.title}
         <span class="sr-only"> (opens YouTube in a new tab)</span>
       </a>
@@ -39,42 +49,51 @@ const current = cues.findLast((cue) => cue.at <= set.position);
   </div>
 
   <div class="bar" aria-hidden="true">
-    {cues.map((cue) => <span class="tick" style={`--at: ${cue.at / set.length}`} />)}
+    {cues.map((cue) => (
+      <span class="tick" style={`--at: ${cue.at / set.length}`} />
+    ))}
   </div>
   <div class="row">
     <button type="button" class="play" data-play aria-label="Play">
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path class="icon-play" d="M4.5 2.75v10.5L13 8z"></path>
-        <path class="icon-pause" d="M4 2.75h2.75v10.5H4zM9.25 2.75H12v10.5H9.25z"></path>
+        <path
+          class="icon-pause"
+          d="M4 2.75h2.75v10.5H4zM9.25 2.75H12v10.5H9.25z"
+        ></path>
       </svg>
     </button>
     <p class="times">
       <span data-elapsed>{clock(set.position)}</span>
       <span class="quiet">{` / ${clock(set.length)}`}</span>
     </p>
-    <p class="status" data-status aria-live="polite">Resumes here on any device</p>
+    <p class="status" data-status aria-live="polite">
+      Resumes here on any device
+    </p>
   </div>
 
   <p class="cap">Tracklist from Versos · {cues.length} cues</p>
   <ul class="cues" data-cues>
-    {
-      cues.map((cue) => (
-        <li>
-          <button type="button" data-cue={cue.at} aria-current={cue === current ? "true" : undefined}>
-            <span class="at">{clock(cue.at)}</span>
-            <span class="cue">
-              <span class="cue-title">{cue.title}</span>
-              <span class="cue-artist">{cue.artist}</span>
-            </span>
-            <span class="eq" aria-hidden="true">
-              <span></span>
-              <span></span>
-              <span></span>
-            </span>
-          </button>
-        </li>
-      ))
-    }
+    {cues.map((cue) => (
+      <li>
+        <button
+          type="button"
+          data-cue={cue.at}
+          aria-current={cue === current ? "true" : undefined}
+        >
+          <span class="at">{clock(cue.at)}</span>
+          <span class="cue">
+            <span class="cue-title">{cue.title}</span>
+            <span class="cue-artist">{cue.artist}</span>
+          </span>
+          <span class="eq" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </span>
+        </button>
+      </li>
+    ))}
   </ul>
 </figure>
 
@@ -86,7 +105,12 @@ const current = cues.findLast((cue) => cue.at <= set.position);
 
   for (const root of document.querySelectorAll<HTMLElement>("[data-orbis]")) {
     const length = Number(root.dataset.length);
-    let player: Player = { _tag: "Paused", position: Number(root.dataset.position) };
+
+    let player: Player = {
+      _tag: "Paused",
+      position: Number(root.dataset.position),
+    };
+
     let visible = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     let shown: HTMLElement | undefined;
@@ -102,8 +126,12 @@ const current = cues.findLast((cue) => cue.at <= set.position);
       if (!list || cue === shown) {
         return;
       }
+
       shown = cue;
-      const offset = cue.getBoundingClientRect().top - list.getBoundingClientRect().top;
+
+      const offset =
+        cue.getBoundingClientRect().top - list.getBoundingClientRect().top;
+
       const top = list.scrollTop + offset - list.clientHeight / 3;
       list.scrollTo({ behavior: smooth ? "smooth" : "instant", top });
     };
@@ -113,11 +141,17 @@ const current = cues.findLast((cue) => cue.at <= set.position);
       const playing = player._tag === "Playing";
       root.style.setProperty("--progress", String(position / length));
       root.toggleAttribute("data-playing", playing);
+
       if (elapsed) {
         elapsed.textContent = clock(position);
       }
+
       play?.setAttribute("aria-label", playing ? "Pause" : "Play");
-      const current = cues.findLast((cue) => Number(cue.dataset.cue) <= position);
+
+      const current = cues.findLast(
+        (cue) => Number(cue.dataset.cue) <= position
+      );
+
       for (const cue of cues) {
         if (cue === current) {
           cue.setAttribute("aria-current", "true");
@@ -125,6 +159,7 @@ const current = cues.findLast((cue) => cue.at <= set.position);
           cue.removeAttribute("aria-current");
         }
       }
+
       if (current) {
         reveal(current, smooth);
       }
@@ -139,6 +174,7 @@ const current = cues.findLast((cue) => cue.at <= set.position);
     /* Playback advances in real time, and only while the figure is on screen. */
     const schedule = (onSecond: () => void) => {
       clearInterval(timer);
+
       if (player._tag === "Playing" && visible) {
         timer = setInterval(onSecond, 1000);
       }
@@ -147,10 +183,13 @@ const current = cues.findLast((cue) => cue.at <= set.position);
     const send = (event: PlayerEvent) => {
       const next = step(player, event, length);
       ({ player } = next);
+
       if (next.say !== null) {
         say(next.say);
       }
+
       render();
+
       /* A press or a seek restarts the second; a tick only stops it, at the end. */
       if (event._tag !== "Tick" || player._tag !== "Playing") {
         schedule(() => send({ _tag: "Tick" }));
@@ -158,8 +197,11 @@ const current = cues.findLast((cue) => cue.at <= set.position);
     };
 
     play?.addEventListener("click", () => send({ _tag: "Toggle" }));
+
     for (const cue of cues) {
-      cue.addEventListener("click", () => send({ _tag: "Seek", at: Number(cue.dataset.cue) }));
+      cue.addEventListener("click", () =>
+        send({ _tag: "Seek", at: Number(cue.dataset.cue) })
+      );
     }
 
     render(false);
@@ -331,7 +373,13 @@ const current = cues.findLast((cue) => cue.at <= set.position);
     list-style: none;
     scrollbar-width: thin;
     scrollbar-color: var(--color-line-strong) transparent;
-    mask-image: linear-gradient(to bottom, transparent, #000 0.75rem, #000 calc(100% - 3rem), transparent);
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 0.75rem,
+      #000 calc(100% - 3rem),
+      transparent
+    );
   }
 
   .cues button {

@@ -13,74 +13,80 @@ const matched = set.tracks.filter((t) => t.matched).length;
 const percent = (value: number): string => `${Math.round(value * 1000) / 10}%`;
 
 /* The raw line without its timestamp, which the row shows in its own column. */
-const line = (raw: string): string => raw.replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+/u, "");
+const line = (raw: string): string =>
+  raw.replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+/u, "");
 
 const result = (track: (typeof set.tracks)[number]): string => {
-	const chosen = track.candidates.find((c) => c.chosen);
-	if (chosen) {
-		return percent(chosen.confidence);
-	}
-	return track.candidates.length > 0 ? "No match" : "Not found";
+  const chosen = track.candidates.find((c) => c.chosen);
+
+  if (chosen) {
+    return percent(chosen.confidence);
+  }
+
+  return track.candidates.length > 0 ? "No match" : "Not found";
 };
 ---
 
 <figure class="panel" data-versos>
   <div class="top">
     <ol class="steps" aria-label="Import steps">
-      {
-        steps.map((step, i) => (
-          <li data-at={i} aria-current={i === steps.length - 1 ? "step" : undefined}>
-            {step}
-          </li>
-        ))
-      }
+      {steps.map((step, i) => (
+        <li
+          data-at={i}
+          aria-current={i === steps.length - 1 ? "step" : undefined}
+        >
+          {step}
+        </li>
+      ))}
     </ol>
-    <button type="button" class="replay" data-replay hidden>Replay</button>
+    <button type="button" class="replay" data-replay hidden>
+      Replay
+    </button>
   </div>
 
-  <p class="source">{source} · parsed by {set.parsePath === "clef" ? "Clef" : set.parsePath}</p>
+  <p class="source">
+    {source} · parsed by {set.parsePath === "clef" ? "Clef" : set.parsePath}
+  </p>
 
   <ul class="tracks">
-    {
-      set.tracks.map((track, i) => (
-        <li style={`--i: ${i}`}>
-          <details>
-            <summary>
-              <span class="at">{clock(track.at)}</span>
-              <span class="text">
-                <span class="raw">{line(track.raw)}</span>
-                <span class="out" data-at="1">
-                  <span class="artist">{track.artist}</span>
-                  <span class="title">{track.title}</span>
-                </span>
+    {set.tracks.map((track, i) => (
+      <li style={`--i: ${i}`}>
+        <details>
+          <summary>
+            <span class="at">{clock(track.at)}</span>
+            <span class="text">
+              <span class="raw">{line(track.raw)}</span>
+              <span class="out" data-at="1">
+                <span class="artist">{track.artist}</span>
+                <span class="title">{track.title}</span>
               </span>
-              <span class:list={["result", { miss: !track.matched }]} data-at="2">
-                {result(track)}
-              </span>
-            </summary>
-            <div class="record">
-              {track.candidates.length === 0 ? (
-                <p class="none">Apple Music returned no candidates.</p>
-              ) : (
-                <ul>
-                  {track.candidates.map((c) => (
-                    <li class:list={{ chosen: c.chosen }}>
-                      <span>
-                        {c.title} <span class="by">· {c.artist}</span>
-                      </span>
-                      <span class="verdict">
-                        {c.verdict} · {percent(c.confidence)}
-                        {c.chosen && " · chosen"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </details>
-        </li>
-      ))
-    }
+            </span>
+            <span class:list={["result", { miss: !track.matched }]} data-at="2">
+              {result(track)}
+            </span>
+          </summary>
+          <div class="record">
+            {track.candidates.length === 0 ? (
+              <p class="none">Apple Music returned no candidates.</p>
+            ) : (
+              <ul>
+                {track.candidates.map((c) => (
+                  <li class:list={{ chosen: c.chosen }}>
+                    <span>
+                      {c.title} <span class="by">· {c.artist}</span>
+                    </span>
+                    <span class="verdict">
+                      {c.verdict} · {percent(c.confidence)}
+                      {c.chosen && " · chosen"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </details>
+      </li>
+    ))}
   </ul>
 
   <p class="summary" data-at="3">
@@ -98,7 +104,10 @@ const result = (track: (typeof set.tracks)[number]): string => {
 
     const mark = (step: number) => {
       root.dataset.step = String(step);
-      for (const [i, item] of [...root.querySelectorAll(".steps li")].entries()) {
+
+      for (const [i, item] of [
+        ...root.querySelectorAll(".steps li"),
+      ].entries()) {
         if (i === step) {
           item.setAttribute("aria-current", "step");
         } else {
@@ -109,11 +118,14 @@ const result = (track: (typeof set.tracks)[number]): string => {
 
     const play = async () => {
       const { wait } = run.start();
+
       for (const details of root.querySelectorAll("details")) {
         details.open = false;
       }
+
       list?.scrollTo({ top: 0 });
       mark(0);
+
       for (const [step, delay] of [
         [1, 700],
         [2, 1300],
@@ -123,14 +135,17 @@ const result = (track: (typeof set.tracks)[number]): string => {
         if (!(await wait(delay))) {
           return;
         }
+
         mark(step);
       }
+
       if (replay) {
         replay.hidden = false;
       }
     };
 
     replay?.addEventListener("click", play);
+
     if (!playOnce("versos", root, play) && replay) {
       replay.hidden = false;
     }
@@ -184,7 +199,8 @@ const result = (track: (typeof set.tracks)[number]): string => {
   .panel[data-step="3"] .steps [data-at="3"] {
     color: var(--color-ink-1);
     background-color: color-mix(in oklch, var(--tone-fill) 18%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--tone-fill) 55%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklch, var(--tone-fill) 55%, transparent);
   }
 
   .replay {
@@ -235,7 +251,13 @@ const result = (track: (typeof set.tracks)[number]): string => {
     list-style: none;
     scrollbar-width: thin;
     scrollbar-color: var(--color-line-strong) transparent;
-    mask-image: linear-gradient(to bottom, transparent, #000 0.75rem, #000 calc(100% - 3rem), transparent);
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 0.75rem,
+      #000 calc(100% - 3rem),
+      transparent
+    );
   }
 
   details {

@@ -34,6 +34,7 @@ const loadFont = (weight: 400 | 500) => {
       `node_modules/@fontsource/inter/files/inter-latin-${weight}-normal.woff`
     )
   );
+
   return {
     data: buffer.buffer.slice(
       buffer.byteOffset,
@@ -160,9 +161,11 @@ export const getStaticPaths = (() =>
 
 export const GET: APIRoute = async ({ params }) => {
   const slug = params.slug ?? "index";
+
   if (!isOgSlug(slug)) {
     return new Response("Not found", { status: 404 });
   }
+
   return await satoriAstroOG({
     height: HEIGHT,
     template: template(slug, ogCards[slug]),

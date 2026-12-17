@@ -37,12 +37,15 @@ export default Cloudflare.Worker(
     const privateBucket = yield* Cloudflare.R2.ReadWriteBucket(PrivateBucket);
     const publicBucket = yield* Cloudflare.R2.ReadWriteBucket(PublicBucket);
     const database = yield* Cloudflare.D1.QueryDatabase(PhotoDatabase);
+
     // Deployed, Alchemy mints an API token that may only write objects in the private bucket.
     const privateS3 = yield* Cloudflare.R2.S3Credentials(PrivateBucket, {
       access: "write",
     });
+
     const ownerToken = yield* OwnerToken;
     const publicBlobs = Layer.succeed(PublicBlobs, r2Blobs(publicBucket));
+
     const owner = Layer.mergeAll(
       Photos.layer,
       Publishing.layer,
@@ -59,7 +62,9 @@ export default Cloudflare.Worker(
         D1Layer(database),
       ])
     );
+
     const gallery = PublicGallery.layer.pipe(Layer.provide(publicBlobs));
+
     return {
       fetch: HttpRouter.toHttpEffect(photosApp(owner, gallery, ownerToken)),
     };

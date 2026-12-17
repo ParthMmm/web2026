@@ -185,13 +185,16 @@ test("a page that still fails after a fresh index fails the load and keeps the p
 
 test("an index that fails to load fails the start and reads no page", async () => {
   const reads: string[] = [];
+
   const feed = createFeed({
     index: async () => {
       reads.push("index");
+
       return await Promise.resolve(null);
     },
     page: async (path) => {
       reads.push(path);
+
       return await Promise.resolve(null);
     },
   });

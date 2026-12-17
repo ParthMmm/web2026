@@ -35,12 +35,15 @@ const orderProblems = (
   const memberSet = new Set(members);
   const seen = new Set<PhotoId>();
   const duplicate = new Set<PhotoId>();
+
   for (const photoId of photoIds) {
     if (seen.has(photoId)) {
       duplicate.add(photoId);
     }
+
     seen.add(photoId);
   }
+
   return {
     duplicate: [...duplicate],
     extra: [...seen].filter((photoId) => !memberSet.has(photoId)),
@@ -119,9 +122,11 @@ export class Albums extends Context.Service<
         albumId: AlbumId
       ) {
         const found = yield* albumLedger.find(albumId).pipe(storage);
+
         if (Option.isNone(found)) {
           return yield* new AlbumNotFound({ albumId });
         }
+
         return found.value;
       });
 
@@ -130,6 +135,7 @@ export class Albums extends Context.Service<
       ) {
         const album = yield* requireAlbum(albumId);
         const photoIds = yield* albumLedger.members(albumId).pipe(storage);
+
         return { id: album.id, photoIds, title: album.title };
       });
 
@@ -146,9 +152,11 @@ export class Albums extends Context.Service<
           const before = yield* ledger.galleryVersion.pipe(storage);
           const result = yield* change;
           const after = yield* ledger.galleryVersion.pipe(storage);
+
           if (after !== before || (yield* touchesPublic)) {
             yield* writeGallery;
           }
+
           return result;
         });
 
@@ -182,15 +190,18 @@ export class Albums extends Context.Service<
           yield* requireAlbum(albumId);
           const key = albumKey(title);
           const holder = yield* albumLedger.holder(key, albumId).pipe(storage);
+
           if (Option.isSome(holder)) {
             return yield* new AlbumTitleTaken({ albumId: holder.value });
           }
+
           yield* rewritingIfPublic(
             albumLedger
               .rename(albumId, normalizeTagLabel(title), key)
               .pipe(storage),
             albumHasPublished(albumId)
           );
+
           return yield* requireAlbum(albumId);
         }).pipe(
           Effect.withSpan("Albums.rename"),
@@ -203,10 +214,12 @@ export class Albums extends Context.Service<
       const remove = (albumId: AlbumId) =>
         Effect.gen(function* removeAlbum() {
           const found = yield* albumLedger.find(albumId).pipe(storage);
+
           const touchesPublic =
             Option.isNone(found) ||
             found.value.photoCount === 0 ||
             (yield* albumHasPublished(albumId));
+
           yield* rewritingIfPublic(
             albumLedger.remove(albumId).pipe(storage),
             Effect.succeed(touchesPublic)
@@ -220,9 +233,11 @@ export class Albums extends Context.Service<
         Effect.gen(function* addAlbumPhoto() {
           const album = yield* requireAlbum(albumId);
           const photo = yield* ledger.find(photoId).pipe(storage);
+
           if (Option.isNone(photo)) {
             return yield* new PhotoNotFound({ photoId });
           }
+
           // A member is no new photo: the add that made the album full may be sent again after
           // its gallery write failed, and must reach the rewrite below.
           if (
@@ -233,13 +248,16 @@ export class Albums extends Context.Service<
           ) {
             return yield* new AlbumFull({ albumId, limit: ALBUM_PHOTO_LIMIT });
           }
+
           const added = yield* rewritingIfPublic(
             albumLedger.add(albumId, photoId).pipe(storage),
             photoIsPublished(photoId)
           );
+
           if (!added) {
             return yield* new AlbumPhotoAlreadyMember({ albumId, photoId });
           }
+
           return yield* albumPhotos(albumId);
         }).pipe(
           Effect.withSpan("Albums.add"),
@@ -253,6 +271,7 @@ export class Albums extends Context.Service<
             albumLedger.drop(albumId, photoId).pipe(storage),
             photoIsPublished(photoId)
           );
+
           return yield* albumPhotos(albumId);
         }).pipe(
           Effect.withSpan("Albums.drop"),
@@ -264,6 +283,7 @@ export class Albums extends Context.Service<
           yield* requireAlbum(albumId);
           const members = yield* albumLedger.members(albumId).pipe(storage);
           const problems = orderProblems(members, photoIds);
+
           if (
             problems.duplicate.length > 0 ||
             problems.extra.length > 0 ||
@@ -271,10 +291,12 @@ export class Albums extends Context.Service<
           ) {
             return yield* new AlbumOrderMismatch({ albumId, ...problems });
           }
+
           yield* rewritingIfPublic(
             albumLedger.order(albumId, photoIds).pipe(storage),
             albumHasPublished(albumId)
           );
+
           return yield* albumPhotos(albumId);
         }).pipe(
           Effect.withSpan("Albums.order"),

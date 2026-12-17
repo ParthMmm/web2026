@@ -4,6 +4,7 @@ import type { Upstream } from "./harness";
 import { appleMusicEnv, appleMusicTop, failing, nowPlaying } from "./harness";
 
 const START = Date.UTC(2026, 10, 12, 12);
+
 /** The Worker's allowance for Apple Music listing a song late. */
 const GRACE_MS = 60_000;
 
@@ -22,6 +23,7 @@ interface Step {
 
 const GAPS_MS = [30_000, 120_000];
 const TOPS = ["long", "short", "down"] as const;
+
 const STEPS: Step[] = GAPS_MS.flatMap((afterMs) =>
   TOPS.map((top) => ({ afterMs, top }))
 );
@@ -43,15 +45,19 @@ const histories = (length: number): Step[][] =>
 const expectedTitles = (history: Step[]): (string | null)[] => {
   const seen: { at: number; top: SongName }[] = [];
   let now = START;
+
   return history.map((step) => {
     now += step.afterMs;
+
     if (step.top === "down") {
       return null;
     }
+
     seen.push({ at: now, top: step.top });
     const run = seen.findLastIndex((poll) => poll.top !== step.top) + 1;
     const tookTheTopAt = seen[run]?.at ?? now;
     const song = SONGS[step.top];
+
     return run > 0 && now - tookTheTopAt <= song.durationMs + GRACE_MS
       ? `Song ${song.id}`
       : null;
@@ -72,6 +78,7 @@ test("Apple Music: a song plays from when it takes the top of the history, for i
     const object = nowPlaying(env, { appleMusic: () => answer() });
     const titles: (string | null)[] = [];
     let now = START;
+
     for (const step of history) {
       now += step.afterMs;
       answer =

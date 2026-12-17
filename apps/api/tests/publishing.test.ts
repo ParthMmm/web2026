@@ -23,8 +23,10 @@ import { testUploadUrls } from "./support/upload-urls.ts";
 
 const INDEX_KEY = "v2/index.json";
 const PAGES_PREFIX = "v2/all/";
+
 const PAGE_PATH =
   /^v2\/all\/page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u;
+
 /** Small, so a few photos fill several pages. */
 const PAGE_SIZE = 2;
 
@@ -55,6 +57,7 @@ const hookCalls = (hooks: Hooks) =>
     PublicBlobs,
     Effect.gen(function* wrapPublicBlobs() {
       const store = yield* PublicBlobs;
+
       const put: BlobStore["put"] = (key, body, expected) =>
         hooks
           .before(key)
@@ -62,12 +65,16 @@ const hookCalls = (hooks: Hooks) =>
             Effect.andThen(store.put(key, body, expected)),
             Effect.andThen(hooks.after(key))
           );
+
       const holds: BlobStore["holds"] = (key, expected) =>
         hooks.holds(key).pipe(Effect.andThen(store.holds(key, expected)));
+
       const list: BlobStore["list"] = (prefix) =>
         hooks.list(prefix).pipe(Effect.andThen(store.list(prefix)));
+
       const remove: BlobStore["remove"] = (keys) =>
         hooks.remove(keys).pipe(Effect.andThen(store.remove(keys)));
+
       return { ...store, holds, list, put, remove };
     })
   );
@@ -75,6 +82,7 @@ const hookCalls = (hooks: Hooks) =>
 const harness = (hooks: Hooks = noHooks) => {
   const privateBlobs = makeMemoryBlobs();
   const publicBlobs = makeMemoryBlobs();
+
   const layer = Layer.mergeAll(
     Photos.layer,
     Publishing.layer,
@@ -89,6 +97,7 @@ const harness = (hooks: Hooks = noHooks) => {
     Layer.provideMerge(Digest.layerWebCrypto),
     Layer.provideMerge(Layer.succeed(GalleryPageSize, PAGE_SIZE))
   );
+
   return { layer, privateBlobs, publicBlobs };
 };
 
@@ -98,6 +107,7 @@ const draft = (seed: number) =>
     const photos = yield* Photos;
     const declared = yield* declare(validBodies(seed));
     yield* photos.begin(declared.manifest);
+
     for (const kind of variantKinds) {
       yield* photos.store({
         body: Stream.make(declared.bodies[kind]),
@@ -106,7 +116,9 @@ const draft = (seed: number) =>
         photoId: declared.photoId,
       });
     }
+
     yield* photos.finalize(declared.photoId);
+
     return declared;
   });
 
@@ -138,23 +150,29 @@ const textOf = ({ body }: BlobBody) =>
 const gallery = Effect.gen(function* readGallery() {
   const reader = yield* PublicGallery;
   const indexText = yield* textOf(yield* reader.index);
+
   const index = yield* Schema.decodeUnknownEffect(
     Schema.fromJsonString(GalleryIndex)
   )(indexText);
+
   const texts = [indexText];
   const pages: (typeof GalleryPage.Type)[] = [];
+
   for (const path of index.lists.all.pages) {
     const { number, sha256 } = PAGE_PATH.exec(path)?.groups ?? {};
+
     const body = yield* reader.page(
       "all",
       Number(number),
       Sha256.make(sha256 ?? "")
     );
+
     if (body === null) {
       return yield* Effect.die(
         new Error(`the index names ${path}, which is missing`)
       );
     }
+
     const text = yield* textOf(body);
     texts.push(text);
     pages.push(
@@ -163,6 +181,7 @@ const gallery = Effect.gen(function* readGallery() {
       )
     );
   }
+
   return {
     index,
     pages,
@@ -179,12 +198,14 @@ const listedIds = gallery.pipe(
 const expectGalleryMatchesD1 = (objects: ReadonlyMap<BlobKey, unknown>) =>
   Effect.gen(function* checkGallery() {
     const { index, pages, photos } = yield* gallery;
+
     const rows = yield* SqlClient.SqlClient.use(
       (sql) =>
         sql<{
           readonly photoId: string;
         }>`SELECT photo_id AS photoId FROM photo WHERE publication = 'Published'`
     );
+
     expect(photos.map((photo) => photo.id).toSorted()).toEqual(
       rows.map((row) => row.photoId).toSorted()
     );
@@ -229,8 +250,10 @@ it.effect(
   "publish copies only the three derivatives, lists the photo in the gallery, and returns the published view",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const { manifest, photoId } = yield* draft(1);
+
       const published = yield* Publishing.use((publishing) =>
         publishing.publish(photoId, details)
       );
@@ -285,11 +308,14 @@ it.effect(
 
 it.effect("a photo published with no details lists none in the gallery", () => {
   const { layer, publicBlobs } = harness();
+
   return Effect.gen(function* run() {
     const { photoId } = yield* draft(1);
+
     const published = yield* Publishing.use((publishing) =>
       publishing.publish(photoId, {})
     );
+
     expect(published.details).toEqual({});
     const { photos } = yield* gallery;
     expect(photos).toHaveLength(1);
@@ -306,6 +332,7 @@ it.effect(
   "publishing again replaces the details, keeps the first publish time, and copies nothing twice",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -330,6 +357,7 @@ it.effect(
   "publish and unpublish refuse an uploading photo with PhotoNotDraft and an unknown one with PhotoNotFound",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const uploading = yield* declare(validBodies(2));
@@ -343,6 +371,7 @@ it.effect(
         Effect.asVoid(publishing.publish(uploading.photoId, details)),
         Effect.asVoid(publishing.unpublish(uploading.photoId)),
       ];
+
       for (const call of onUploading) {
         expect(yield* Effect.flip(call)).toEqual(
           expect.objectContaining({
@@ -351,6 +380,7 @@ it.effect(
           })
         );
       }
+
       const onUnknown: readonly Effect.Effect<
         void,
         { readonly _tag: string }
@@ -358,6 +388,7 @@ it.effect(
         Effect.asVoid(publishing.publish(unknown.photoId, details)),
         Effect.asVoid(publishing.unpublish(unknown.photoId)),
       ];
+
       for (const call of onUnknown) {
         expect(yield* Effect.flip(call)).toEqual(
           expect.objectContaining({
@@ -366,6 +397,7 @@ it.effect(
           })
         );
       }
+
       expect(publicBlobs.objects.size).toBe(0);
     }).pipe(Effect.provide(layer));
   }
@@ -375,6 +407,7 @@ it.effect(
   "a publish whose copy fails stays a draft that no visitor can see, and publishing again finishes it",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -398,6 +431,7 @@ it.effect(
   "a publish whose mark fails leaves unlisted copies; unpublishing the draft removes them and publishing again finishes it",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -429,6 +463,7 @@ it.effect(
   "a publish whose gallery write fails is published but unlisted, and publishing again lists it",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -455,6 +490,7 @@ it.effect(
   "unpublish delists the photo, deletes its public copies, keeps its private objects, and returns the draft",
   () => {
     const { layer, privateBlobs, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const kept = yield* draft(1);
@@ -490,6 +526,7 @@ it.effect(
   "an unpublish whose gallery write fails is Unpublishing with the old listing intact, and unpublishing again finishes it",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -521,14 +558,18 @@ it.effect(
   () => {
     // Only the photo's own copies fail; the gallery's pages list and remove as usual.
     let failNext: "list" | "remove" | null = null;
+
     const failOnPhotos = (operation: "list" | "remove", onPhotos: boolean) =>
       Effect.suspend(() => {
         if (failNext !== operation || !onPhotos) {
           return Effect.void;
         }
+
         failNext = null;
+
         return injected(operation);
       });
+
     const { layer, publicBlobs } = harness({
       ...noHooks,
       list: (prefix) => failOnPhotos("list", prefix.startsWith("photos/")),
@@ -538,6 +579,7 @@ it.effect(
           keys.some((key) => key.startsWith("photos/"))
         ),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -565,6 +607,7 @@ it.effect(
   "an unpublish whose final mark fails stays Unpublishing with its copies gone, and unpublishing again marks it Draft",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -588,6 +631,7 @@ it.effect(
   "publishing an Unpublishing photo copies what the unpublish deleted and lists it again",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -614,6 +658,7 @@ it.effect(
     const held = Deferred.makeUnsafe<true>();
     const release = Deferred.makeUnsafe<true>();
     let holdNextIndex = false;
+
     const { layer, publicBlobs } = harness({
       ...noHooks,
       before: (key) =>
@@ -621,12 +666,15 @@ it.effect(
           if (key !== INDEX_KEY || !holdNextIndex) {
             return Effect.void;
           }
+
           holdNextIndex = false;
+
           return Deferred.succeed(held, true).pipe(
             Effect.andThen(Deferred.await(release))
           );
         }),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const kept = (yield* draft(1)).photoId;
@@ -636,9 +684,11 @@ it.effect(
 
       // Writer A reads both photos as Published and puts their page, then its index put waits.
       holdNextIndex = true;
+
       const writerA = yield* Effect.forkChild(
         publishing.publish(kept, { alt: "Bay" })
       );
+
       yield* Deferred.await(held);
       // Writer B delists a photo, removes A's page, and its index put lands first.
       yield* publishing.unpublish(removed);
@@ -651,6 +701,7 @@ it.effect(
             readonly photoId: string;
           }>`SELECT photo_id AS photoId FROM photo WHERE publication = 'Published'`
       );
+
       expect(publishedRows.map((row) => row.photoId)).toEqual([kept]);
       const { photos } = yield* gallery;
       expect(photos).toMatchObject([{ alt: "Bay", id: kept }]);
@@ -665,6 +716,7 @@ it.effect(
     const copied = Deferred.makeUnsafe<true>();
     const resume = Deferred.makeUnsafe<true>();
     let derivativePuts = 0;
+
     const { layer, publicBlobs } = harness({
       ...noHooks,
       after: (key) =>
@@ -672,7 +724,9 @@ it.effect(
           if (!key.startsWith("photos/")) {
             return Effect.void;
           }
+
           derivativePuts += 1;
+
           // The third copy has landed; hold the copy step open so the mark waits.
           return derivativePuts === derivativeKinds.length
             ? Deferred.succeed(copied, true).pipe(
@@ -681,6 +735,7 @@ it.effect(
             : Effect.void;
         }),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { manifest, photoId } = yield* draft(1);
@@ -688,6 +743,7 @@ it.effect(
       const publisher = yield* Effect.forkChild(
         publishing.publish(photoId, details)
       );
+
       yield* Deferred.await(copied);
       // The row is still Draft, so this unpublish deletes the copies and returns.
       expect((yield* publishing.unpublish(photoId))._tag).toBe("Draft");
@@ -710,20 +766,24 @@ it.effect(
     const marked = Deferred.makeUnsafe<true>();
     const resume = Deferred.makeUnsafe<true>();
     let checks = 0;
+
     const { layer, publicBlobs } = harness({
       ...noHooks,
       holds: () =>
         Effect.suspend(() => {
           checks += 1;
+
           // The first pass checks each derivative once; every later check belongs to the pass after the mark.
           if (checks <= derivativeKinds.length) {
             return Effect.void;
           }
+
           return Deferred.succeed(marked, true).pipe(
             Effect.andThen(Deferred.await(resume))
           );
         }),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
@@ -731,6 +791,7 @@ it.effect(
       const publisher = yield* Effect.forkChild(
         publishing.publish(photoId, details)
       );
+
       yield* Deferred.await(marked);
       expect(yield* tagOf(photoId)).toBe("Published");
       expect((yield* publishing.unpublish(photoId))._tag).toBe("Draft");
@@ -748,11 +809,13 @@ it.effect(
   "begin refuses a new manifest while Published or Unpublishing, and store and finalize leave a published photo as it is",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const photos = yield* Photos;
       const publishing = yield* Publishing;
       const { bodies, manifest, photoId } = yield* draft(1);
       const published = yield* publishing.publish(photoId, details);
+
       const rerendered = {
         ...manifest,
         w480: { ...manifest.w480, height: 319 },
@@ -789,6 +852,7 @@ it.effect(
   "the gallery lists captured photos newest first, then photos without a capture time, newest published first",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const older = (yield* draft(1)).photoId;
@@ -817,6 +881,7 @@ it.effect(
   "the public reader answers an empty gallery before the first publish, and never a draft's derivative",
   () => {
     const { layer } = harness();
+
     return Effect.gen(function* run() {
       const { index, photos } = yield* gallery;
       expect(photos).toEqual([]);
@@ -838,11 +903,13 @@ it.effect(
       yield* Publishing.use((publishing) =>
         publishing.publish(unpublished.photoId, details)
       );
+
       const found = yield* reader.derivative(
         unpublished.photoId,
         "w480",
         unpublished.manifest.w480.sha256
       );
+
       expect(found?.size).toBe(unpublished.manifest.w480.bytes);
     }).pipe(Effect.provide(layer));
   }
@@ -858,11 +925,13 @@ const publishCaptured = (seeds: readonly number[]) =>
   Effect.gen(function* publishEach() {
     const publishing = yield* Publishing;
     const ids: PhotoId[] = [];
+
     for (const [index, seed] of seeds.entries()) {
       const { photoId } = yield* draft(seed);
       yield* publishing.publish(photoId, capturedOn(20 - index));
       ids.push(photoId);
     }
+
     return ids;
   });
 
@@ -871,16 +940,20 @@ const holdNextIndexPut = () => {
   const held = Deferred.makeUnsafe<true>();
   const release = Deferred.makeUnsafe<true>();
   const state = { armed: false };
+
   const before = (key: BlobKey) =>
     Effect.suspend(() => {
       if (key !== INDEX_KEY || !state.armed) {
         return Effect.void;
       }
+
       state.armed = false;
+
       return Deferred.succeed(held, true).pipe(
         Effect.andThen(Deferred.await(release))
       );
     });
+
   return { before, held, release, state };
 };
 
@@ -888,6 +961,7 @@ it.effect(
   "publishing one photo into a gallery of four pages puts only the pages from its position on, then the index",
   () => {
     const puts: string[] = [];
+
     const { layer, publicBlobs } = harness({
       ...noHooks,
       before: (key) =>
@@ -897,6 +971,7 @@ it.effect(
           }
         }),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       // Captured on days 20 down to 13: four full pages, newest first.
@@ -927,6 +1002,7 @@ it.effect(
   () => {
     const hold = holdNextIndexPut();
     const { layer, publicBlobs } = harness({ ...noHooks, before: hold.before });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       yield* publishCaptured([1, 2, 3]);
@@ -935,9 +1011,11 @@ it.effect(
 
       // Writer A puts the pages for four photos, then its index put waits.
       hold.state.armed = true;
+
       const writerA = yield* Effect.forkChild(
         publishing.publish(first, capturedOn(25))
       );
+
       yield* Deferred.await(hold.held);
       // Writer B publishes a fifth photo, removes A's pages, and its index lands first.
       yield* publishing.publish(second, capturedOn(24));
@@ -960,6 +1038,7 @@ it.effect(
     const indexPutDone = Deferred.makeUnsafe<true>();
     const resumeAfterIndex = Deferred.makeUnsafe<true>();
     const state = { failList: false, holdAfterIndex: false, holdList: false };
+
     const { layer } = harness({
       ...noHooks,
       after: (key) =>
@@ -967,7 +1046,9 @@ it.effect(
           if (key !== INDEX_KEY || !state.holdAfterIndex) {
             return Effect.void;
           }
+
           state.holdAfterIndex = false;
+
           return Deferred.succeed(indexPutDone, true).pipe(
             Effect.andThen(Deferred.await(resumeAfterIndex))
           );
@@ -978,19 +1059,25 @@ it.effect(
           if (prefix !== PAGES_PREFIX) {
             return Effect.void;
           }
+
           if (state.failList) {
             state.failList = false;
+
             return injected("list");
           }
+
           if (!state.holdList) {
             return Effect.void;
           }
+
           state.holdList = false;
+
           return Deferred.succeed(listHeld, true).pipe(
             Effect.andThen(Deferred.await(listRelease))
           );
         }),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       yield* publishCaptured([1, 2, 3]);
@@ -999,15 +1086,19 @@ it.effect(
 
       // Writer A reads version v and its rows, then waits before it lists the pages.
       state.holdList = true;
+
       const writerA = yield* Effect.forkChild(
         publishing.publish(first, capturedOn(25))
       );
+
       yield* Deferred.await(listHeld);
       // Writer B marks a second photo, which makes version v+1, and puts its pages; its index put waits.
       indexHold.state.armed = true;
+
       const writerB = yield* Effect.forkChild(
         publishing.publish(second, capturedOn(24))
       );
+
       yield* Deferred.await(indexHold.held);
       // A lists B's pages among the stored ones, puts its own pages and index, then waits.
       state.holdAfterIndex = true;
@@ -1042,6 +1133,7 @@ it.effect(
     const held = Deferred.makeUnsafe<true>();
     const release = Deferred.makeUnsafe<true>();
     const state = { failList: false, holdRemove: false };
+
     const { layer, publicBlobs } = harness({
       ...noHooks,
       list: (prefix) =>
@@ -1049,7 +1141,9 @@ it.effect(
           if (prefix !== PAGES_PREFIX || !state.failList) {
             return Effect.void;
           }
+
           state.failList = false;
+
           return injected("list");
         }),
       remove: (keys) =>
@@ -1057,26 +1151,33 @@ it.effect(
           if (!state.holdRemove || !keys[0]?.startsWith(PAGES_PREFIX)) {
             return Effect.void;
           }
+
           state.holdRemove = false;
+
           return Deferred.succeed(held, true).pipe(
             Effect.andThen(Deferred.await(release))
           );
         }),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const shown = yield* publishCaptured([1, 2, 3]);
       const [first] = shown;
+
       if (first === undefined) {
         return yield* Effect.die(new Error("no photo was published"));
       }
+
       const original = yield* gallery;
 
       // Writer A changes the first photo's alt, puts its page and index, records the old first page for removal, and waits before it removes it.
       state.holdRemove = true;
+
       const writerA = yield* Effect.forkChild(
         publishing.publish(first, { ...capturedOn(20), alt: "Changed" })
       );
+
       yield* Deferred.await(held);
       // Writer B restores the first photo's details, so its first page holds the old page's photos again.
       yield* publishing.publish(first, capturedOn(20));
@@ -1097,6 +1198,7 @@ it.effect(
       );
       expect(after.photos).toEqual(original.photos);
       yield* expectGalleryMatchesD1(publicBlobs.objects);
+
       return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
@@ -1106,6 +1208,7 @@ it.effect(
   "a page recorded for removal whose removal failed is removed by the next gallery write",
   () => {
     const state = { failRemove: false };
+
     const { layer, publicBlobs } = harness({
       ...noHooks,
       remove: (keys) =>
@@ -1113,10 +1216,13 @@ it.effect(
           if (!state.failRemove || !keys[0]?.startsWith(PAGES_PREFIX)) {
             return Effect.void;
           }
+
           state.failRemove = false;
+
           return injected("remove");
         }),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const shown = yield* publishCaptured([1, 2, 3]);
@@ -1140,6 +1246,7 @@ it.effect(
   () => {
     const hold = holdNextIndexPut();
     const { layer, publicBlobs } = harness({ ...noHooks, before: hold.before });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const shown = yield* publishCaptured([1, 2, 3]);
@@ -1148,9 +1255,11 @@ it.effect(
 
       // The publish lists the photo first, so every page it puts is new; its index put waits.
       hold.state.armed = true;
+
       const publisher = yield* Effect.forkChild(
         publishing.publish(photoId, capturedOn(25))
       );
+
       yield* Deferred.await(hold.held);
       // The unpublish keeps the pages from before and removes the publish's new ones.
       expect((yield* publishing.unpublish(photoId))._tag).toBe("Draft");
@@ -1169,6 +1278,7 @@ it.effect(
   "when the pages land and the index put fails, the old index still reads in full, and publishing again lists the photo",
   () => {
     let failNextIndex = false;
+
     const { layer, publicBlobs } = harness({
       ...noHooks,
       before: (key) =>
@@ -1176,10 +1286,13 @@ it.effect(
           if (key !== INDEX_KEY || !failNextIndex) {
             return Effect.void;
           }
+
           failNextIndex = false;
+
           return injected("put");
         }),
     });
+
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const shown = yield* publishCaptured([1, 2, 3]);

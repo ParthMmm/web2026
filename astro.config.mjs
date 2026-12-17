@@ -17,6 +17,7 @@ const { PUBLIC_GALLERY_URL = "" } = loadEnv(
   process.cwd(),
   "PUBLIC_"
 );
+
 const galleryConnected = PUBLIC_GALLERY_URL.trim() !== "";
 
 // https://astro.build/config

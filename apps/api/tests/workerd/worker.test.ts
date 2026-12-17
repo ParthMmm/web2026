@@ -28,6 +28,7 @@ it("an authenticated request for an unknown photo is a 404", async () => {
   const response = await workerd.dispatchFetch(`http://photos.test${UNKNOWN}`, {
     headers: { authorization: `Bearer ${TOKEN}` },
   });
+
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ _tag: "PhotoNotFound" });
 });
@@ -36,6 +37,7 @@ it("the bundled Worker serves the gallery index without a token, with no pages b
   const response = await workerd.dispatchFetch(
     "http://photos.test/gallery/v2/index.json"
   );
+
   expect(response.status).toBe(200);
   expect(response.headers.get("access-control-allow-origin")).toBe("*");
   expect(await response.json()).toMatchObject({
@@ -58,20 +60,25 @@ it("the bundled Worker serves the index and each page it names from the public b
   const served = await workerd.dispatchFetch(
     "http://photos.test/gallery/v2/index.json"
   );
+
   expect(served.headers.get("cache-control")).toBe("public, max-age=60");
   expect(await served.json()).toEqual(gallery.index);
   const named = path ?? "";
+
   const pageResponse = await workerd.dispatchFetch(
     `http://photos.test/gallery/${named}`
   );
+
   expect(pageResponse.status).toBe(200);
   expect(pageResponse.headers.get("cache-control")).toBe(
     "public, max-age=31536000, immutable"
   );
   expect(await pageResponse.json()).toEqual(gallery.page);
+
   const stale = await workerd.dispatchFetch(
     `http://photos.test/gallery/v2/all/page-1-${"0".repeat(64)}.json`
   );
+
   expect(stale.status).toBe(404);
 
   await bucket.delete([path ?? "", "v2/index.json"]);

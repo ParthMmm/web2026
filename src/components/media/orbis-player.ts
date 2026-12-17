@@ -42,6 +42,7 @@ const toggle = (player: Player): Step => {
       say: saved(player.position),
     };
   }
+
   return player._tag === "Ended"
     ? playFrom(0)
     : {
@@ -54,7 +55,9 @@ const tick = (player: Player, length: number): Step => {
   if (player._tag !== "Playing") {
     return { player, say: null };
   }
+
   const position = player.position + 1;
+
   return position >= length
     ? { player: { _tag: "Ended" }, say: saved(length) }
     : { player: { _tag: "Playing", position }, say: null };
@@ -69,5 +72,6 @@ export const step = (
   if (event._tag === "Toggle") {
     return toggle(player);
   }
+
   return event._tag === "Tick" ? tick(player, length) : playFrom(event.at);
 };

@@ -26,6 +26,7 @@ export const webp = (
   out.set(ascii("WEBP"), 8);
   out.set(ascii(chunk), 12);
   view.setUint32(16, totalBytes - 20, true);
+
   if (chunk === "VP8 ") {
     out.set([0x00, 0x00, 0x00, 0x9d, 0x01, 0x2a], 20);
     view.setUint16(26, width, true);
@@ -41,6 +42,7 @@ export const webp = (
     out.set(ascii(flags === VP8X_ANIMATION ? "ANMF" : "VP8 "), 30);
     view.setUint32(34, totalBytes - 38, true);
   }
+
   return out;
 };
 
@@ -56,6 +58,7 @@ export const EDGES = {
 export const factsOf = (bytes: Uint8Array) =>
   Effect.gen(function* digestFacts() {
     const digest = yield* Digest.Digest;
+
     return {
       bytes: ByteCount.make(bytes.length),
       sha256: Sha256.make(yield* digest.digestHex(Digest.sha256, bytes)),
@@ -82,6 +85,7 @@ export const declare = (bodies: Bodies) =>
         width: EDGES.w480[0],
       },
     };
+
     return { bodies, manifest, photoId: photoIdOf(manifest) };
   });
 

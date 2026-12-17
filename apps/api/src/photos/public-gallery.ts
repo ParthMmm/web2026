@@ -56,6 +56,7 @@ export class PublicGallery extends Context.Service<
                 now
               )
             );
+
             return { body: Stream.make(bytes), size: bytes.length };
           })
         );

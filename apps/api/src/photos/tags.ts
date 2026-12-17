@@ -66,9 +66,11 @@ export class Tags extends Context.Service<
         photoId: PhotoId
       ) {
         const found = yield* ledger.find(photoId).pipe(storage);
+
         if (Option.isNone(found)) {
           return yield* new PhotoNotFound({ photoId });
         }
+
         return found.value;
       });
 
@@ -83,9 +85,11 @@ export class Tags extends Context.Service<
       const afterChange = (photoId: PhotoId) =>
         Effect.gen(function* refreshAfterChange() {
           const now = yield* requirePhoto(photoId);
+
           if (now._tag === "Published") {
             yield* writeGallery;
           }
+
           return yield* photoTags(photoId);
         });
 
@@ -111,10 +115,13 @@ export class Tags extends Context.Service<
           yield* requirePhoto(photoId);
           const wanted = Arr.dedupe(tagIds);
           const unknown = yield* tagLedger.unknown(wanted).pipe(storage);
+
           if (unknown.length > 0) {
             return yield* new TagNotFound({ tagIds: unknown });
           }
+
           yield* tagLedger.set(photoId, wanted).pipe(storage);
+
           return yield* afterChange(photoId);
         }).pipe(Effect.withSpan("Tags.set"), Effect.annotateLogs({ photoId }));
 
@@ -122,6 +129,7 @@ export class Tags extends Context.Service<
         Effect.gen(function* removePhotoTag() {
           yield* requirePhoto(photoId);
           yield* tagLedger.remove(photoId, tagId).pipe(storage);
+
           return yield* afterChange(photoId);
         }).pipe(
           Effect.withSpan("Tags.remove"),

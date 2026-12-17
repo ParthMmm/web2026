@@ -30,9 +30,11 @@ const seedId = (index: number) =>
     the browser runs on each response. */
 const fixtureSource = (list: ListKey): GallerySource & { reads: string[] } => {
   const reads: string[] = [];
+
   return {
     index: async () => {
       reads.push("v2/index.json");
+
       return parseIndex(
         await Bun.file(path.join(FIXTURE, "v2/index.json")).json(),
         list
@@ -40,6 +42,7 @@ const fixtureSource = (list: ListKey): GallerySource & { reads: string[] } => {
     },
     page: async (page) => {
       reads.push(page);
+
       return parsePage(await Bun.file(path.join(FIXTURE, page)).json());
     },
     reads,
@@ -90,10 +93,12 @@ const loadAll = async (list: ListKey) => {
   const source = fixtureSource(list);
   const feed = createFeed(source);
   expect(await feed.start()).toBe(true);
+
   // oxlint-disable-next-line no-await-in-loop -- each page depends on the one before
   while (!feed.complete && (await feed.more())) {
     // Each pass loads one page.
   }
+
   return { feed, reads: source.reads };
 };
 
@@ -157,6 +162,7 @@ test("an album list may name only its own pages and a published WebP as cover, o
   const index = await readIndex();
   const green = index.lists["albums/4"];
   const { all } = index.lists;
+
   const withBroken = {
     ...index,
     lists: {
@@ -173,6 +179,7 @@ test("an album list may name only its own pages and a published WebP as cover, o
       },
     },
   };
+
   expect(parseAlbums(withBroken).map((album) => album.list)).toEqual([
     "albums/4",
     "albums/9",
@@ -187,6 +194,7 @@ test("an open album rides in the URL as ?album=<id>, ahead of a tag, and a bad v
   expect(listFromSearch(searchFor("albums/9"))).toBe("albums/9");
   expect(listFromSearch("?tag=2&album=4")).toBe("albums/4");
   expect(listFromSearch("?album=x&tag=2")).toBe("tags/2");
+
   for (const search of ["?album=", "?album=0", "?album=04", "?album=../all"]) {
     expect(listFromSearch(search)).toBe("all");
   }

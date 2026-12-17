@@ -10,6 +10,8 @@ import Layout from "../../layouts/Layout.astro";
   description="Projects by Parth Mangrola: Möte, Versos, Orbis, Beacon, and Auriom."
 >
   <Chapter label="Projects" heading="h1">
-    {projects.map((project) => <Record {...project} />)}
+    {projects.map((project) => (
+      <Record {...project} />
+    ))}
   </Chapter>
 </Layout>

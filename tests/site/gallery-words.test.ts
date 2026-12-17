@@ -12,26 +12,33 @@ const viewer = () => {
   const page = builtSite(FIXTURE_GALLERY_URL).pages.find(
     (built) => built.url === "/photos/"
   );
+
   if (page === undefined) {
     throw new Error("The build has no /photos/ page.");
   }
+
   const window = new Window();
   window.document.write(page.html);
   const dialog = window.document.querySelector(".viewer");
+
   if (dialog === null) {
     throw new Error("The photos page has no larger view.");
   }
+
   return dialog;
 };
 
 const part = (dialog: ReturnType<typeof viewer>, selector: string) => {
   const element = dialog.querySelector(selector);
+
   if (element === null) {
     throw new Error(`The larger view has no ${selector}.`);
   }
+
   if (!(element instanceof HTMLElement)) {
     throw new TypeError(`${selector} is not an HTML element.`);
   }
+
   return element;
 };
 

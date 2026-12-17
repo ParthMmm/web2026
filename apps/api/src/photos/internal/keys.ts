@@ -28,6 +28,7 @@ export const finalPrefix = (photoId: PhotoId): string =>
 
 // Public keys equal the URL paths under the gallery base, so the bucket could later serve them directly.
 export const GALLERY_INDEX_KEY = BlobKey.make("v2/index.json");
+
 /** Every list's pages live under one of these: `all`'s, each tag's, and each album's. */
 export const GALLERY_PAGE_PREFIXES = [
   "v2/all/",

@@ -20,11 +20,13 @@ const PAGE_SIZE = 2;
 
 const wirePhoto = (name: string) => {
   const id = name.repeat(64).slice(0, 64);
+
   const size = (key: string) => ({
     height: 320,
     path: `photos/${id}/${key}-${SHA}.webp`,
     width: 480,
   });
+
   return {
     id,
     publishedAt: "2026-11-10T18:04:00.000Z",
@@ -50,8 +52,10 @@ interface WireIndex {
     photos named in `tags`, as JSON the browser fetches. */
 const bucketOf = (names: string, tags: Record<string, [string, string]>) => {
   const pages = new Map<string, { photos: ReturnType<typeof wirePhoto>[] }>();
+
   const listOf = (list: string, members: string): WireList => {
     const paths: string[] = [];
+
     for (let start = 0; start < members.length; start += PAGE_SIZE) {
       const path = `v2/${list}/page-${paths.length + 1}-${SHA}.json`;
       pages.set(path, {
@@ -59,6 +63,7 @@ const bucketOf = (names: string, tags: Record<string, [string, string]>) => {
       });
       paths.push(path);
     }
+
     return {
       pageCount: paths.length,
       pageSize: PAGE_SIZE,
@@ -66,6 +71,7 @@ const bucketOf = (names: string, tags: Record<string, [string, string]>) => {
       photoCount: members.length,
     };
   };
+
   const entries: readonly [string, WireList][] = [
     ["all", listOf("all", names)],
     ...Object.entries(tags).map(
@@ -75,11 +81,13 @@ const bucketOf = (names: string, tags: Record<string, [string, string]>) => {
       ]
     ),
   ];
+
   const index: WireIndex = {
     generatedAt: "2026-11-10T18:05:00.000Z",
     lists: Object.fromEntries(entries),
     version: 2,
   };
+
   return { index, pages };
 };
 
@@ -90,13 +98,16 @@ const sourceOf = (
   list: ListKey
 ): GallerySource & { reads: string[] } => {
   const reads: string[] = [];
+
   return {
     index: async () => {
       reads.push("v2/index.json");
+
       return await Promise.resolve(parseIndex(index, list));
     },
     page: async (path) => {
       reads.push(path);
+
       return await Promise.resolve(parsePage(pages.get(path)));
     },
     reads,
@@ -151,6 +162,7 @@ test("the index's tags come in label order without case, and a tag list outside 
   ]);
 
   const sea = index.lists["tags/3"];
+
   const withBroken = {
     ...index,
     lists: {
@@ -169,6 +181,7 @@ test("the index's tags come in label order without case, and a tag list outside 
       },
     },
   };
+
   expect(parseTags(withBroken).map((tag) => tag.list)).toEqual([
     "tags/12",
     "tags/3",
@@ -179,10 +192,12 @@ test("the index's tags come in label order without case, and a tag list outside 
 test("a tag list may name only its own pages, so it can never lead the page to another list's or a private path", () => {
   const { index } = BUCKET;
   const { all } = index.lists;
+
   const borrowed = {
     ...index,
     lists: { ...index.lists, "tags/3": { ...all, label: "Sea" } },
   };
+
   expect(parseIndex(borrowed, "tags/3")).toBeNull();
   expect(parseIndex(borrowed, "all")).not.toBeNull();
   expect(
@@ -209,6 +224,7 @@ test("the chosen tag rides in the URL as ?tag=<id>, and a bad value shows every 
   expect(searchFor("tags/12")).toBe("?tag=12");
   expect(listFromSearch(searchFor("tags/3"))).toBe("tags/3");
   expect(searchFor("all")).toBe("");
+
   for (const search of [
     "",
     "?tag=",

@@ -37,10 +37,13 @@ import {
 import type { AlbumChoice, ListKey, TagChoice } from "../lib/gallery-tags";
 
 const LOAD_TIMEOUT_MS = 15_000;
+
 /** The next page loads once the last tile is within half a screen of view. */
 const NEAR_END = "0px 0px 50% 0px";
+
 /** The unit on a computed length, such as the root's `16px`. */
 const PX = /px$/u;
+
 /** The larger view never asks for more than this. */
 const LARGE_SIZES = ["w1200", "w2400"] as const;
 
@@ -65,9 +68,11 @@ const part = <T extends Element>(
   ctor: abstract new () => T
 ): T => {
   const element = root.querySelector(selector);
+
   if (!(element instanceof ctor)) {
     throw new TypeError(`The photo gallery is missing ${selector}.`);
   }
+
   return element;
 };
 
@@ -95,18 +100,22 @@ const gallerySource = (
         cache: fresh ? "reload" : "default",
         signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
       });
+
       return response.ok ? await parse(response) : null;
     } catch {
       return null;
     }
   };
+
   return {
     index: async (fresh) =>
       await read(INDEX_PATH, fresh, async (response) => {
         const parsed = await indexOf(response, chosen());
+
         if (parsed !== null) {
           onListed(parsed);
         }
+
         return parsed?.index ?? null;
       }),
     page: async (path) => await read(path, false, pageOf),
@@ -123,6 +132,7 @@ const nearEnd = (near: () => Promise<boolean>): NearWatcher<Element> => {
     },
     { rootMargin: NEAR_END }
   );
+
   return {
     stop: () => {
       observer.disconnect();
@@ -145,6 +155,7 @@ const tileImage = (base: string, photo: Photo, eager: boolean) => {
   img.sizes = tileSizes(photo);
   img.srcset = srcset(base, photo);
   img.src = imageUrl(base, w480);
+
   return img;
 };
 
@@ -170,6 +181,7 @@ const albumLink = (base: string, album: AlbumChoice) => {
   link.append(img, title, count);
   const item = document.createElement("li");
   item.append(link);
+
   return { item, link };
 };
 
@@ -184,9 +196,11 @@ const ALBUM_GRID_LABEL = "Photos, in album order";
 
 export const mountGallery = (root: HTMLElement): void => {
   const base = root.dataset.galleryBase;
+
   if (base === undefined || base === "") {
     return;
   }
+
   const status = part(root, ".status", HTMLElement);
   const retry = part(root, ".retry", HTMLButtonElement);
   const grid = part(root, ".photo-grid", HTMLUListElement);
@@ -218,6 +232,7 @@ export const mountGallery = (root: HTMLElement): void => {
   let leftAlbum: ListKey | null = null;
   /** Each choice's button, and the list it shows. */
   let choices: { button: HTMLButtonElement; list: ListKey }[] = [];
+
   const source = gallerySource(
     base,
     () => list,
@@ -225,6 +240,7 @@ export const mountGallery = (root: HTMLElement): void => {
       ({ albums, tags } = listed);
     }
   );
+
   let feed: Feed = createFeed(source);
   let pager: Pager | null = null;
   let tiles: HTMLAnchorElement[] = [];
@@ -237,11 +253,13 @@ export const mountGallery = (root: HTMLElement): void => {
     const total = feed.photoCount;
     const counted = `${total} ${total === 1 ? "photo" : "photos"}`;
     const tag = tags.find((choice) => choice.list === list);
+
     return tag === undefined ? counted : `${counted} tagged ${tag.label}`;
   };
 
   const setState = (state: State) => {
     root.dataset.state = state;
+
     if (state === "ready") {
       status.textContent = readyMessage();
     } else if (state === "empty") {
@@ -249,6 +267,7 @@ export const mountGallery = (root: HTMLElement): void => {
     } else {
       status.textContent = MESSAGES[state];
     }
+
     grid.hidden = state !== "ready";
     retry.hidden = state !== "failed";
   };
@@ -257,6 +276,7 @@ export const mountGallery = (root: HTMLElement): void => {
      only when the albums change, so a link keeps focus. */
   const showAlbums = () => {
     const inAlbum = isAlbumList(list);
+
     const same =
       albums.length === albumLinks.length &&
       albums.every(
@@ -264,23 +284,27 @@ export const mountGallery = (root: HTMLElement): void => {
           albumLinks[index]?.list === album.list &&
           albumLinks[index]?.link.textContent?.startsWith(album.title)
       );
+
     if (!same) {
       const built = albums.map((album) => ({
         ...albumLink(base, album),
         list: album.list,
       }));
+
       albumLinks = built.map(({ link, list: opens }) => ({
         link,
         list: opens,
       }));
       albumList.replaceChildren(...built.map(({ item }) => item));
     }
+
     albumSection.hidden = inAlbum || albums.length === 0;
     albumHead.hidden = !inAlbum;
     tagGroup.hidden ||= inAlbum;
     grid.ariaLabel = inAlbum ? ALBUM_GRID_LABEL : GRID_LABEL;
     albumTitle.textContent =
       albums.find((album) => album.list === list)?.title ?? "Album";
+
     if (leftAlbum !== null) {
       albumLinks.find((album) => album.list === leftAlbum)?.link.focus();
       leftAlbum = null;
@@ -289,9 +313,11 @@ export const mountGallery = (root: HTMLElement): void => {
 
   const show = (index: number) => {
     const photo = feed.photos[index];
+
     if (photo === undefined) {
       return;
     }
+
     current = index;
     const { w2400 } = photo.sizes;
     /* The tile's image, already loaded, holds the frame until the larger
@@ -317,6 +343,7 @@ export const mountGallery = (root: HTMLElement): void => {
 
   const open = (index: number) => {
     show(index);
+
     if (!viewer.open) {
       viewer.showModal();
     }
@@ -331,15 +358,18 @@ export const mountGallery = (root: HTMLElement): void => {
       /* A modified click opens the shareable link in a new tab as usual. */
       const modified =
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
       if (modified || event.button !== 0) {
         return;
       }
+
       event.preventDefault();
       open(index);
     });
     const item = document.createElement("li");
     item.style.setProperty("--ar", String(aspectRatio(photo)));
     item.append(link);
+
     return { item, link };
   };
 
@@ -348,6 +378,7 @@ export const mountGallery = (root: HTMLElement): void => {
      once; the grid is hidden until it fills, so the column is its width. */
   const addTiles = () => {
     const from = tiles.length;
+
     const eager =
       from === 0
         ? firstRowCount(feed.photos.map(aspectRatio), {
@@ -361,13 +392,16 @@ export const mountGallery = (root: HTMLElement): void => {
             viewport: window.innerWidth,
           })
         : 0;
+
     const added = feed.photos
       .slice(from)
       .map((photo, offset) =>
         tile(photo, from + offset, from + offset < eager)
       );
+
     tiles.push(...added.map(({ link }) => link));
     grid.append(...added.map(({ item }) => item));
+
     return grid.lastElementChild;
   };
 
@@ -378,6 +412,7 @@ export const mountGallery = (root: HTMLElement): void => {
      tab stop. */
   const markChosen = () => {
     const checked = choices.findIndex((choice) => choice.list === list);
+
     for (const [index, { button }] of choices.entries()) {
       button.ariaChecked = String(index === checked);
       button.tabIndex = index === Math.max(checked, 0) ? 0 : -1;
@@ -388,6 +423,7 @@ export const mountGallery = (root: HTMLElement): void => {
      change, so a choice keeps focus while its photos load. */
   const showTags = () => {
     const wanted = [{ label: "All", list: "all" as const }, ...tags];
+
     const same =
       wanted.length === choices.length &&
       wanted.every(
@@ -395,16 +431,19 @@ export const mountGallery = (root: HTMLElement): void => {
           choices[index]?.list === tag.list &&
           choices[index]?.button.textContent === tag.label
       );
+
     if (!same) {
       choices = wanted.map((tag) => {
         const button = document.createElement("button");
         button.type = "button";
         button.role = "radio";
         button.textContent = tag.label;
+
         return { button, list: tag.list };
       });
       tagGroup.replaceChildren(...choices.map(({ button }) => button));
     }
+
     tagGroup.hidden = tags.length === 0 && list === "all";
     markChosen();
   };
@@ -421,6 +460,7 @@ export const mountGallery = (root: HTMLElement): void => {
   const go = async (delta: number) => {
     await loadWhile(() => current + delta >= feed.photos.length);
     const target = step(current, delta, feed.photos.length);
+
     if (viewer.open && target !== current) {
       show(target);
     }
@@ -431,10 +471,13 @@ export const mountGallery = (root: HTMLElement): void => {
   const openFromHash = async () => {
     const id = idFromHash(location.hash);
     const listed = () => feed.photos.some((photo) => photo.id === id);
+
     if (id !== null) {
       await loadWhile(() => !listed());
     }
+
     const index = feed.photos.findIndex((photo) => photo.id === id);
+
     if (index !== -1) {
       open(index);
     } else if (viewer.open) {
@@ -461,14 +504,18 @@ export const mountGallery = (root: HTMLElement): void => {
     setState("loading");
     showAlbums();
     const loaded = await pager.start();
+
     /* A newer choice started its own load; this one's answer is stale. */
     if (feed !== started) {
       return;
     }
+
     if (!loaded) {
       setState("failed");
+
       return;
     }
+
     showTags();
     showAlbums();
     setState(feed.photos.length === 0 ? "empty" : "ready");
@@ -482,16 +529,20 @@ export const mountGallery = (root: HTMLElement): void => {
     if (chosen === list) {
       return;
     }
+
     if (isAlbumList(list) && !isAlbumList(chosen)) {
       leftAlbum = list;
     }
+
     list = chosen;
     const url = `${location.pathname}${searchFor(list)}`;
+
     if (entry === "push") {
       history.pushState(null, "", url);
     } else {
       history.replaceState(null, "", url);
     }
+
     markChosen();
     void load();
   };
@@ -500,6 +551,7 @@ export const mountGallery = (root: HTMLElement): void => {
     const clicked = albumLinks.find(
       ({ link }) => event.target instanceof Node && link.contains(event.target)
     );
+
     if (clicked !== undefined && followsInPage(event)) {
       event.preventDefault();
       choose(clicked.list, "push");
@@ -514,10 +566,12 @@ export const mountGallery = (root: HTMLElement): void => {
   });
   window.addEventListener("popstate", () => {
     const wanted = listFromSearch(location.search);
+
     if (wanted !== list) {
       if (isAlbumList(list) && !isAlbumList(wanted)) {
         leftAlbum = list;
       }
+
       list = wanted;
       markChosen();
       void load();
@@ -529,6 +583,7 @@ export const mountGallery = (root: HTMLElement): void => {
       ({ button }) =>
         event.target instanceof Node && button.contains(event.target)
     );
+
     if (clicked !== undefined) {
       choose(clicked.list);
     }
@@ -537,11 +592,14 @@ export const mountGallery = (root: HTMLElement): void => {
     const from = choices.findIndex(
       ({ button }) => button === document.activeElement
     );
+
     const to = choiceStep(event.key, Math.max(from, 0), choices.length);
     const target = to === null ? undefined : choices[to];
+
     if (target === undefined) {
       return;
     }
+
     event.preventDefault();
     target.button.focus();
     choose(target.list);
@@ -563,8 +621,10 @@ export const mountGallery = (root: HTMLElement): void => {
      a pinch, or a scroll the browser takes over ends the swipe. */
   viewer.addEventListener("pointerdown", (event) => {
     swiped = false;
+
     const onStage =
       event.target instanceof Node && stage.contains(event.target);
+
     touch =
       onStage && event.pointerType === "touch" && event.isPrimary
         ? { id: event.pointerId, x: event.clientX, y: event.clientY }
@@ -574,8 +634,10 @@ export const mountGallery = (root: HTMLElement): void => {
     if (touch?.id !== event.pointerId) {
       return;
     }
+
     const delta = swipeStep(touch, { x: event.clientX, y: event.clientY });
     touch = null;
+
     if (delta !== 0) {
       swiped = true;
       void go(delta);
@@ -589,8 +651,10 @@ export const mountGallery = (root: HTMLElement): void => {
   viewer.addEventListener("click", (event) => {
     if (swiped) {
       swiped = false;
+
       return;
     }
+
     if (event.target === viewer || event.target === stage) {
       viewer.close();
     }
@@ -599,7 +663,9 @@ export const mountGallery = (root: HTMLElement): void => {
     if (event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
+
     const delta = KEY_STEPS.get(event.key);
+
     if (delta !== undefined) {
       event.preventDefault();
       void go(delta);

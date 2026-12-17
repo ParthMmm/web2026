@@ -26,10 +26,12 @@ it("exports seven stable operations behind bearer security in the real OpenAPI d
     "photos.publish",
     "photos.unpublish",
   ]);
+
   for (const operation of operations) {
     expect(operation?.security).toEqual([{ bearer: [] }]);
     expect(operation?.responses).toHaveProperty("401");
   }
+
   expect(spec.components.securitySchemes.bearer).toEqual({
     scheme: "Bearer",
     type: "http",

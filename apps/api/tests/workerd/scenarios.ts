@@ -62,6 +62,7 @@ const asDraft = (seed: number) =>
     yield* Photos.use((photos) => photos.begin(declaredPhoto.manifest));
     yield* upload(declaredPhoto.photoId, declaredPhoto.bodies);
     yield* Photos.use((photos) => photos.finalize(declaredPhoto.photoId));
+
     return declaredPhoto;
   });
 
@@ -80,23 +81,31 @@ const textOf = (body: Stream.Stream<Uint8Array, BlobUnavailable>) =>
 /** The IDs on every page the gallery index names, in order; a named page that is missing fails. */
 const listed = Effect.gen(function* readGallery() {
   const gallery = yield* PublicGallery;
+
   const index = yield* Schema.decodeUnknownEffect(
     Schema.fromJsonString(GalleryIndex)
   )(yield* textOf((yield* gallery.index).body));
+
   const ids: string[] = [];
+
   for (const path of index.lists.all.pages) {
     const { number, sha256 } = PAGE_PATH.exec(path)?.groups ?? {};
+
     const page = yield* gallery.page(
       "all",
       Number(number),
       Sha256.make(sha256 ?? "")
     );
+
     ok(page !== null, `the index names ${path}, which is missing`);
+
     const { photos } = yield* Schema.decodeUnknownEffect(
       Schema.fromJsonString(GalleryPage)
     )(yield* textOf(page.body));
+
     ids.push(...photos.map((photo) => photo.id));
   }
+
   return ids;
 });
 
@@ -124,10 +133,12 @@ export const photosScenarios: readonly PhotosScenario[] = [
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* declared(2);
       yield* photos.begin(manifest);
+
       const rerendered = yield* declare({
         ...bodies,
         w480: webp("VP8L", ...EDGES.w480),
       }).pipe(Effect.provide(Digest.layerWebCrypto));
+
       const replaced = yield* photos.begin(rerendered.manifest);
       deepStrictEqual(
         replaced._tag === "Uploading" && replaced.missing,
@@ -160,6 +171,7 @@ export const photosScenarios: readonly PhotosScenario[] = [
       yield* photos.begin(manifest);
       const tampered = Uint8Array.from(bodies.w480);
       tampered[40] = 0xff - (tampered[40] ?? 0);
+
       const failure = yield* photos
         .store({
           body: Stream.make(tampered),
@@ -168,6 +180,7 @@ export const photosScenarios: readonly PhotosScenario[] = [
           photoId,
         })
         .pipe(Effect.flip, Effect.orDie);
+
       strictEqual(failure._tag, "HashMismatch");
       const view = yield* photos.get(photoId);
       ok(view._tag === "Uploading" && view.missing.includes("w480"));
@@ -179,6 +192,7 @@ export const photosScenarios: readonly PhotosScenario[] = [
       const photos = yield* Photos;
       const { bodies, manifest, photoId } = yield* declared(4);
       yield* photos.begin(manifest);
+
       const failure = yield* photos
         .store({
           body: Stream.make(bodies.original.subarray(0, 100)),
@@ -187,6 +201,7 @@ export const photosScenarios: readonly PhotosScenario[] = [
           photoId,
         })
         .pipe(Effect.flip, Effect.orDie);
+
       deepStrictEqual(
         failure._tag === "LengthMismatch" && {
           kind: failure.kind,
@@ -253,21 +268,25 @@ export const photosScenarios: readonly PhotosScenario[] = [
       const photos = yield* Photos;
       const uploading = yield* declared(8);
       yield* photos.begin(uploading.manifest);
+
       const refused = yield* Effect.flip(
         Publishing.use((publishing) =>
           publishing.publish(uploading.photoId, {})
         )
       );
+
       strictEqual(refused._tag, "PhotoNotDraft");
 
       const seen: PhotoId[] = [];
       let after: PhotoId | undefined;
+
       do {
         const page = yield* photos.list({ after, limit: 2 });
         ok(page.photos.length <= 2);
         seen.push(...page.photos.map((view) => view.photoId));
         after = page.next ?? undefined;
       } while (after !== undefined);
+
       deepStrictEqual(seen, seen.toSorted());
       ok(seen.includes(uploading.photoId));
     }),
@@ -294,25 +313,32 @@ export const photosScenarios: readonly PhotosScenario[] = [
       });
 
       const gallery = yield* PublicGallery;
+
       const index = yield* Schema.decodeUnknownEffect(
         Schema.fromJsonString(GalleryIndex)
       )(yield* textOf((yield* gallery.index).body));
+
       const list = index.lists[tagListKey(sea.id)];
       strictEqual(list?.photoCount, 1);
       strictEqual(index.lists[tagListKey(film.id)], undefined);
       const [path] = list?.pages ?? [];
+
       const { number, sha256 } =
         /page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u.exec(path ?? "")
           ?.groups ?? {};
+
       const page = yield* gallery.page(
         tagListKey(sea.id),
         Number(number),
         Sha256.make(sha256 ?? "")
       );
+
       ok(page !== null, `the index names ${path}, which is missing`);
+
       const { photos } = yield* Schema.decodeUnknownEffect(
         Schema.fromJsonString(GalleryPage)
       )(yield* textOf(page.body));
+
       deepStrictEqual(
         photos.map((photo) => photo.id),
         [shown.photoId]
@@ -328,23 +354,28 @@ export const photosScenarios: readonly PhotosScenario[] = [
       const hidden = yield* asDraft(13);
       const album = yield* albums.create(" Coast  Walks ");
       deepStrictEqual(yield* albums.create("coast walks"), album);
+
       for (const { photoId } of [first, hidden, second]) {
         yield* albums.add(album.id, photoId);
       }
+
       const twice = yield* albums
         .add(album.id, first.photoId)
         .pipe(Effect.flip, Effect.orDie);
+
       strictEqual(twice._tag, "AlbumPhotoAlreadyMember");
       yield* Publishing.use((publishing) =>
         Effect.forEach([first, second], ({ photoId }) =>
           publishing.publish(photoId, {})
         )
       );
+
       const ordered = yield* albums.order(album.id, [
         second.photoId,
         hidden.photoId,
         first.photoId,
       ]);
+
       deepStrictEqual(ordered.photoIds, [
         second.photoId,
         hidden.photoId,
@@ -361,34 +392,43 @@ export const photosScenarios: readonly PhotosScenario[] = [
       ]);
 
       const gallery = yield* PublicGallery;
+
       const index = yield* Schema.decodeUnknownEffect(
         Schema.fromJsonString(GalleryIndex)
       )(yield* textOf((yield* gallery.index).body));
+
       const list = index.lists[albumListKey(album.id)];
       strictEqual(list?.photoCount, 2);
       strictEqual(list?.title, "Coast Walks");
       const [path] = list?.pages ?? [];
+
       const { number, sha256 } =
         /page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u.exec(path ?? "")
           ?.groups ?? {};
+
       const page = yield* gallery.page(
         albumListKey(album.id),
         Number(number),
         Sha256.make(sha256 ?? "")
       );
+
       ok(page !== null, `the index names ${path}, which is missing`);
+
       const { photos } = yield* Schema.decodeUnknownEffect(
         Schema.fromJsonString(GalleryPage)
       )(yield* textOf(page.body));
+
       deepStrictEqual(
         photos.map((photo) => photo.id),
         [second.photoId, first.photoId]
       );
 
       yield* albums.remove(album.id);
+
       const after = yield* Schema.decodeUnknownEffect(
         Schema.fromJsonString(GalleryIndex)
       )(yield* textOf((yield* gallery.index).body));
+
       strictEqual(after.lists[albumListKey(album.id)], undefined);
     }),
   },
@@ -400,18 +440,23 @@ export const photosScenarios: readonly PhotosScenario[] = [
       // Added in ID order, then reversed, so each member moves before the ones added ahead of it.
       const ids = drafts.map(({ photoId }) => photoId).toSorted();
       const album = yield* albums.create("Reversed");
+
       for (const photoId of ids) {
         yield* albums.add(album.id, photoId);
       }
+
       const reversed = ids.toReversed();
       yield* albums.order(album.id, reversed);
       const middle = reversed.at(2);
       const rest = reversed.filter((photoId) => photoId !== middle);
+
       if (middle === undefined) {
         return yield* Effect.die(new Error("six photos"));
       }
+
       deepStrictEqual((yield* albums.drop(album.id, middle)).photoIds, rest);
       deepStrictEqual((yield* albums.get(album.id)).photoIds, rest);
+
       return yield* Effect.void;
     }),
   },

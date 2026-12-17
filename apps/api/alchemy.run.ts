@@ -11,6 +11,7 @@ export default Alchemy.Stack(
   Effect.gen(function* photos() {
     const api = yield* PhotosApi;
     yield* PublicBucket;
+
     return { url: api.url };
   })
 );

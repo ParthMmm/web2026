@@ -27,11 +27,13 @@ export interface BuiltSite {
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(dir, entry.name);
+
     return entry.isDirectory() ? walk(file) : [file];
   });
 
 const toUrl = (out: string, file: string): string => {
   const relative = `/${path.relative(out, file).split(path.sep).join("/")}`;
+
   return relative.replace(/index\.html$/u, "");
 };
 
@@ -40,6 +42,7 @@ const build = (galleryUrl: string): BuiltSite => {
     CACHE,
     galleryUrl === "" ? "site-test" : "site-test-gallery"
   );
+
   const result = Bun.spawnSync(["bunx", "astro", "build", "--outDir", OUT], {
     cwd: ROOT,
     env: {
@@ -52,14 +55,18 @@ const build = (galleryUrl: string): BuiltSite => {
     stderr: "pipe",
     stdout: "pipe",
   });
+
   if (result.exitCode !== 0) {
     throw new Error(`astro build failed:\n${result.stderr.toString()}`);
   }
+
   const files = walk(OUT);
   const toUrlIn = (file: string) => toUrl(OUT, file);
+
   const pages = files
     .filter((file) => file.endsWith(".html"))
     .map((file) => ({ html: readFileSync(file, "utf-8"), url: toUrlIn(file) }));
+
   return {
     dir: OUT,
     files: new Set(files.map(toUrlIn)),
@@ -91,5 +98,6 @@ const built = new Map<string, BuiltSite>();
 export const builtSite = (galleryUrl = ""): BuiltSite => {
   const site = built.get(galleryUrl) ?? build(galleryUrl);
   built.set(galleryUrl, site);
+
   return site;
 };

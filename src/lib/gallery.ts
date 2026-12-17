@@ -4,6 +4,7 @@
    base. */
 
 export const SIZE_KEYS = ["w480", "w1200", "w2400"] as const;
+
 export type SizeKey = (typeof SIZE_KEYS)[number];
 
 export interface Size {
@@ -53,6 +54,7 @@ export interface GalleryIndex {
 export const HEX_64 = /^[0-9a-f]{64}$/u;
 const TRAILING_ZEROS = /\.?0+$/u;
 const CALENDAR_DATE = /^(?<year>\d{4})[-:](?<month>\d{2})[-:](?<day>\d{2})/u;
+
 const MONTHS = [
   "January",
   "February",
@@ -72,10 +74,13 @@ const MONTHS = [
     it is unset or not an http(s) URL. */
 export const galleryBase = (value?: string): string | null => {
   const trimmed = value?.trim() ?? "";
+
   if (!URL.canParse(trimmed)) {
     return null;
   }
+
   const { protocol } = new URL(trimmed);
+
   return protocol === "https:" || protocol === "http:"
     ? trimmed.replace(/\/+$/u, "")
     : null;
@@ -94,19 +99,23 @@ export const srcset = (
 ): string => {
   const widths = new Set<number>();
   const candidates: string[] = [];
+
   for (const key of keys) {
     const size = photo.sizes[key];
+
     if (!widths.has(size.width)) {
       widths.add(size.width);
       candidates.push(`${imageUrl(base, size)} ${size.width}w`);
     }
   }
+
   return candidates.join(", ");
 };
 
 /** Width over height, to three places. */
 export const aspectRatio = (photo: Photo): number => {
   const { width, height } = photo.sizes.w2400;
+
   return Math.round((width / height) * 1000) / 1000;
 };
 
@@ -115,6 +124,7 @@ export const aspectRatio = (photo: Photo): number => {
    match `--row` in PhotoGallery.astro; the column is the spine's measure. */
 const ROW_REM = { narrow: 11, wide: 15 };
 const ROW_STRETCH = 1.5;
+
 /** The grid's `gap` and the width where `--row` turns wide, in rem. */
 const GAP_REM = 0.5;
 const WIDE_FROM_REM = 48;
@@ -124,6 +134,7 @@ export const tileSizes = (photo: Photo): string => {
   const ratio = aspectRatio(photo);
   const wide = ROW_REM.wide * ROW_STRETCH;
   const narrow = ROW_REM.narrow * ROW_STRETCH;
+
   return `(min-width: 48rem) min(60rem, ${ratio} * ${wide}rem), min(100vw - 3rem, ${ratio} * ${narrow}rem)`;
 };
 
@@ -145,19 +156,24 @@ export const firstRowCount = (
 ): number => {
   const rowRem =
     viewport >= WIDE_FROM_REM * rem ? ROW_REM.wide : ROW_REM.narrow;
+
   const row = rowRem * rem;
   const gap = GAP_REM * rem;
   let used = 0;
   let count = 0;
+
   for (const ratio of ratios) {
     const width = ratio * row;
     const needed = count === 0 ? width : used + gap + width;
+
     if (count > 0 && needed > column) {
       break;
     }
+
     used = needed;
     count += 1;
   }
+
   return count;
 };
 
@@ -169,6 +185,7 @@ export interface Point {
 
 /** A swipe must travel this far across, in px, to move a photo. */
 const SWIPE_MIN_PX = 40;
+
 /** And this many times further across than up or down. */
 const SWIPE_SLOPE = 2;
 
@@ -180,9 +197,11 @@ export const swipeStep = (start: Point, end: Point): -1 | 0 | 1 => {
   const down = end.y - start.y;
   const far = Math.abs(across) >= SWIPE_MIN_PX;
   const level = Math.abs(across) >= SWIPE_SLOPE * Math.abs(down);
+
   if (!(far && level)) {
     return 0;
   }
+
   return across < 0 ? 1 : -1;
 };
 
@@ -196,19 +215,24 @@ export const sizesFor = (photo: Photo): string =>
 
 const calendarDate = (text: string | undefined): string | null => {
   const match = text?.match(CALENDAR_DATE)?.groups;
+
   if (match === undefined) {
     return null;
   }
+
   const month = MONTHS[Number(match.month) - 1];
   const day = Number(match.day);
+
   if (month === undefined || day < 1 || day > 31) {
     return null;
   }
+
   return `${day} ${month} ${match.year}`;
 };
 
 const film = (photo: Photo): string | null => {
   const name = photo.film?.trim() ?? "";
+
   return name === "" ? null : name;
 };
 
@@ -216,11 +240,14 @@ const film = (photo: Photo): string | null => {
     taken, then to when it was published. Never the file name or hash. */
 export const altText = (photo: Photo): string => {
   const own = photo.alt?.trim() ?? "";
+
   if (own !== "") {
     return own;
   }
+
   const taken = calendarDate(photo.capturedAt);
   const stock = film(photo);
+
   if (taken !== null || stock !== null) {
     return [
       "Photo",
@@ -230,7 +257,9 @@ export const altText = (photo: Photo): string => {
       .filter((part) => part !== null)
       .join(" ");
   }
+
   const published = calendarDate(photo.publishedAt);
+
   return published === null ? "Photo" : `Photo published ${published}`;
 };
 
@@ -242,10 +271,12 @@ const trimDecimal = (value: number, places: number): string => {
   const doubled = value * 2 ** (places + 1);
   const tie = Number.isInteger(doubled) && doubled % 2 === 1;
   let text = value.toFixed(places);
+
   if (tie) {
     const lower = Math.floor(value * scale);
     text = ((lower % 2 === 0 ? lower : lower + 1) / scale).toFixed(places);
   }
+
   return text.includes(".") ? text.replace(TRAILING_ZEROS, "") : text;
 };
 
@@ -256,12 +287,15 @@ const LONG_EXPOSURE_SECONDS = 0.3;
     or `2.5 s` for a long one. */
 export const exposureText = ({ numerator, denominator }: Exposure): string => {
   const seconds = numerator / denominator;
+
   if (seconds >= LONG_EXPOSURE_SECONDS) {
     return `${trimDecimal(seconds, 1)} s`;
   }
+
   if (numerator === 1) {
     return `1/${denominator} s`;
   }
+
   return `1/${Math.round(1 / seconds)} s`;
 };
 
@@ -271,6 +305,7 @@ const SHORT_FOCAL_MM = 10;
     `ISO 400 · 1/250 s · f/2.8 · 85 mm`, leaving out absent parts. */
 const settings = (photo: Photo): (string | null)[] => {
   const { exposure, fNumber, focalLengthMm, iso } = photo;
+
   return [
     iso === undefined ? null : `ISO ${iso}`,
     exposure === undefined ? null : exposureText(exposure),
@@ -283,6 +318,7 @@ const settings = (photo: Photo): (string | null)[] => {
 
 const text = (value: string | undefined): string | null => {
   const trimmed = value?.trim() ?? "";
+
   return trimmed === "" ? null : trimmed;
 };
 
@@ -322,5 +358,6 @@ export const step = (index: number, delta: number, length: number): number =>
 /** The photo id a shared `/photos/#<id>` link names, or `null`. */
 export const idFromHash = (hash: string): string | null => {
   const id = hash.replace(/^#/u, "");
+
   return HEX_64.test(id) ? id : null;
 };

@@ -10,6 +10,8 @@ import Layout from "../../layouts/Layout.astro";
   description="Client work by Parth Mangrola: compliance SaaS, healthcare platforms, and landing pages."
 >
   <Chapter label="Work" heading="h1">
-    {work.map((item) => <Record {...item} />)}
+    {work.map((item) => (
+      <Record {...item} />
+    ))}
   </Chapter>
 </Layout>

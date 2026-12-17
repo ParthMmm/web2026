@@ -29,6 +29,7 @@ const PAGE_FILE = /\/page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u;
 
 export const harness = () => {
   const publicBlobs = makeMemoryBlobs();
+
   const layer = Layer.mergeAll(
     Photos.layer,
     Publishing.layer,
@@ -43,6 +44,7 @@ export const harness = () => {
     Layer.provideMerge(Digest.layerWebCrypto),
     Layer.provideMerge(Layer.succeed(GalleryPageSize, PAGE_SIZE))
   );
+
   return { layer, publicBlobs };
 };
 
@@ -52,6 +54,7 @@ export const draft = (seed: number) =>
     const photos = yield* Photos;
     const declared = yield* declare(validBodies(seed));
     yield* photos.begin(declared.manifest);
+
     for (const kind of variantKinds) {
       yield* photos.store({
         body: Stream.make(declared.bodies[kind]),
@@ -60,7 +63,9 @@ export const draft = (seed: number) =>
         photoId: declared.photoId,
       });
     }
+
     yield* photos.finalize(declared.photoId);
+
     return declared.photoId;
   });
 
@@ -73,6 +78,7 @@ export const published = (seed: number) =>
         capturedAt: `2026-10-${String(seed).padStart(2, "0")}T09:00:00`,
       })
     );
+
     return photoId;
   });
 
@@ -87,6 +93,7 @@ const textOf = ({ body }: BlobBody) =>
 
 export const readIndex = Effect.gen(function* readIndex() {
   const reader = yield* PublicGallery;
+
   return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(GalleryIndex))(
     yield* textOf(yield* reader.index)
   );
@@ -98,25 +105,33 @@ export const listedIn = (list: GalleryListKey) =>
     const reader = yield* PublicGallery;
     const index = yield* readIndex;
     const found = index.lists[list];
+
     if (found === undefined) {
       return null;
     }
+
     const ids: string[] = [];
+
     for (const path of found.pages) {
       const { number, sha256 } = PAGE_FILE.exec(path)?.groups ?? {};
+
       const body = yield* reader.page(
         list,
         Number(number),
         Sha256.make(sha256 ?? "")
       );
+
       if (body === null) {
         return yield* Effect.die(new Error(`${path} is missing`));
       }
+
       const page = yield* Schema.decodeUnknownEffect(
         Schema.fromJsonString(GalleryPage)
       )(yield* textOf(body));
+
       ids.push(...page.photos.map((photo) => photo.id));
     }
+
     return ids;
   });
 

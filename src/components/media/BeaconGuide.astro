@@ -4,17 +4,24 @@
    pins sit roughly where they are in Florence, with the Arno running from the
    upper left to the lower right. */
 const places = [
-	{ note: "Centro Storico · Museum", place: "Uffizi Gallery", x: 92, y: 63 },
-	{ favourite: true, note: "Santa Croce · Gelato", place: "Gelateria dei Neri", x: 150, y: 73 },
-	{ note: "Santo Spirito · Pizza", place: "Gustapizza", x: 33, y: 96 },
+  { note: "Centro Storico · Museum", place: "Uffizi Gallery", x: 92, y: 63 },
+  {
+    favourite: true,
+    note: "Santa Croce · Gelato",
+    place: "Gelateria dei Neri",
+    x: 150,
+    y: 73,
+  },
+  { note: "Santo Spirito · Pizza", place: "Gustapizza", x: 33, y: 96 },
 ];
 
 /* A tooltip near either edge of the map hangs toward the middle instead. */
 const align = (x: number): string => {
-	if (x < 50) {
-		return "start";
-	}
-	return x > 150 ? "end" : "center";
+  if (x < 50) {
+    return "start";
+  }
+
+  return x > 150 ? "end" : "center";
 };
 ---
 
@@ -23,7 +30,9 @@ const align = (x: number): string => {
     <div class="col">
       <div class="head">
         <p class="cap">Add from a guide</p>
-        <button type="button" class="read" data-read>Read guide</button>
+        <button type="button" class="read" data-read>
+          Read guide
+        </button>
       </div>
       <p class="sr-only" role="status" data-announce></p>
       <p class="status" aria-hidden="true">
@@ -33,37 +42,52 @@ const align = (x: number): string => {
         <span data-at="4">Florence · {places.length} places saved</span>
       </p>
       <ul class="places">
-        {
-          places.map((p, i) => (
-            <li style={`--i: ${i}`}>
-              <button type="button" data-place={i}>
-                <span class="state" aria-hidden="true" />
-                <span class="text">
-                  <span class="place">
-                    {p.place}
-                    {p.favourite && (
-                      <>
-                        <span class="fav" aria-hidden="true">♥</span>
-                        <span class="sr-only">, your favourite</span>
-                      </>
-                    )}
-                  </span>
-                  <span class="note">{p.note}</span>
+        {places.map((p, i) => (
+          <li style={`--i: ${i}`}>
+            <button type="button" data-place={i}>
+              <span class="state" aria-hidden="true" />
+              <span class="text">
+                <span class="place">
+                  {p.place}
+                  {p.favourite && (
+                    <>
+                      <span class="fav" aria-hidden="true">
+                        ♥
+                      </span>
+                      <span class="sr-only">, your favourite</span>
+                    </>
+                  )}
                 </span>
-              </button>
-            </li>
-          ))
-        }
+                <span class="note">{p.note}</span>
+              </span>
+            </button>
+          </li>
+        ))}
       </ul>
     </div>
 
     <div class="col map-wrap">
-      <svg class="map" viewBox="0 0 200 140" role="img" aria-label="Map of central Florence with the saved places">
+      <svg
+        class="map"
+        viewBox="0 0 200 140"
+        role="img"
+        aria-label="Map of central Florence with the saved places"
+      >
         <rect class="land" width="200" height="140"></rect>
 
         <!-- Boboli gardens and Piazza Pitti, south of the river. -->
-        <path class="park" d="M44 122 C 58 114, 84 115, 98 124 L104 140 L40 140 Z"></path>
-        <rect class="piazza" x="47" y="108" width="15" height="7" rx="1.5"></rect>
+        <path
+          class="park"
+          d="M44 122 C 58 114, 84 115, 98 124 L104 140 L40 140 Z"
+        ></path>
+        <rect
+          class="piazza"
+          x="47"
+          y="108"
+          width="15"
+          height="7"
+          rx="1.5"
+        ></rect>
 
         <!-- Side streets: the old grid, faint. -->
         <g class="minor">
@@ -109,40 +133,47 @@ const align = (x: number): string => {
           <path d="M134 82 L 136 102"></path>
         </g>
 
-        <text class="river-label" x="104" y="86" transform="rotate(15 104 86)">Arno</text>
-        <text class="area" x="128" y="16">CENTRO</text>
-        <text class="area" x="112" y="132">OLTRARNO</text>
-        {
-          places.map((p, i) => (
-            <g class="pin" data-pin={i} style={`--i: ${i}`} transform={`translate(${p.x} ${p.y})`}>
-              <g class="drop">
-                <g class="mark">
-                  <circle class="halo" r="9" />
-                  <circle class="dot" r="4.5" />
-                </g>
-                <circle class="hit" r="12" />
-              </g>
-            </g>
-          ))
-        }
-      </svg>
-      {
-        places.map((p, i) => (
-          <div
-            class="tip"
-            data-tip={i}
-            data-align={align(p.x)}
-            style={`--x: ${(p.x / 200) * 100}%; --y: ${(p.y / 140) * 100}%`}
-            aria-hidden="true"
+        <text class="river-label" x="104" y="86" transform="rotate(15 104 86)">
+          Arno
+        </text>
+        <text class="area" x="128" y="16">
+          CENTRO
+        </text>
+        <text class="area" x="112" y="132">
+          OLTRARNO
+        </text>
+        {places.map((p, i) => (
+          <g
+            class="pin"
+            data-pin={i}
+            style={`--i: ${i}`}
+            transform={`translate(${p.x} ${p.y})`}
           >
-            <span class="tip-place">
-              {p.place}
-              {p.favourite && <span class="fav">♥</span>}
-            </span>
-            <span class="tip-note">{p.note}</span>
-          </div>
-        ))
-      }
+            <g class="drop">
+              <g class="mark">
+                <circle class="halo" r="9" />
+                <circle class="dot" r="4.5" />
+              </g>
+              <circle class="hit" r="12" />
+            </g>
+          </g>
+        ))}
+      </svg>
+      {places.map((p, i) => (
+        <div
+          class="tip"
+          data-tip={i}
+          data-align={align(p.x)}
+          style={`--x: ${(p.x / 200) * 100}%; --y: ${(p.y / 140) * 100}%`}
+          aria-hidden="true"
+        >
+          <span class="tip-place">
+            {p.place}
+            {p.favourite && <span class="fav">♥</span>}
+          </span>
+          <span class="tip-note">{p.note}</span>
+        </div>
+      ))}
     </div>
   </div>
 </figure>
@@ -153,25 +184,29 @@ const align = (x: number): string => {
   for (const root of document.querySelectorAll<HTMLElement>("[data-beacon]")) {
     const read = root.querySelector<HTMLButtonElement>("[data-read]");
     const announce = root.querySelector<HTMLElement>("[data-announce]");
+
     const lines = new Map(
-      [...root.querySelectorAll<HTMLElement>(".status [data-at]")].map((line) => [
-        line.dataset.at,
-        line.textContent ?? "",
-      ]),
+      [...root.querySelectorAll<HTMLElement>(".status [data-at]")].map(
+        (line) => [line.dataset.at, line.textContent ?? ""]
+      )
     );
+
     /* The visible status crossfades; screen readers hear each line once. */
     const mark = (step: number) => {
       root.dataset.step = String(step);
       const line = lines.get(String(step));
+
       if (announce && line) {
         announce.textContent = line;
       }
     };
+
     const run = sequence();
 
     const play = async () => {
       const { wait } = run.start();
       mark(0);
+
       for (const [step, delay] of [
         [1, 500],
         [2, 900],
@@ -182,6 +217,7 @@ const align = (x: number): string => {
         if (!(await wait(delay))) {
           return;
         }
+
         mark(step);
       }
     };
@@ -195,16 +231,21 @@ const align = (x: number): string => {
         root.dataset.active = index;
       }
     };
+
     const hide = () => {
       delete root.dataset.active;
     };
-    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-place]")) {
+
+    for (const button of root.querySelectorAll<HTMLButtonElement>(
+      "[data-place]"
+    )) {
       button.addEventListener("pointerenter", () => show(button.dataset.place));
       button.addEventListener("focus", () => show(button.dataset.place));
       button.addEventListener("click", () => show(button.dataset.place));
       button.addEventListener("pointerleave", hide);
       button.addEventListener("blur", hide);
     }
+
     for (const pin of root.querySelectorAll<SVGGElement>("[data-pin]")) {
       pin.addEventListener("pointerenter", () => show(pin.dataset.pin));
       pin.addEventListener("pointerdown", () => show(pin.dataset.pin));

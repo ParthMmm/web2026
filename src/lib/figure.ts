@@ -16,6 +16,7 @@ export const whenVisible = (el: Element, play: () => void): void => {
     },
     { threshold: 0.5 }
   );
+
   observer.observe(el);
 };
 
@@ -24,6 +25,7 @@ const PLAYED = "figures-played";
 const playedFigures = (): string[] => {
   try {
     const raw: unknown = JSON.parse(sessionStorage.getItem(PLAYED) ?? "[]");
+
     return Array.isArray(raw)
       ? raw.filter((item): item is string => typeof item === "string")
       : [];
@@ -42,14 +44,17 @@ export const playOnce = (
   if (playedFigures().includes(key)) {
     return false;
   }
+
   whenVisible(el, () => {
     try {
       sessionStorage.setItem(PLAYED, JSON.stringify([...playedFigures(), key]));
     } catch {
       /* Storage can be unavailable; the figure then plays every visit. */
     }
+
     play();
   });
+
   return true;
 };
 
@@ -68,11 +73,13 @@ export const onVisibility = (
 /** A sequence that a replay can cancel partway through. */
 export const sequence = () => {
   let run = 0;
+
   return {
     /** Starts a new run and cancels the one before it. */
     start: () => {
       run += 1;
       const id = run;
+
       return {
         /** Resolves `true` after `ms`, or `false` once a newer run started. */
         wait: async (ms: number) =>
@@ -95,12 +102,16 @@ export const flip = (items: HTMLElement[], change: () => void): void => {
   const before = new Map(
     items.map((item) => [item, item.getBoundingClientRect().top])
   );
+
   change();
+
   if (reducedMotion()) {
     return;
   }
+
   for (const item of items) {
     const delta = (before.get(item) ?? 0) - item.getBoundingClientRect().top;
+
     if (delta !== 0) {
       item.animate(
         [{ transform: `translateY(${delta}px)` }, { transform: "none" }],

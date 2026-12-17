@@ -5,6 +5,7 @@ import { Config, Effect, Redacted } from "effect";
 /** Unset means that source is off; the Worker skips empty values. */
 const optionalSecret = (name: string) =>
   Config.Redacted(name).pipe(Config.withDefault(Redacted.make("")));
+
 const optionalString = (name: string) =>
   Config.String(name).pipe(Config.withDefault(""));
 

@@ -67,12 +67,15 @@ export class Publishing extends Context.Service<
         photoId: PhotoId
       ) {
         const found = yield* ledger.find(photoId).pipe(storage);
+
         if (Option.isNone(found)) {
           return yield* new PhotoNotFound({ photoId });
         }
+
         if (found.value._tag === "Uploading") {
           return yield* new PhotoNotDraft({ photoId });
         }
+
         return found.value;
       });
 
@@ -83,18 +86,22 @@ export class Publishing extends Context.Service<
           Effect.fnUntraced(function* copyDerivative(kind) {
             const facts = manifest[kind];
             const target = publicKey(photoId, kind, facts.sha256);
+
             if (yield* publicBlobs.holds(target, facts)) {
               return yield* Effect.void;
             }
+
             const source = yield* privateBlobs.read(
               finalKey(photoId, kind, facts.sha256)
             );
+
             if (source === null) {
               return yield* new BlobUnavailable({
                 cause: `the draft's ${kind} is missing from the private bucket`,
                 operation: "publish.read",
               });
             }
+
             return yield* publicBlobs
               .put(target, source.body, facts)
               .pipe(
@@ -130,11 +137,14 @@ export class Publishing extends Context.Service<
       ): Effect.Effect<void, StorageUnavailable> =>
         Effect.gen(function* keepPublicCopies() {
           yield* copyDerivatives(photoId, manifest).pipe(storage);
+
           if (Option.isSome(yield* publishedRow(photoId))) {
             return yield* Effect.void;
           }
+
           yield* removePublicCopies(photoId).pipe(storage);
           const current = yield* publishedRow(photoId);
+
           if (Option.isSome(current)) {
             // A later publish marked the photo again while the copies were being deleted.
             return yield* keepCopiesWhilePublished(
@@ -142,6 +152,7 @@ export class Publishing extends Context.Service<
               current.value.manifest
             );
           }
+
           return yield* Effect.void;
         });
 
@@ -155,6 +166,7 @@ export class Publishing extends Context.Service<
         Effect.gen(function* publishPhoto() {
           const stored = yield* requireFinalized(photoId);
           yield* copyDerivatives(photoId, stored.manifest).pipe(storage);
+
           const marked = yield* ledger
             .markPublished(
               photoId,
@@ -163,12 +175,15 @@ export class Publishing extends Context.Service<
               yield* Clock.currentTimeMillis
             )
             .pipe(storage);
+
           if (Option.isNone(marked)) {
             // The photo was reopened with another manifest since it was read; start from the row as it is now.
             return yield* publish(photoId, details);
           }
+
           yield* keepCopiesWhilePublished(photoId, marked.value.manifest);
           yield* writeGallery;
+
           return publishedView(marked.value);
         }).pipe(
           Effect.withSpan("Publishing.publish"),
@@ -188,13 +203,17 @@ export class Publishing extends Context.Service<
           // A draft runs this too: a publish that copied but failed to mark can leave unlisted copies.
           yield* removePublicCopies(photoId).pipe(storage);
           const marked = yield* ledger.markPrivate(photoId).pipe(storage);
+
           if (Option.isSome(marked)) {
             return draftView(marked.value);
           }
+
           const current = yield* requireFinalized(photoId);
+
           if (current._tag === "Draft") {
             return draftView(current);
           }
+
           // A publish marked the photo again while its copies were being deleted.
           return yield* unpublish(photoId);
         }).pipe(

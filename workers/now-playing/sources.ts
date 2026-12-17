@@ -2,6 +2,7 @@ import type { Track } from "./message";
 
 const ORBIS_TIMEOUT_MS = 5000;
 const LASTFM_URL = "https://ws.audioscrobbler.com/2.0/";
+
 const APPLE_MUSIC_RECENT_URL =
   "https://api.music.apple.com/v1/me/recent/played/tracks?limit=1&types=songs";
 
@@ -129,6 +130,7 @@ const presenceTrack = (
 ): Answer<Track> => {
   const mine = frame.presence?.find((person) => person.username === username);
   const title = nonempty(mine?.set?.title);
+
   return title === null
     ? nothing
     : found<Track>({
@@ -155,9 +157,11 @@ export const readOrbis = async (
   config: OrbisConfig
 ): Promise<Answer<Track>> => {
   const controller = new AbortController();
+
   const timeout = setTimeout(() => {
     controller.abort();
   }, ORBIS_TIMEOUT_MS);
+
   const answer = await attempt(async () => {
     const response = await fetch(`${config.apiUrl}/events`, {
       headers: {
@@ -166,37 +170,49 @@ export const readOrbis = async (
       },
       signal: controller.signal,
     });
+
     if (!(response.ok && response.body)) {
       return unavailable(`HTTP ${response.status}`);
     }
+
     const reader = response.body
       .pipeThrough(new TextDecoderStream())
       .getReader();
+
     let pending = "";
+
     for (;;) {
       // oxlint-disable-next-line no-await-in-loop -- SSE frames arrive in sequence.
       const chunk = await reader.read();
+
       if (chunk.done) {
         return unavailable("the stream ended before a presence frame");
       }
+
       pending += chunk.value;
       let boundary = pending.indexOf("\n\n");
+
       while (boundary !== -1) {
         const data = dataOf(pending.slice(0, boundary));
         pending = pending.slice(boundary + 2);
+
         if (data !== "") {
           const frame: unknown = JSON.parse(data);
+
           if (isOrbisPresenceEvent(frame)) {
             return presenceTrack(frame, config.username);
           }
         }
+
         boundary = pending.indexOf("\n\n");
       }
     }
   });
+
   const timedOut = controller.signal.aborted;
   clearTimeout(timeout);
   controller.abort();
+
   return answer._tag === "Unavailable" && timedOut
     ? unavailable(`no presence frame within ${ORBIS_TIMEOUT_MS} ms`)
     : answer;
@@ -214,21 +230,28 @@ export const readLastfm = async (
     method: "user.getrecenttracks",
     user: config.user,
   }).toString();
+
   const answer = await attempt(async () => {
     const response = await fetch(url);
+
     if (!response.ok) {
       return unavailable(`HTTP ${response.status}`);
     }
+
     const raw: unknown = await response.json();
+
     if (!isLastfmRecentBody(raw)) {
       return nothing;
     }
+
     const tracks = raw.recenttracks?.track;
     const [track] = Array.isArray(tracks) ? tracks : [tracks];
     const title = nonempty(track?.name);
+
     if (title === null || track?.["@attr"]?.nowplaying !== "true") {
       return nothing;
     }
+
     return found<Track>({
       artist: nonempty(track.artist?.["#text"]),
       source: "apple-music",
@@ -236,6 +259,7 @@ export const readLastfm = async (
       url: nonempty(track.url),
     });
   });
+
   // The request URL carries the API key, and an error may quote the URL.
   return answer._tag === "Unavailable"
     ? unavailable(answer.reason.replaceAll(config.apiKey, "[api key]"))
@@ -257,17 +281,22 @@ export const readAppleMusicRecent = async (
         "music-user-token": userToken,
       },
     });
+
     if (!response.ok) {
       return unavailable(`HTTP ${response.status}`);
     }
+
     const raw: unknown = await response.json();
+
     if (!isAppleMusicRecentBody(raw)) {
       return nothing;
     }
+
     const [song] = raw.data ?? [];
     const id = nonempty(song?.id);
     const title = nonempty(song?.attributes?.name);
     const durationMs = song?.attributes?.durationInMillis;
+
     if (
       id === null ||
       title === null ||
@@ -276,6 +305,7 @@ export const readAppleMusicRecent = async (
     ) {
       return nothing;
     }
+
     return found<RecentSong>({
       artist: nonempty(song.attributes?.artistName),
       durationMs,

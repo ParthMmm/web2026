@@ -31,11 +31,14 @@ const encodeJson = (value: JwtClaims | JwtHeader): string =>
 const importKey = async (pem: string): Promise<CryptoKey> => {
   const der = Uint8Array.from(atob(pem.replaceAll(PEM_ARMOR, "")), (char) => {
     const code = char.codePointAt(0);
+
     if (code === undefined) {
       throw new Error("The MusicKit private key is not valid UTF-8.");
     }
+
     return code;
   });
+
   return await crypto.subtle.importKey(
     "pkcs8",
     der,
@@ -51,15 +54,18 @@ export const signDeveloperToken = async (
   nowSeconds: number
 ): Promise<{ expiresAt: number; token: string }> => {
   const expiresAt = nowSeconds + TOKEN_LIFETIME_SECONDS;
+
   const signingInput = `${encodeJson({ alg: "ES256", kid: key.keyId })}.${encodeJson(
     { exp: expiresAt, iat: nowSeconds, iss: key.teamId }
   )}`;
+
   // WebCrypto's ECDSA signature is already the raw r||s form JWS expects.
   const signature = await crypto.subtle.sign(
     { hash: "SHA-256", name: "ECDSA" },
     await importKey(key.privateKey),
     new TextEncoder().encode(signingInput)
   );
+
   return {
     expiresAt,
     token: `${signingInput}.${base64url(new Uint8Array(signature))}`,

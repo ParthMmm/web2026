@@ -19,12 +19,16 @@ const VP8L_SIGNATURE = 0x2f;
 const FOURTEEN_BITS = 0x3f_ff;
 
 const byte = (bytes: Uint8Array, at: number) => bytes[at] ?? 0;
+
 const u16 = (bytes: Uint8Array, at: number) =>
   byte(bytes, at) | (byte(bytes, at + 1) << 8);
+
 const u24 = (bytes: Uint8Array, at: number) =>
   u16(bytes, at) | (byte(bytes, at + 2) << 16);
+
 const u32 = (bytes: Uint8Array, at: number) =>
   (u24(bytes, at) | (byte(bytes, at + 3) << 24)) >>> 0;
+
 const fourcc = (bytes: Uint8Array, at: number) =>
   String.fromCodePoint(...bytes.subarray(at, at + 4));
 
@@ -42,15 +46,18 @@ const VP8L_VERSION_SHIFT = 29;
 // A simple-format file is one chunk, so its own size must fill the object exactly.
 const fillsObject = (prefix: Uint8Array, totalBytes: number) => {
   const chunkBytes = u32(prefix, 16);
+
   return SIMPLE_CHUNK_START + chunkBytes + (chunkBytes & 1) === totalBytes;
 };
 
 const parseVp8 = (prefix: Uint8Array, totalBytes: number): WebpHeader => {
   const keyFrame = (byte(prefix, 20) & 1) === 0;
+
   const startCode =
     byte(prefix, 23) === 0x9d &&
     byte(prefix, 24) === 0x01 &&
     byte(prefix, 25) === 0x2a;
+
   return keyFrame && startCode && fillsObject(prefix, totalBytes)
     ? still(u16(prefix, 26) & FOURTEEN_BITS, u16(prefix, 28) & FOURTEEN_BITS)
     : NOT_WEBP;
@@ -58,6 +65,7 @@ const parseVp8 = (prefix: Uint8Array, totalBytes: number): WebpHeader => {
 
 const parseVp8l = (prefix: Uint8Array, totalBytes: number): WebpHeader => {
   const bits = u32(prefix, 21);
+
   return byte(prefix, 20) === VP8L_SIGNATURE &&
     bits >>> VP8L_VERSION_SHIFT === 0 &&
     fillsObject(prefix, totalBytes)
@@ -67,6 +75,7 @@ const parseVp8l = (prefix: Uint8Array, totalBytes: number): WebpHeader => {
 
 const parseVp8x = (prefix: Uint8Array): WebpHeader => {
   const flags = byte(prefix, 20);
+
   return {
     _tag: "Webp",
     animated: (flags & VP8X_ANIMATION) !== 0,
@@ -84,6 +93,7 @@ const parsers = new Map([
 
 export const VP8X_BODY_START = 30;
 export const CHUNK_HEADER_BYTES = 8;
+
 // A still image needs at most an alpha chunk and an image chunk; the bound stops a file of many tiny chunks.
 export const MAX_BODY_CHUNKS = 8;
 
@@ -111,6 +121,7 @@ export const isExtended = (prefix: Uint8Array) => fourcc(prefix, 12) === "VP8X";
 /** Reads one chunk header that starts at `offset`, and where the next chunk starts. */
 export const readBodyChunk = (header: Uint8Array, offset: number) => {
   const size = u32(header, 4);
+
   return {
     kind: bodyChunks.get(fourcc(header, 0)) ?? "Unknown",
     next: offset + CHUNK_HEADER_BYTES + size + (size & 1),
@@ -127,6 +138,8 @@ export const parseWebpHeader = (
     fourcc(prefix, 0) === "RIFF" &&
     fourcc(prefix, 8) === "WEBP" &&
     u32(prefix, 4) === totalBytes - 8;
+
   const parse = framed ? parsers.get(fourcc(prefix, 12)) : undefined;
+
   return parse === undefined ? NOT_WEBP : parse(prefix, totalBytes);
 };

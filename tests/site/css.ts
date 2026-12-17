@@ -1,27 +1,33 @@
 const UTILITIES_LAYER = "@layer utilities{";
 const NOT_SELECTORS = /url\([^)]*\)|"[^"]*"|'[^']*'/gu;
 const CLASS_SELECTOR = /\.(?<name>-?[_a-zA-Z](?:\\.|[\w-])*)/gu;
+
 const SCOPED_CLASS_SELECTOR =
   /\.(?<name>-?[_a-zA-Z](?:\\.|[\w-])*)\[data-astro-cid-/gu;
 
 /** Splits a minified stylesheet into Tailwind's utilities layer and the rest. */
 export const splitUtilities = (css: string) => {
   const start = css.indexOf(UTILITIES_LAYER);
+
   if (start === -1) {
     return { rest: css, utilities: "" };
   }
+
   let depth = 0;
   let end = start;
+
   for (; end < css.length; end += 1) {
     if (css[end] === "{") {
       depth += 1;
     } else if (css[end] === "}") {
       depth -= 1;
+
       if (depth === 0) {
         break;
       }
     }
   }
+
   return {
     rest: css.slice(0, start) + css.slice(end + 1),
     utilities: css.slice(start, end + 1),

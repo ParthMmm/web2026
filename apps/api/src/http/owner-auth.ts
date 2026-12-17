@@ -11,10 +11,12 @@ export const ownerTokenAuth = (token: Redacted.Redacted) =>
     OwnerAuth,
     Effect.gen(function* buildOwnerAuth() {
       const digest = yield* Digest.Digest;
+
       const wanted = yield* digest.digest(
         Digest.sha256,
         encode(Redacted.value(token))
       );
+
       return OwnerAuth.of({
         bearer: (httpEffect, { credential }) =>
           Effect.gen(function* bearer() {
@@ -22,6 +24,7 @@ export const ownerTokenAuth = (token: Redacted.Redacted) =>
               Digest.sha256,
               encode(Redacted.value(credential))
             );
+
             return Mac.timingSafeEqual(wanted, given)
               ? yield* httpEffect
               : yield* new Unauthorized();

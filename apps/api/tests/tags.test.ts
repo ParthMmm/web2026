@@ -66,6 +66,7 @@ it.effect(
       const unknownTag = yield* Effect.flip(
         tags.set(photoId, [sea.id, TagId.make(999)])
       );
+
       expect(unknownTag).toMatchObject({ _tag: "TagNotFound", tagIds: [999] });
       expect((yield* tags.ofPhoto(photoId)).tags).toEqual([]);
 
@@ -79,6 +80,7 @@ it.effect(
   "tagging a draft rewrites nothing public, and its tags are in no list or count",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const tags = yield* Tags;
       const shown = yield* published(1);
@@ -107,6 +109,7 @@ it.effect(
   "tagging a published photo rewrites its tag list and the index; losing the last photo removes the list and its pages",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const tags = yield* Tags;
       const photoId = yield* published(1);
@@ -142,12 +145,14 @@ it.effect(
   "a tag's list holds only its published photos, in the gallery's order and page size; unpublishing takes a photo out",
   () => {
     const { layer, publicBlobs } = harness();
+
     return Effect.gen(function* run() {
       const tags = yield* Tags;
       const publishing = yield* Publishing;
       const sea = yield* tags.create("sea");
       const ids = yield* Effect.forEach([1, 2, 3, 4], published);
       const [first, second, third, fourth] = ids;
+
       if (
         first === undefined ||
         second === undefined ||
@@ -156,7 +161,9 @@ it.effect(
       ) {
         return yield* Effect.die(new Error("four photos"));
       }
+
       const draftId = yield* draft(5);
+
       for (const photoId of [first, third, fourth, draftId]) {
         yield* tags.set(photoId, [sea.id]);
       }
@@ -173,13 +180,17 @@ it.effect(
       yield* publishing.publish(draftId, { capturedAt: "2026-10-05T09:00:00" });
 
       expect(yield* listedIn(list)).toEqual([draftId, third, first]);
+
       const listed = new Set<string>(
         Object.values((yield* readIndex).lists).flatMap((entry) => entry.pages)
       );
+
       const stored = [...publicBlobs.objects.keys()].filter(
         (key) => key.startsWith("v2/") && key !== "v2/index.json"
       );
+
       expect(stored.toSorted()).toEqual([...listed].toSorted());
+
       return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }

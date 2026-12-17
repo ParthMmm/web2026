@@ -39,10 +39,13 @@ export const isAlbumList = (key: string): key is `albums/${number}` =>
 export const listFromSearch = (search: string): ListKey => {
   const query = new URLSearchParams(search);
   const album = query.get("album") ?? "";
+
   if (LIST_ID.test(album)) {
     return `albums/${Number(album)}`;
   }
+
   const tag = query.get("tag") ?? "";
+
   return LIST_ID.test(tag) ? `tags/${Number(tag)}` : "all";
 };
 
@@ -51,6 +54,7 @@ export const searchFor = (list: ListKey): string => {
   if (isAlbumList(list)) {
     return `?album=${list.slice("albums/".length)}`;
   }
+
   return list === "all" ? "" : `?tag=${list.slice("tags/".length)}`;
 };
 
@@ -59,6 +63,7 @@ export const emptyMessage = (list: ListKey): string => {
   if (isAlbumList(list)) {
     return "No photos in this album.";
   }
+
   return list === "all" ? "No photos yet." : "No photos with this tag.";
 };
 
@@ -73,21 +78,26 @@ export const choiceStep = (
   if (count === 0) {
     return null;
   }
+
   switch (key) {
     case "ArrowRight":
     case "ArrowDown": {
       return (index + 1) % count;
     }
+
     case "ArrowLeft":
     case "ArrowUp": {
       return (index - 1 + count) % count;
     }
+
     case "Home": {
       return 0;
     }
+
     case "End": {
       return count - 1;
     }
+
     default: {
       return null;
     }

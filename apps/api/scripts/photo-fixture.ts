@@ -9,9 +9,11 @@ import { declare, validBodies } from "../tests/support/fixture.ts";
 
 const patterned = (length: number) => {
   const bytes = new Uint8Array(length);
+
   for (let index = 0; index < length; index += 1) {
     bytes[index] = index % 251;
   }
+
   return bytes;
 };
 
@@ -21,13 +23,17 @@ export const writePhotoFixture = async (
   originalBytes?: number
 ) => {
   const bodies = validBodies();
+
   const original =
     originalBytes === undefined ? bodies.original : patterned(originalBytes);
+
   const { manifest } = await Effect.runPromise(
     declare({ ...bodies, original }).pipe(Effect.provide(Digest.layerWebCrypto))
   );
+
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest));
+
   for (const kind of variantKinds) {
     writeFileSync(
       path.join(dir, kind),
@@ -38,11 +44,13 @@ export const writePhotoFixture = async (
 
 if (import.meta.main) {
   const [dir, originalBytes] = process.argv.slice(2);
+
   if (!dir) {
     throw new Error(
       "Usage: bun scripts/photo-fixture.ts <dir> [originalBytes]"
     );
   }
+
   await writePhotoFixture(
     dir,
     originalBytes === undefined ? undefined : Number(originalBytes)
