@@ -67,6 +67,25 @@ def gui_passed(result, count, cold):
     )
 
 
+def record_duration(metric, started):
+    # A perf.budget reading for `factory metrics`, written only where the factory CLI is installed.
+    # A reading that fails to write is dropped: it never changes the run's result or exit code.
+    factory = Path.home() / ".local/share/factory/bin/factory"
+    if not os.access(factory, os.X_OK):
+        return
+    try:
+        sha = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10, check=True,
+        ).stdout.strip()
+        subprocess.run([
+            str(factory), "metrics", "record-budget", "--repo", "ParthMmm/web2026", "--sha", sha,
+            "--metric", metric, "--kind", "check", "--unit", "ms",
+            "--value", str(round((time.monotonic() - started) * 1000)),
+        ], capture_output=True, timeout=30)
+    except Exception:
+        pass
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("folder", type=Path)
 parser.add_argument("--count", type=int, default=20)
@@ -80,6 +99,7 @@ if args.count < 1 or args.seconds < 10:
 if args.uploads and (args.mode != "gui" or not os.environ.get("PHOTO_API_URL")):
     parser.error("--uploads needs --mode gui and PHOTO_API_URL")
 root = Path(__file__).resolve().parent
+started = time.monotonic()
 if args.mode == "gui":
     require_display()
 args.output.mkdir(parents=True, exist_ok=False)
@@ -182,5 +202,7 @@ for pipeline in (["gui"] if args.mode == "gui" else ["pipeline"]):
         name = state if pipeline == "gui" else pipeline + "-" + state
         results["runs"][name] = run(name, command + [str(p.resolve()) for p in selected], env)
         (args.output / "report.json").write_text(json.dumps(results, indent=2) + "\n")
+# Whole-run duration, including warm preparation, apart for each mode and photo count.
+record_duration(f"desktop.benchmark.{args.mode}{'-uploads' if args.uploads else ''}.{count}.duration", started)
 if args.mode == "gui" and not all(r["passed"] for r in results["runs"].values()):
     raise SystemExit("Performance gate failed; inspect report.json")
