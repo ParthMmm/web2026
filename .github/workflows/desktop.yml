@@ -21,12 +21,63 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The libvips the renditions need (8.18.3), from apps/desktop/ci/vips.rb: homebrew-core's
-      # vips has moved past it, and require_vips refuses any other version.
-      - name: Install libvips 8.18.3
+      # vips has moved past it, and require_vips refuses any other version. Its runtime
+      # dependencies come as homebrew-core bottles. The built vips keg is cached, keyed on the
+      # runner and the formula (version and build flags); each run restores the newest entry.
+      # homebrew-core moves its bottles daily, so a restored keg is used only while every
+      # Homebrew library it links still exists; otherwise this run builds vips and saves a new entry.
+      - name: Install libvips 8.18.3's dependencies
+        id: vips-deps
         run: |
           brew tap-new --no-git local/desktop
+          # Homebrew loads no formula from a tap it does not trust; this one holds only vips.rb.
+          brew trust local/desktop
           cp apps/desktop/ci/vips.rb "$(brew --repository local/desktop)/Formula/vips.rb"
-          brew install --build-from-source local/desktop/vips
+          brew install $(brew deps --formula local/desktop/vips)
+          echo "cellar=$(brew --cellar)/vips/8.18.3" >> "$GITHUB_OUTPUT"
+          echo "key=vips-8.18.3-${{ runner.os }}-${{ runner.arch }}-macos$(sw_vers -productVersion | cut -d. -f1)-${{ hashFiles('apps/desktop/ci/vips.rb') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore libvips 8.18.3
+        id: vips-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.vips-deps.outputs.cellar }}
+          key: ${{ steps.vips-deps.outputs.key }}-${{ github.run_id }}
+          restore-keys: ${{ steps.vips-deps.outputs.key }}-
+      - name: Link cached libvips 8.18.3
+        id: vips-link
+        if: steps.vips-cache.outputs.cache-matched-key != ''
+        env:
+          CELLAR: ${{ steps.vips-deps.outputs.cellar }}
+        run: |
+          # Link first: the keg's own libraries are linked through $prefix/opt/vips. otool -L
+          # prints each file's name, then one tab-indented line for each library it links.
+          prefix=$(brew --prefix)
+          linked=false
+          brew link vips && linked=true
+          missing=$(find "$CELLAR" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) \
+            -exec otool -L {} + 2>/dev/null |
+            awk -v p="$prefix/" '/^\t/ && index($1, p) == 1 { print $1 }' |
+            sort -u | while read -r lib; do [ -e "$lib" ] || echo "$lib"; done)
+          if [ "$linked" != true ] || [ -n "$missing" ] || ! vips --version; then
+            echo "The cached keg links libraries that are gone or does not run; building it:"
+            echo "$missing"
+            brew unlink vips || true
+            rm -rf "${CELLAR:?}"
+            exit 0
+          fi
+          echo "usable=true" >> "$GITHUB_OUTPUT"
+      - name: Build libvips 8.18.3
+        if: steps.vips-link.outputs.usable != 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: brew install --build-from-source local/desktop/vips
+      # Saved before the gate runs, so a failing check still keeps the build.
+      - name: Save libvips 8.18.3
+        if: steps.vips-link.outputs.usable != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.vips-deps.outputs.cellar }}
+          key: ${{ steps.vips-cache.outputs.cache-primary-key }}
       - run: vips --version
       - uses: Swatinem/rust-cache@v2
         with:

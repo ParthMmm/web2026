@@ -5,9 +5,12 @@
 #
 # The library, upload, publish and album tests run the real libvips 8.18.3 (the `vips` feature).
 # They run when `vips` is on PATH and are skipped, with a line saying so, when it isn't;
-# PHOTO_REQUIRE_VIPS=1 makes a missing vips a failure; it is the default on macOS. Usage: scripts/check
+# PHOTO_REQUIRE_VIPS=1 makes a missing vips a failure; it is the default on macOS. A gate that
+# passes records its duration as the desktop.check.duration perf.budget reading (tools/perf-budget),
+# where the factory CLI is installed. Usage: scripts/check
 set -uo pipefail
 cd "$(dirname "$0")/.."
+started=$(../../tools/perf-budget now)
 step() {
   local name=$1 out
   shift
@@ -39,3 +42,4 @@ step pins scripts/rune-pins
 step build cargo build --locked --features desktop --bins --quiet
 step clippy cargo clippy --locked --features desktop,vips --all-targets --quiet -- -D warnings
 step test cargo test --locked --features "$features" --quiet
+../../tools/perf-budget record desktop.check.duration "$started"

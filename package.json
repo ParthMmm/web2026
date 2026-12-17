@@ -16,7 +16,8 @@
     "typecheck": "astro sync && tsrs --noEmit && tsrs --noEmit -p tests && tsrs --noEmit -p workers/now-playing && bun run typecheck:astro",
     "typecheck:astro": "bun install --frozen-lockfile --cwd tools/astro-check && tools/astro-check/node_modules/.bin/astro-check",
     "test": "bun test",
-    "check": "bun run lint && bun run check:doc-paths",
+    "check": "tools/perf-budget run check.duration -- bun run check:steps",
+    "check:steps": "bun run lint && bun run check:doc-paths",
     "check:doc-paths": "bun tools/check-doc-paths.ts",
     "fix": "ultracite fix",
     "prepare": "effect-tsgo patch --typescript --oxlint --tsrs --skip-missing && lefthook install"

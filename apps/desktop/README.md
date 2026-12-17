@@ -150,7 +150,9 @@ Library tests (`tests/library/`) cover:
 
 ## Verify
 
-`apps/desktop/scripts/check` is the gate CI runs: format, file length, Rune pins, build, clippy and every test. With `vips` on PATH it also runs the library, upload, publish and album tests. The benchmarks below need the Mac and an authorized library:
+`apps/desktop/scripts/check` is the gate CI runs: format, file length, Rune pins, build, clippy and every test. With `vips` on PATH it also runs the library, upload, publish and album tests.
+
+On a host with the factory CLI, a passing check and each benchmark run that finishes record their duration as `perf.budget` readings (`desktop.check.duration`, `desktop.benchmark.<mode>.<count>.duration`) through `tools/perf-budget`, so `factory metrics` tracks them. Elsewhere, and when a reading fails to write, nothing changes. The benchmarks below need the Mac and an authorized library:
 
 ```sh
 apps/desktop/scripts/check

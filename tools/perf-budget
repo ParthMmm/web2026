@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Records a duration as a perf.budget reading (observe mode, no limit), so `factory metrics` tracks
+# it. It writes only where the factory CLI is installed (~/.local/share/factory/bin/factory), and a
+# reading that fails to write is dropped: it never changes an exit code.
+#
+#   tools/perf-budget run <metric> -- <command>...   run the command; record its duration when it passes
+#   tools/perf-budget now                            print the time in ms, for a later `record`
+#   tools/perf-budget record <metric> <start-ms>     record the time since <start-ms>
+#
+# Bash 3.2 and BSD date have no millisecond clock, so the time comes from python3.
+set -uo pipefail
+factory="$HOME/.local/share/factory/bin/factory"
+now() { python3 -c 'import time; print(int(time.time() * 1000))'; }
+record() {
+  [ -x "$factory" ] || return 0
+  local metric=$1 start=$2 took sha
+  took=$(python3 -c 'import sys, time; print(int(time.time() * 1000) - int(sys.argv[1]))' "$start" 2>/dev/null) ||
+    return 0
+  sha=$(git -C "$(dirname "$0")" rev-parse HEAD 2>/dev/null) || return 0
+  "$factory" metrics record-budget --repo ParthMmm/web2026 --sha "$sha" --metric "$metric" \
+    --kind check --unit ms --value "$took" >/dev/null 2>&1 || true
+}
+case "${1:-}" in
+now) now ;;
+record) record "$2" "$3" ;;
+run)
+  metric=$2
+  shift 3
+  start=$(now)
+  "$@"
+  status=$?
+  [ "$status" -eq 0 ] && record "$metric" "$start"
+  exit "$status"
+  ;;
+*)
+  echo "usage: tools/perf-budget run <metric> -- <command>... | now | record <metric> <start-ms>" >&2
+  exit 2
+  ;;
+esac
