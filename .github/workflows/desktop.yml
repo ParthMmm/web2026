@@ -32,7 +32,7 @@ jobs:
           # Homebrew loads no formula from a tap it does not trust; this one holds only vips.rb.
           brew trust local/desktop
           cp apps/desktop/ci/vips.rb "$(brew --repository local/desktop)/Formula/vips.rb"
-          deps=$(brew deps --skip-build --formula local/desktop/vips)
+          deps=$(brew deps --formula local/desktop/vips)
           brew install $deps
           echo "cellar=$(brew --cellar)/vips/8.18.3" >> "$GITHUB_OUTPUT"
           echo "macos=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
