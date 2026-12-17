@@ -5,6 +5,7 @@
    of the photo's three published WebP sizes, so the page can never request
    an original or a private object, whatever a response holds. */
 
+import { compareText } from "./compare-text";
 import type { Exposure, GalleryIndex, Photo, Size, SizeKey } from "./gallery";
 import { HEX_64 } from "./gallery";
 import type { AlbumChoice, ListKey, TagChoice } from "./gallery-tags";
@@ -14,15 +15,6 @@ const SIZE_FILE = /^w(?:480|1200|2400)-[0-9a-f]{64}\.webp$/u;
 
 const PAGE_PATH =
   /^v2\/(?<list>all|(?:tags|albums)\/[1-9]\d*)\/page-(?<number>[1-9]\d*)-[0-9a-f]{64}\.json$/u;
-
-/** Orders two names by UTF-16 code unit after lowercasing, so the order
-    does not depend on the process locale. */
-const compareWithoutCase = (a: string, b: string): number => {
-  const left = a.toLowerCase();
-  const right = b.toLowerCase();
-
-  return Number(left > right) - Number(left < right);
-};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -269,7 +261,7 @@ export const parseTags = (value: unknown): TagChoice[] => {
         ? [{ label, list, photoCount: parsed.photoCount }]
         : [];
     })
-    .toSorted((a, b) => compareWithoutCase(a.label, b.label));
+    .toSorted((a, b) => compareText(a.label, b.label));
 };
 
 /** The albums the index lists, by title without case. An album list that
@@ -297,7 +289,7 @@ export const parseAlbums = (value: unknown): AlbumChoice[] => {
         ? [{ cover, list, photoCount: parsed.photoCount, title }]
         : [];
     })
-    .toSorted((a, b) => compareWithoutCase(a.title, b.title));
+    .toSorted((a, b) => compareText(a.title, b.title));
 };
 
 /** A page's photos, or `null` when the value does not follow the contract.

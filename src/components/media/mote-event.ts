@@ -3,6 +3,8 @@
    win, OMW% with the 33% floor as the first tiebreaker, and round 3 pairing
    equal points without rematches. */
 
+import { compareText } from "../../lib/compare-text";
+
 export const players = [
   "Paul",
   "Chani",
@@ -88,9 +90,7 @@ export const standings = (
     })
     .toSorted(
       (a, b) =>
-        b.points - a.points ||
-        b.omw - a.omw ||
-        Number(a.name > b.name) - Number(a.name < b.name)
+        b.points - a.points || b.omw - a.omw || compareText(a.name, b.name)
     );
 };
 
