@@ -37,7 +37,6 @@ impl Gallery {
             tx.wake_after(WAITING_POLL);
             return false;
         };
-        #[allow(clippy::cast_precision_loss)]
         tx.scroll_to_y(
             crate::ui::view::GRID_KEY,
             step.scroll_row as f32 * row_height,

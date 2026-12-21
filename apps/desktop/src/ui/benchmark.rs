@@ -155,13 +155,11 @@ impl Benchmark {
             return None;
         }
         let rows = photos.div_ceil(COLUMNS);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let scroll_row = (elapsed.as_secs_f64() * ROWS_PER_SECOND) as usize % rows;
         let mut preview_index = None;
         if elapsed.as_secs() >= self.next_preview_at
             && self.next_preview_at + PREVIEW_TAIL_SECONDS <= self.seconds
         {
-            #[allow(clippy::cast_possible_truncation)]
             let preview_row = (self.next_preview_at as usize * ROWS_PER_SECOND as usize) % rows;
             preview_index = Some((preview_row * COLUMNS).min(photos - 1));
             self.next_preview_at += PREVIEW_INTERVAL_SECONDS;
@@ -334,11 +332,6 @@ fn p95(samples: &[f64]) -> Option<f64> {
 fn quantile(samples: &[f64], q: f64) -> Option<f64> {
     let mut sorted = samples.to_vec();
     sorted.sort_by(f64::total_cmp);
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_precision_loss,
-        clippy::cast_sign_loss
-    )]
     let index = (sorted.len().saturating_sub(1) as f64 * q).ceil() as usize;
     sorted.get(index).copied()
 }

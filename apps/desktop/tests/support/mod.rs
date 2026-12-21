@@ -7,9 +7,15 @@
 //! inject faults: an HTTP status, a lost answer, a delay, an unpublish that stops midway, or a
 //! hold until the test releases it. A test can also change the owner token it accepts.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "the fake API's routes are used selectively across tests"
+)]
 // The fake photo API serves each test from its own threads.
-#![allow(clippy::disallowed_methods)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "the fake photo API serves each test from its own threads"
+)]
 
 pub mod flow;
 pub mod fuji;

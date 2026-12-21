@@ -16,3 +16,9 @@ disallowed-types = [
     { path = "std::cell::OnceCell", reason = "state lives in `Gallery` and changes in handlers, landings and `poll`, not behind a shared cell" },
     { path = "std::thread::LocalKey", reason = "no thread-local state (`thread_local!`)" },
 ]
+
+# Tests may unwrap, expect, print and use dbg! freely: they report failures by panicking.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true

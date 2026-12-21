@@ -51,7 +51,6 @@ impl Gallery {
 
     /// One Zoom In (`steps` 1) or Zoom Out (-1) step, or several.
     pub(in crate::ui) fn zoom(&mut self, steps: i32) {
-        #[allow(clippy::cast_precision_loss)]
         self.set_zoom(self.min_tile_width + steps as f32 * TILE_WIDTH_STEP);
     }
 
@@ -102,16 +101,13 @@ impl Gallery {
         let [grid_width, grid_height] = self.grid_size();
         let min_tile = self.min_tile_width;
         let usable = (grid_width - GRID_GUTTER * 2.0).max(min_tile);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let columns = if benchmarking {
             benchmark::COLUMNS
         } else {
             (((usable + GRID_GAP) / (min_tile + GRID_GAP)).floor() as usize).max(1)
         };
-        #[allow(clippy::cast_precision_loss)]
         let tile_width = ((usable - GRID_GAP * (columns - 1) as f32) / columns as f32).floor();
         let tile_height = (tile_width * TILE_ASPECT).floor();
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let page_rows = (grid_height / (tile_height + GRID_GAP)).floor() as usize;
         GridLayout {
             columns,

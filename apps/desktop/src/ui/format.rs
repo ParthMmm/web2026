@@ -14,7 +14,6 @@ pub(super) fn bytes(count: u64) -> String {
     if count < 1000 {
         return format!("{count} bytes");
     }
-    #[allow(clippy::cast_precision_loss)]
     let mut value = count as f64 / DECIMAL_UNIT;
     let mut unit = UNITS[0];
     for next in &UNITS[1..] {

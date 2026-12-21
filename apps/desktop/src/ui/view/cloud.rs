@@ -315,7 +315,6 @@ pub(super) fn cloud_section(s: &Gallery, photo: &GalleryPhoto, look: &Look) -> E
     });
     let progress = match state {
         CloudState::Uploading { missing, .. } => {
-            #[allow(clippy::cast_precision_loss)]
             let value =
                 (ObjectKind::ALL.len() - missing.len()) as f32 / ObjectKind::ALL.len() as f32;
             Some(Progress::new(Some(value)))

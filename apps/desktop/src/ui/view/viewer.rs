@@ -250,7 +250,6 @@ fn filmstrip(s: &Gallery, look: &Look, index: usize) -> El {
 /// either end of the library.
 fn filmstrip_range(index: usize, len: usize, viewport_width: f32) -> Range<usize> {
     let slot = FILM_FRAME_WIDTH + 8.0 + FILM_FRAME_GAP;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let fits = (((viewport_width - STAGE_EDGE * 2.0) / slot).floor() as usize).max(1);
     let count = fits.min(len);
     let start = index

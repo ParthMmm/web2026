@@ -262,7 +262,6 @@ fn progress_line(
     words: &'static str,
     count: Option<(usize, usize)>,
 ) -> El {
-    #[allow(clippy::cast_precision_loss)]
     let value = count.map(|(done, total)| done as f32 / total as f32);
     row()
         .key(key)
