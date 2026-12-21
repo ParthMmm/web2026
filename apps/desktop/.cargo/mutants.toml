@@ -1,6 +1,8 @@
 # Mutation testing focuses on pure logic modules with fast, deterministic unit tests.
 test_tool = "nextest"
 profile = "mutants"
+# `src/ui` compiles only with this feature.
+additional_cargo_args = ["--features", "desktop"]
 examine_globs = [
     "src/cloud.rs",
     "src/selection.rs",

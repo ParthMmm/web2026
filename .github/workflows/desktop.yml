@@ -33,8 +33,7 @@ jobs:
           # Homebrew loads no formula from a tap it does not trust; this one holds only vips.rb.
           brew trust local/desktop
           cp apps/desktop/ci/vips.rb "$(brew --repository local/desktop)/Formula/vips.rb"
-          read -r -a vips_deps <<< "$(brew deps --formula local/desktop/vips)"
-          brew install "${vips_deps[@]}"
+          brew deps --formula local/desktop/vips | xargs brew install
           echo "cellar=$(brew --cellar)/vips/8.18.3" >> "$GITHUB_OUTPUT"
           echo "key=vips-8.18.3-${{ runner.os }}-${{ runner.arch }}-macos$(sw_vers -productVersion | cut -d. -f1)-${{ hashFiles('apps/desktop/ci/vips.rb') }}" >> "$GITHUB_OUTPUT"
       - name: Restore libvips 8.18.3

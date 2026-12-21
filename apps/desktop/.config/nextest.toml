@@ -8,9 +8,3 @@ flaky-result = "fail"
 [[profile.default.overrides]]
 filter = "test(goldens_every_scene_draws_as_its_golden)"
 slow-timeout = { period = "120s", terminate-after = 3 }
-
-[profile.ci]
-fail-fast = false
-
-[profile.ci.junit]
-path = "junit.xml"
