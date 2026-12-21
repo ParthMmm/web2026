@@ -26,7 +26,7 @@
     "@effect/sql-d1": "4.2.1",
     "@effect/sql-sqlite-node": "4.2.1",
     "@effect/vitest": "4.2.1",
-    "@types/bun": "1.4.1",
+    "@types/bun": "1.5.0",
     "@yielded/effect-tsrs": "0.2.3",
     "alchemy": "2.0.0-beta.85",
     "miniflare": "4.20260730.0",
@@ -34,5 +34,5 @@
     "typescript": "5.9.3",
     "vitest": "4.1.11"
   },
-  "packageManager": "bun@1.4.1"
+  "packageManager": "bun@1.5.0"
 }
