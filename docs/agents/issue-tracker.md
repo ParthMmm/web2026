@@ -6,7 +6,7 @@ Track specs and tickets in Linear, team `Pallas`, project `web2026`.
 
 Agents reach Linear through the Executor MCP.
 
-1. Find a tool with `search`, for example `linear save_issue`. Take the exact path and input type from the result, and never guess argument names.
+1. Find a tool with `search`, for example `linear list issues`. Take the exact path and input type from the result, and never guess argument names.
 2. Run it with `call`, or with `execute` when one result feeds the next call.
 3. If Executor tools are absent from the session, say so and ask for access. Do not write local `.scratch/` issue files.
 
@@ -16,12 +16,15 @@ A missing standalone Linear connector does not mean Linear is unreachable. Crede
 
 All operations use team `Pallas` (key `PAL`) and project `web2026`. Pass `team: "Pallas"` and `project: "web2026"` when you create an issue.
 
-- Create: `tools.linear.mutations.save_issue` with `team`, `project`, `title`, `description`, and `labels`.
-- Read: `tools.linear.queries.get_issue` with the issue key (`PAL-123`). Request `includeRelations` for blockers. Comments are not in the issue; request them separately when you need the discussion.
-- List: `tools.linear.queries.list_issues` with `project: "web2026"`. Filter by `state`, `label`, `assignee`, or `parentId`.
-- Comment: `tools.linear.mutations.save_comment` with `issueId` and `body`.
-- Label: `save_issue` with `id`, `addLabels`, and `removeLabels`.
-- Close: `save_issue` with `id` and a closing `state` (`Done` or `Canceled`), then a comment with the resolution.
+Write through `tools["factory-tools"]`, which reads each write back. Read through `tools.linear.queries`, where each call takes `{ accountId, input }`.
+
+- Create: `tools["factory-tools"].issues.create` with `team`, `project`, `title`, `description`, `source` (who files it), `kind`, and `labels`.
+- Read: `RetrieveEntities` with `entities: [{ type: "Issue", id: "PAL-123" }]`. It returns only a summary unless `selectByType.Issue` names `description`, `comments`, `relations`, or `updatedAt`.
+- List: `ListIssues` with `view: { type: "Project", projectId: "6e502b57-8d55-4007-b46f-e78772ebdac6" }`. Filter with, for example, `filter: { status: { $is: "Todo" }, labels: { $is: "ready-for-agent" } }`.
+- Comment: `tools["factory-tools"].commentIssue` with `key` and `body`.
+- Label: `tools["factory-tools"].swapLabel` with `key`, `add`, and `remove`, or `removeLabel` with `key` and `label`.
+- Close: `tools["factory-tools"].saveIssueChecked` with `id`, `stateId`, and the `updatedAt` you read as `expectedUpdatedAt`, then a comment with the resolution. Done is `08e761e1-9408-4312-933c-baafe2a8c934`, Canceled is `4a14393a-7d6c-42c7-a27a-5ff4c53bc02a`.
+- Other fields: `tools.linear.mutations.UpdateIssue`, which takes UUIDs, not keys.
 
 "Publish to the issue tracker" means create a Linear issue in this project. "Fetch the relevant ticket" means read the issue and its comments.
 
@@ -35,7 +38,7 @@ Read the full body and comments before implementing a ticket.
 
 ## Dependencies
 
-Use Linear `blockedBy` relations. Read them with `get_issue` and `includeRelations`. Add a blocker with `save_issue`, `id`, and `blockedBy: ["PAL-n"]`.
+Use Linear `blockedBy` relations. Read them with `RetrieveEntities` and `relations`. Add a blocker with `tools["factory-tools"].relateIssues`, `id`, and `blockedBy: ["PAL-n"]`.
 
 A ticket can start when all its blockers are closed. A ready-for-agent label does not override an open blocker.
 
