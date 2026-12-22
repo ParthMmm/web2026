@@ -120,7 +120,6 @@ fn the_title_bar_fits_every_window_size() {
     let mut misses = Vec::new();
     for sidebar_hidden in [false, true] {
         for width in (560..=1200).step_by(2) {
-            #[allow(clippy::cast_precision_loss)]
             rt.set_viewport((width as f32, 600.0), 1.0);
             rt.update(|s, _| s.sidebar_hidden = sidebar_hidden);
             settle(&mut rt);

@@ -6,7 +6,11 @@ use std::{path::PathBuf, sync::mpsc::Receiver};
 /// Presents the panel as a sheet on the key window. The receiver yields the
 /// chosen paths, or an empty list when the user cancels.
 #[cfg(target_os = "macos")]
-#[allow(deprecated, unexpected_cfgs)]
+#[allow(
+    deprecated,
+    unexpected_cfgs,
+    reason = "the AppKit bindings are deprecated and the objc macros use old cfg names"
+)]
 pub(super) fn open() -> anyhow::Result<Receiver<Vec<PathBuf>>> {
     use block::ConcreteBlock;
     use cocoa::{
@@ -20,6 +24,9 @@ pub(super) fn open() -> anyhow::Result<Receiver<Vec<PathBuf>>> {
     const RESPONSE_OK: isize = 1;
 
     let (sender, receiver) = mpsc::sync_channel(1);
+    // SAFETY: the panel and window come from AppKit on the main thread inside an autorelease
+    // pool; the completion block is copied by the panel before use, and each message's selector
+    // and argument types match AppKit.
     objc::rc::autoreleasepool(|| unsafe {
         let app = NSApplication::sharedApplication(nil);
         let window: id = msg_send![app, keyWindow];

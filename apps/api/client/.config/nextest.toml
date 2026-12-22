@@ -1,0 +1,5 @@
+[profile.default]
+fail-fast = false
+slow-timeout = { period = "30s", terminate-after = 3 }
+leak-timeout = "100ms"
+flaky-result = "fail"

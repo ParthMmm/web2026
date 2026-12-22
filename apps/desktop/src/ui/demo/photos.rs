@@ -178,11 +178,6 @@ fn seed(id: &PhotoId) -> u32 {
 }
 
 /// A soft two-colour gradient with a glow, a different pair of hues for each seed.
-#[allow(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
 fn gradient(w: u32, h: u32, seed: u32) -> Vec<u8> {
     let hue = |deg: f32| {
         let h = deg.rem_euclid(360.0) / 60.0;

@@ -1,0 +1,10 @@
+[profile.default]
+fail-fast = false
+slow-timeout = { period = "30s", terminate-after = 3 }
+leak-timeout = "100ms"
+flaky-result = "fail"
+
+# Golden trees redraw every demo scene and compare the settled tree.
+[[profile.default.overrides]]
+filter = "test(goldens_every_scene_draws_as_its_golden)"
+slow-timeout = { period = "120s", terminate-after = 3 }

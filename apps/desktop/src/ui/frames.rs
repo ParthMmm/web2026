@@ -20,11 +20,17 @@ pub(super) struct FrameSample {
 
 /// The frame log, shared by `App::on_frame_encoded`, which records each frame, and the gallery,
 /// which reads it. Both run on the UI thread, and the view never writes it.
-#[allow(clippy::disallowed_types)]
+#[allow(
+    clippy::disallowed_types,
+    reason = "the frame log is shared between the view and the gallery on the UI thread only"
+)]
 pub(super) type SharedFrameLog = Rc<std::cell::RefCell<FrameLog>>;
 
 /// A new, empty shared frame log.
-#[allow(clippy::disallowed_types)]
+#[allow(
+    clippy::disallowed_types,
+    reason = "the frame log is shared between the view and the gallery on the UI thread only"
+)]
 pub(super) fn shared() -> SharedFrameLog {
     Rc::new(std::cell::RefCell::new(FrameLog::default()))
 }

@@ -1,5 +1,8 @@
 //! Web derivatives rendered by the pinned libvips helper. The library's one door to `vips`.
-#![allow(clippy::disallowed_methods)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "the library's one door to libvips runs the `vips` helper"
+)]
 
 use anyhow::{Context, Result};
 use std::{

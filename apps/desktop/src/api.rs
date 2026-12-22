@@ -82,7 +82,10 @@ pub fn read_token() -> Option<Token> {
 }
 
 // The door to the Keychain's owner token.
-#[allow(clippy::disallowed_methods)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the one door that reads the owner token from the Keychain"
+)]
 fn keychain_token() -> Option<String> {
     let output = Command::new("/usr/bin/security")
         .args(["find-generic-password", "-s", KEYCHAIN_SERVICE])

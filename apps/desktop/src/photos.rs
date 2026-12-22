@@ -71,7 +71,11 @@ pub fn cleanup_import(paths: &[PathBuf]) {
 
 #[cfg(target_os = "macos")]
 // The door to the Photos picker and `sips`.
-#[allow(deprecated, unexpected_cfgs)]
+#[allow(
+    deprecated,
+    unexpected_cfgs,
+    reason = "the PhotosUI and AppKit bindings are deprecated and the objc macros use old cfg names"
+)]
 mod macos {
     use super::*;
     use block::ConcreteBlock;
@@ -102,6 +106,7 @@ mod macos {
     const STATE_IVAR: &str = "photoImportState";
     const DELEGATE_CLASS: &str = "PhotoPrototypePickerDelegate";
 
+    // SAFETY: the system PhotosUI framework only needs to be linked; this declares no items.
     #[link(name = "PhotosUI", kind = "framework")]
     unsafe extern "C" {}
 
@@ -135,6 +140,9 @@ mod macos {
     }
 
     fn show_picker(state: Arc<Mutex<ImportState>>) -> Result<()> {
+        // SAFETY: every Objective-C object comes from AppKit or PhotosUI and is retained or
+        // released in step; the block runs on the main thread (checked inside) inside an
+        // autorelease pool, and each message's selector and argument types match the framework.
         objc::rc::autoreleasepool(|| unsafe {
             for class_name in [
                 "PHPickerConfiguration",
@@ -230,6 +238,8 @@ mod macos {
         if let Some(class) = Class::get(DELEGATE_CLASS) {
             return class;
         }
+        // SAFETY: the delegate class name is registered once on the UI thread; its two
+        // methods have the Objective-C signatures `dealloc` and `picker:didFinishPicking:`.
         unsafe {
             let mut declaration = ClassDecl::new(DELEGATE_CLASS, class!(NSObject))
                 .expect("Photos picker delegate class name is unused");
@@ -262,6 +272,9 @@ mod macos {
     }
 
     extern "C" fn picker_delegate_dealloc(this: &Object, _: Sel) {
+        // SAFETY: the state ivar holds the boxed `Arc` pointer stored before the picker was
+        // shown; `dealloc` frees it once and then chains to `NSObject`'s `dealloc` on the
+        // main thread.
         unsafe {
             let state = *this.get_ivar::<*mut c_void>(STATE_IVAR);
             if !state.is_null() {
@@ -274,6 +287,9 @@ mod macos {
     }
 
     extern "C" fn picker_did_finish_picking(this: &Object, _: Sel, picker: id, results: id) {
+        // SAFETY: the state ivar is a live boxed `Arc` pointer while the picker delegate is
+        // alive; `picker` and `results` are the PhotosUI objects Photos passes to this delegate
+        // callback on the main thread, and every message sent matches their types.
         unsafe {
             let state_pointer = *this.get_ivar::<*mut c_void>(STATE_IVAR);
             if state_pointer.is_null() {
@@ -363,35 +379,48 @@ mod macos {
         }
     }
 
+    /// # Safety
+    /// `picker` must be a live `PHPickerViewController` on the main thread.
     unsafe fn dismiss_picker(picker: id) {
-        let view: id = msg_send![picker, view];
-        let sheet: id = msg_send![view, window];
-        if sheet == nil {
-            return;
-        }
-        let parent: id = msg_send![sheet, sheetParent];
-        if parent != nil {
-            let _: () = msg_send![parent, endSheet: sheet];
-        } else {
-            let _: () = msg_send![sheet, close];
+        // SAFETY: `picker` is a live `PHPickerViewController`; each object fetched is an
+        // AppKit view, window or parent window, and the nil checks guard every message.
+        unsafe {
+            let view: id = msg_send![picker, view];
+            let sheet: id = msg_send![view, window];
+            if sheet == nil {
+                return;
+            }
+            let parent: id = msg_send![sheet, sheetParent];
+            if parent != nil {
+                let _: () = msg_send![parent, endSheet: sheet];
+            } else {
+                let _: () = msg_send![sheet, close];
+            }
         }
     }
 
+    /// # Safety
+    /// `provider` must be a live `NSItemProvider`.
     unsafe fn provider_type_identifier(provider: id) -> Option<&'static str> {
-        let jpeg = unsafe { NSString::alloc(nil).init_str(JPEG_TYPE_IDENTIFIER) };
-        let has_jpeg: bool = msg_send![provider, hasItemConformingToTypeIdentifier: jpeg];
-        let _: () = msg_send![jpeg, release];
-        if has_jpeg {
-            return Some(JPEG_TYPE_IDENTIFIER);
-        }
+        // SAFETY: `provider` is a live `NSItemProvider`; each `NSString` is allocated, asked a
+        // boolean question, and released, and the constants outlive the call.
+        unsafe {
+            let jpeg = NSString::alloc(nil).init_str(JPEG_TYPE_IDENTIFIER);
+            let has_jpeg: bool = msg_send![provider, hasItemConformingToTypeIdentifier: jpeg];
+            let _: () = msg_send![jpeg, release];
+            if has_jpeg {
+                return Some(JPEG_TYPE_IDENTIFIER);
+            }
 
-        let image = unsafe { NSString::alloc(nil).init_str(IMAGE_TYPE_IDENTIFIER) };
-        let has_image: bool = msg_send![provider, hasItemConformingToTypeIdentifier: image];
-        let _: () = msg_send![image, release];
-        has_image.then_some(IMAGE_TYPE_IDENTIFIER)
+            let image = NSString::alloc(nil).init_str(IMAGE_TYPE_IDENTIFIER);
+            let has_image: bool = msg_send![provider, hasItemConformingToTypeIdentifier: image];
+            let _: () = msg_send![image, release];
+            has_image.then_some(IMAGE_TYPE_IDENTIFIER)
+        }
     }
 
     fn url_to_path(url: id) -> Option<PathBuf> {
+        // SAFETY: `url` is a live `NSURL` from Photos; `path` is its `NSString` or nil.
         unsafe {
             let path: id = NSURL::path(url);
             string_from_ns_object(path).map(PathBuf::from)
@@ -399,6 +428,8 @@ mod macos {
     }
 
     fn objective_c_error(error: id) -> String {
+        // SAFETY: `error` is a live `NSError` from Photos; `localizedDescription` returns an
+        // `NSString` owned by it.
         unsafe {
             let description: id = msg_send![error, localizedDescription];
             string_from_ns_object(description)
@@ -410,6 +441,8 @@ mod macos {
         if value == nil {
             return None;
         }
+        // SAFETY: `value` is a live `NSString`; `UTF8String` returns a NUL-terminated buffer
+        // owned by the string that outlives this call.
         unsafe {
             let pointer: *const c_char = msg_send![value, UTF8String];
             if pointer.is_null() {
