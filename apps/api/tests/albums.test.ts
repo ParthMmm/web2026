@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { SqlClient } from "effect/sql";
+import { SqlClient, Statement } from "effect/sql";
 
 import { Albums } from "../src/photos/albums.ts";
 import { ALBUM_PHOTO_LIMIT, AlbumId, PhotoId } from "../src/photos/domain.ts";
@@ -510,6 +510,130 @@ it.effect(
       );
 
       return yield* Effect.void;
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+/** Runs `rival` once, after every read `call` makes and just before its `UPDATE album`. */
+const beforeAlbumUpdate = <A, E, R>(
+  call: Effect.Effect<A, E, R>,
+  rival: Effect.Effect<void>
+) => {
+  let ran = false;
+
+  return call.pipe(
+    Effect.provideService(Statement.CurrentTransformer, (statement) => {
+      if (ran || !statement.compile()[0].includes("UPDATE album SET")) {
+        return Effect.succeed(statement);
+      }
+
+      ran = true;
+
+      return Effect.as(rival, statement);
+    })
+  );
+};
+
+for (const [name, rivalCall] of [
+  [
+    "rename",
+    (albumId: AlbumId) =>
+      Albums.use((albums) => albums.rename(albumId, "Shore")),
+  ],
+  ["create", () => Albums.use((albums) => albums.create("Shore"))],
+] as const) {
+  it.effect(
+    `a rename that loses its title to a concurrent ${name} answers AlbumTitleTaken and leaves the gallery with the winner`,
+    () => {
+      const { layer, publicBlobs } = harness();
+
+      return Effect.gen(function* run() {
+        const albums = yield* Albums;
+        const [a, b] = yield* Effect.forEach([1, 2], published);
+
+        if (a === undefined || b === undefined) {
+          return yield* Effect.die(new Error("two photos"));
+        }
+
+        const loser = yield* albums.create("Coast");
+        const other = yield* albums.create("Walks");
+        yield* albums.add(loser.id, a);
+        yield* albums.add(other.id, b);
+
+        let winner: AlbumId | undefined;
+        let settled: ReadonlyMap<string, string> | undefined;
+
+        const rival = rivalCall(other.id).pipe(
+          Effect.tap(({ id }) =>
+            Effect.sync(() => {
+              winner = id;
+              settled = snapshot(publicBlobs.objects);
+            })
+          ),
+          Effect.provideService(Albums, albums),
+          Effect.orDie,
+          Effect.asVoid
+        );
+
+        const refused = yield* Effect.flip(
+          beforeAlbumUpdate(albums.rename(loser.id, "SHORE"), rival)
+        );
+
+        expect(refused).toMatchObject({
+          _tag: "AlbumTitleTaken",
+          albumId: winner,
+        });
+        expect((yield* albums.get(loser.id)).title).toBe("Coast");
+        expect(snapshot(publicBlobs.objects)).toEqual(settled);
+
+        const { lists } = yield* readIndex;
+        expect(lists[albumListKey(loser.id)]?.title).toBe("Coast");
+        expect(lists[albumListKey(other.id)]?.title).toBe(
+          name === "rename" ? "Shore" : "Walks"
+        );
+
+        return yield* Effect.void;
+      }).pipe(Effect.provide(layer));
+    }
+  );
+}
+
+it.effect(
+  "a rename of an album removed meanwhile answers AlbumNotFound and writes no gallery",
+  () => {
+    const { layer, publicBlobs } = harness();
+
+    return Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const album = yield* albums.create("Coast");
+      yield* albums.add(album.id, yield* published(1));
+      let puts = 0;
+
+      // The removal writes the gallery itself; only a put after it is the rename's.
+      const rival = albums.remove(album.id).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            publicBlobs.faults.beforeNext(
+              "put",
+              Effect.sync(() => {
+                puts += 1;
+              })
+            );
+          })
+        ),
+        Effect.orDie
+      );
+
+      const refused = yield* Effect.flip(
+        beforeAlbumUpdate(albums.rename(album.id, "Shore"), rival)
+      );
+
+      expect(refused).toMatchObject({
+        _tag: "AlbumNotFound",
+        albumId: album.id,
+      });
+      expect(puts).toBe(0);
+      expect(albumKeys(yield* readIndex)).toEqual([]);
     }).pipe(Effect.provide(layer));
   }
 );

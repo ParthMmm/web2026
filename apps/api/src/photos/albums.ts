@@ -187,20 +187,31 @@ export class Albums extends Context.Service<
 
       const rename = (albumId: AlbumId, title: string) =>
         Effect.gen(function* renameAlbum() {
-          yield* requireAlbum(albumId);
           const key = albumKey(title);
-          const holder = yield* albumLedger.holder(key, albumId).pipe(storage);
 
-          if (Option.isSome(holder)) {
-            return yield* new AlbumTitleTaken({ albumId: holder.value });
-          }
+          // The UPDATE decides; the reads only say why it refused. When neither finds a reason,
+          // the album that held the title let it go in between, so the rename runs again.
+          const change = Effect.gen(function* renameOrRefuse() {
+            while (
+              !(yield* albumLedger
+                .rename(albumId, normalizeTagLabel(title), key)
+                .pipe(storage))
+            ) {
+              yield* requireAlbum(albumId);
 
-          yield* rewritingIfPublic(
-            albumLedger
-              .rename(albumId, normalizeTagLabel(title), key)
-              .pipe(storage),
-            albumHasPublished(albumId)
-          );
+              const holder = yield* albumLedger
+                .holder(key, albumId)
+                .pipe(storage);
+
+              if (Option.isSome(holder)) {
+                return yield* new AlbumTitleTaken({ albumId: holder.value });
+              }
+            }
+
+            return yield* Effect.void;
+          });
+
+          yield* rewritingIfPublic(change, albumHasPublished(albumId));
 
           return yield* requireAlbum(albumId);
         }).pipe(

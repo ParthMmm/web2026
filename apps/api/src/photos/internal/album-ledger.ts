@@ -50,11 +50,12 @@ export interface AlbumLedger {
     key: string,
     albumId: AlbumId
   ) => Effect.Effect<Option.Option<AlbumId>, LedgerUnavailable>;
+  /** Renames the album, in one statement. False when it is gone or another album has `key`. */
   readonly rename: (
     albumId: AlbumId,
     title: string,
     key: string
-  ) => Effect.Effect<void, LedgerUnavailable>;
+  ) => Effect.Effect<boolean, LedgerUnavailable>;
   /** Removes the album and its members. Two statements, members first; running it again finishes a call that stopped between them. */
   readonly remove: (albumId: AlbumId) => Effect.Effect<void, LedgerUnavailable>;
   /** The album's photos in album order. */
@@ -199,8 +200,13 @@ export const makeAlbumLedger: Effect.Effect<
     );
 
   const rename: AlbumLedger["rename"] = (albumId, title, key) =>
-    sql`UPDATE album SET title = ${title}, normalized = ${key} WHERE album_id = ${albumId}`.pipe(
-      Effect.asVoid,
+    sql<{ readonly id: number }>`
+      UPDATE album SET title = ${title}, normalized = ${key}
+      WHERE album_id = ${albumId} AND NOT EXISTS (
+        SELECT 1 FROM album WHERE normalized = ${key} AND album_id <> ${albumId}
+      )
+      RETURNING album_id AS id`.pipe(
+      Effect.map((rows) => rows.length > 0),
       attempt("albums.rename")
     );
 
