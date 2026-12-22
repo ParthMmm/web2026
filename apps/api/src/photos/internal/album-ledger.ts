@@ -75,11 +75,15 @@ export interface AlbumLedger {
     albumId: AlbumId,
     photoId: PhotoId
   ) => Effect.Effect<void, LedgerUnavailable>;
-  /** Gives each member the place of its ID in `photoIds`, in one statement. */
+  /**
+   * Gives each member the place of its ID in `photoIds`, which names no ID twice, in one
+   * statement. False, with nothing moved, when `photoIds` are not exactly the members.
+   * An empty `photoIds` moves nothing and answers true.
+   */
   readonly order: (
     albumId: AlbumId,
     photoIds: readonly PhotoId[]
-  ) => Effect.Effect<void, LedgerUnavailable>;
+  ) => Effect.Effect<boolean, LedgerUnavailable>;
   /** Whether the album has a Published member. */
   readonly hasPublished: (
     albumId: AlbumId
@@ -243,17 +247,23 @@ export const makeAlbumLedger: Effect.Effect<
     );
 
   // Photo IDs are hex, so their JSON is plain text with no quoting to get wrong. SQLite and D1
-  // both read it with `json_each`, whose key is each ID's place in the list.
+  // both read it with `json_each`, whose key is each ID's place in the list. As many members as
+  // IDs, and no member outside them, means the two sets are equal.
   const order: AlbumLedger["order"] = (albumId, photoIds) => {
     const ids = JSON.stringify(photoIds);
 
-    return sql`
+    return sql<{ readonly photoId: string }>`
       UPDATE album_photo SET position = (
         SELECT CAST(key AS INTEGER) FROM json_each(${ids})
         WHERE value = album_photo.photo_id
       ) WHERE album_id = ${albumId}
-      AND photo_id IN (SELECT value FROM json_each(${ids}))`.pipe(
-      Effect.asVoid,
+      AND (SELECT COUNT(*) FROM album_photo WHERE album_id = ${albumId}) = ${photoIds.length}
+      AND NOT EXISTS (
+        SELECT 1 FROM album_photo WHERE album_id = ${albumId}
+        AND photo_id NOT IN (SELECT value FROM json_each(${ids}))
+      )
+      RETURNING photo_id AS photoId`.pipe(
+      Effect.map((rows) => rows.length === photoIds.length),
       attempt("albums.order")
     );
   };
