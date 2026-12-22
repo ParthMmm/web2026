@@ -1,6 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { RuntimeContext } from "alchemy/RuntimeContext";
-import { Effect, Stream } from "effect";
+import { Array as Arr, Effect, Stream } from "effect";
 
 import {
   BlobKey,
@@ -11,6 +11,9 @@ import {
 import type { BlobStore, Expected } from "./blobs.ts";
 
 const R2_BAD_DIGEST = /\(10037\)/u;
+
+// R2 rejects a delete call with more keys than this.
+const R2_DELETE_LIMIT = 1000;
 
 const hex = (buffer: ArrayBuffer) =>
   Array.from(new Uint8Array(buffer), (byte) =>
@@ -120,10 +123,13 @@ export const r2Blobs = (
         Effect.mapError(unavailable("read"))
       ),
     remove: (keys) =>
-      keys.length === 0
-        ? Effect.void
-        : bucket
-            .delete([...keys])
+      Effect.forEach(
+        Arr.chunksOf(keys, R2_DELETE_LIMIT),
+        (batch) =>
+          bucket
+            .delete(batch)
             .pipe(runtime, Effect.mapError(unavailable("delete"))),
+        { concurrency: 1, discard: true }
+      ),
   };
 };
