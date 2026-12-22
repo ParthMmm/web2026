@@ -8,8 +8,10 @@ import {
   test,
 } from "bun:test";
 
+import type { Upstream } from "./harness";
 import {
   appleMusicEnv,
+  appleMusicTop,
   failing,
   lastfmEnv,
   lastfmPlaying,
@@ -114,4 +116,116 @@ test("an active Orbis track is reported when Last.fm and Apple Music never answe
       expect.objectContaining({ reason: "no answer within 5000 ms", source })
     );
   }
+});
+
+/**
+ * Starts a refresh whose upstream answers late, then an alarm whose upstream
+ * answers at once, and lets the refresh finish last if the object allows it.
+ */
+const overlap = async (
+  object: ReturnType<typeof nowPlaying>,
+  upstream: {
+    asked: () => number;
+    firstAsked: Promise<null>;
+    release: () => void;
+  }
+) => {
+  const older = object.refresh();
+  await upstream.firstAsked;
+  const askedBefore = upstream.asked();
+  const newer = object.alarm();
+
+  // A poll asks its upstreams as it starts, so a second request already here
+  // means the alarm's poll overlaps the refresh. Let it finish first.
+  if (upstream.asked() > askedBefore) {
+    await newer;
+  }
+
+  upstream.release();
+  await Promise.all([older, newer]);
+};
+
+/** An upstream that holds its first answer until `release`, then gives `newer`. */
+const lateThenNow = (older: () => Response, newer: () => Response) => {
+  const firstAsked = Promise.withResolvers<null>();
+  const held = Promise.withResolvers<Response>();
+  let asked = 0;
+
+  return {
+    answer: () => {
+      asked += 1;
+      firstAsked.resolve(null);
+
+      return asked === 1 ? { late: held.promise } : newer();
+    },
+    asked: () => asked,
+    firstAsked: firstAsked.promise,
+    release: () => {
+      held.resolve(older());
+    },
+  };
+};
+
+test("a slow refresh does not put back an older track over a newer alarm's", async () => {
+  setSystemTime(new Date(NOON));
+
+  const upstream = lateThenNow(
+    lastfmPlaying("Older", "camoufly"),
+    lastfmPlaying("Newer", "camoufly")
+  );
+
+  const object = nowPlaying(lastfmEnv, { lastfm: upstream.answer });
+
+  await overlap(object, upstream);
+
+  expect(object.broadcasts).toEqual(["Older", "Newer"]);
+  expect(await object.storage.get("message")).toMatchObject({
+    playing: { title: "Newer" },
+  });
+  expect(object.alarms).toEqual([NOON + 15_000]);
+});
+
+test("a slow refresh does not put back an older Apple Music song over a newer alarm's", async () => {
+  const upstream = lateThenNow(
+    appleMusicTop("older", 60_000),
+    appleMusicTop("newer", 60_000)
+  );
+
+  let answer: () => Upstream = appleMusicTop("first", 60_000);
+
+  const object = nowPlaying(await appleMusicEnv(), {
+    appleMusic: () => answer(),
+  });
+
+  await object.pollAt(NOON);
+  ({ answer } = upstream);
+
+  await overlap(object, upstream);
+
+  expect(await object.storage.get("appleMusicLatest")).toEqual({
+    id: "newer",
+    since: NOON,
+  });
+
+  // Still dated from when it was first seen, so it is over by now.
+  const message = await object.pollAt(NOON + 180_000);
+  expect(message.playing).toBeNull();
+});
+
+test("a poll that fails does not stop the poll waiting behind it", async () => {
+  const object = nowPlaying(lastfmEnv, {
+    lastfm: lastfmPlaying("Odyssey", "camoufly"),
+  });
+
+  spyOn(object.storage, "put").mockRejectedValueOnce(new Error("storage"));
+
+  const [failed, next] = await Promise.allSettled([
+    object.refresh(),
+    object.alarm(),
+  ]);
+
+  expect(failed.status).toBe("rejected");
+  expect(next.status).toBe("fulfilled");
+  expect(object.broadcasts).toEqual(["Odyssey"]);
+  expect(object.alarms).toHaveLength(1);
 });

@@ -47,6 +47,7 @@ const toTrack = ({ artist, source, title, url }: Track): Track => ({
 
 export class NowPlaying extends DurableObject<Env> {
   private developerToken: { expiresAt: number; token: string } | null = null;
+  private lastPoll: Promise<void> = Promise.resolve();
 
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("upgrade") !== "websocket") {
@@ -81,7 +82,20 @@ export class NowPlaying extends DurableObject<Env> {
     return (await this.ctx.storage.get<NowPlayingMessage>(MESSAGE_KEY)) ?? idle;
   }
 
+  /**
+   * Polls one at a time, in the order asked: the cron and the alarm overlap, and
+   * a slow older poll that finished last would put back an older track. Each
+   * source has a time limit, so the wait is short.
+   */
   private async poll(): Promise<void> {
+    this.lastPoll = this.pollAfter(this.lastPoll);
+    await this.lastPoll;
+  }
+
+  private async pollAfter(previous: Promise<void>): Promise<void> {
+    // A failed poll rejects for its own caller, and does not stop the next one.
+    await Promise.allSettled([previous]);
+
     // In order of trust: the first source with a track is the one reported.
     const answers = await Promise.all(
       (
