@@ -696,3 +696,117 @@ it.effect(
     }).pipe(Effect.provide(layer));
   }
 );
+
+/** Each member with its stored position, in album order. */
+const storedPositions = (albumId: AlbumId) =>
+  SqlClient.SqlClient.use(
+    (sql) => sql<{ readonly photoId: string; readonly position: number }>`
+      SELECT photo_id AS photoId, position FROM album_photo
+      WHERE album_id = ${albumId} ORDER BY position, photo_id`
+  ).pipe(
+    Effect.map((rows) =>
+      rows.map(({ photoId, position }) => [photoId, position])
+    ),
+    Effect.orDie
+  );
+
+interface OrderRace {
+  readonly name: string;
+  /** The change that lands first, to an album that holds `a`, then `b`. */
+  readonly rival: (
+    albumId: AlbumId,
+    b: PhotoId,
+    c: PhotoId
+  ) => Effect.Effect<void, { readonly _tag: string }, Albums>;
+  /** What the order `[b, a]` then names wrongly. */
+  readonly problems: (
+    b: PhotoId,
+    c: PhotoId
+  ) => { readonly extra: PhotoId[]; readonly missing: PhotoId[] };
+  readonly expected: (a: PhotoId, b: PhotoId, c: PhotoId) => PhotoId[];
+}
+
+const orderRaces: readonly OrderRace[] = [
+  {
+    expected: (a) => [a],
+    name: "drop",
+    problems: (b) => ({ extra: [b], missing: [] }),
+    rival: (albumId, b) =>
+      Albums.use((albums) => Effect.asVoid(albums.drop(albumId, b))),
+  },
+  {
+    expected: (a, b, c) => [a, b, c],
+    name: "add",
+    problems: (_b, c) => ({ extra: [], missing: [c] }),
+    rival: (albumId, _b, c) =>
+      Albums.use((albums) => Effect.asVoid(albums.add(albumId, c))),
+  },
+  {
+    expected: (a, _b, c) => [a, c],
+    name: "drop and add",
+    problems: (b, c) => ({ extra: [b], missing: [c] }),
+    rival: (albumId, b, c) =>
+      Albums.use((albums) =>
+        albums
+          .drop(albumId, b)
+          .pipe(Effect.andThen(albums.add(albumId, c)), Effect.asVoid)
+      ),
+  },
+];
+
+for (const race of orderRaces) {
+  it.effect(
+    `an order that loses to a concurrent ${race.name} answers AlbumOrderMismatch and moves nothing`,
+    () => {
+      const { layer, publicBlobs } = harness();
+
+      return Effect.gen(function* run() {
+        const albums = yield* Albums;
+        const [a, b, c] = yield* Effect.forEach([1, 2, 3], published);
+
+        if (a === undefined || b === undefined || c === undefined) {
+          return yield* Effect.die(new Error("three photos"));
+        }
+
+        const album = yield* albums.create("Coast");
+        yield* albums.add(album.id, a);
+        yield* albums.add(album.id, b);
+        let settled: ReadonlyMap<string, string> | undefined;
+
+        const rival = race.rival(album.id, b, c).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              settled = snapshot(publicBlobs.objects);
+            })
+          ),
+          Effect.provideService(Albums, albums),
+          Effect.orDie
+        );
+
+        const answer = yield* Effect.result(
+          beforeStatement(
+            "UPDATE album_photo SET position",
+            albums.order(album.id, [b, a]),
+            rival
+          )
+        );
+
+        expect(yield* storedPositions(album.id)).toEqual(
+          race.expected(a, b, c).map((photoId, position) => [photoId, position])
+        );
+        expect(answer).toMatchObject({
+          _tag: "Failure",
+          failure: {
+            _tag: "AlbumOrderMismatch",
+            albumId: album.id,
+            duplicate: [],
+            ...race.problems(b, c),
+          },
+        });
+        expect(snapshot(publicBlobs.objects)).toEqual(settled);
+
+        return yield* Effect.void;
+      }).pipe(Effect.provide(layer));
+    }
+  );
+}
