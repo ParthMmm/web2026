@@ -34,8 +34,8 @@ await mock.module("cloudflare:workers", () => ({
 
 const { NowPlaying } = await import("../../workers/now-playing/worker");
 
-/** What one upstream API answers for a poll. */
-export type Upstream = Response | Error;
+/** What one upstream API answers for a poll. `"silent"` never answers. */
+export type Upstream = Response | Error | "silent";
 
 export interface Upstreams {
   appleMusic?: () => Upstream;
@@ -120,17 +120,29 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
       : new Error(`Unexpected request to ${url.toString()}`);
   };
 
-  const fetched = mock(async (input: Request | string | URL) => {
-    const response = answer(
-      new URL(input instanceof Request ? input.url : input)
-    );
+  const fetched = mock(
+    async (input: Request | string | URL, init?: RequestInit) => {
+      const response = answer(
+        new URL(input instanceof Request ? input.url : input)
+      );
 
-    if (response instanceof Error) {
-      throw response;
+      if (response === "silent") {
+        const { promise, reject } = Promise.withResolvers<Response>();
+
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        });
+
+        return await promise;
+      }
+
+      if (response instanceof Error) {
+        throw response;
+      }
+
+      return await Promise.resolve(response);
     }
-
-    return await Promise.resolve(response);
-  });
+  );
 
   Object.assign(globalThis, { fetch: fetched });
 
