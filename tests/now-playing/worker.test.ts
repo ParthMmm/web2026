@@ -135,8 +135,11 @@ const overlap = async (
   const askedBefore = upstream.asked();
   const newer = object.alarm();
 
-  // A poll asks its upstreams as it starts, so a second request already here
-  // means the alarm's poll overlaps the refresh. Let it finish first.
+  // A poll that does not wait asks its upstreams within one event loop turn, so
+  // a second request by then means the alarm's poll overlaps the refresh. Let it
+  // finish first.
+  await Bun.sleep(0);
+
   if (upstream.asked() > askedBefore) {
     await newer;
   }
