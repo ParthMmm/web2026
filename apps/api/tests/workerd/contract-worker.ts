@@ -31,6 +31,21 @@ const privateBucket = { LogicalId: "Private" } as Cloudflare.R2.Bucket;
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeHelpers reads only LogicalId from the bucket resource
 const publicBucket = { LogicalId: "Public" } as Cloudflare.R2.Bucket;
 
+const R2_DELETE_LIMIT = 1000;
+
+// Miniflare takes a delete of any size; R2 rejects more than 1,000 keys, so the contract enforces it here.
+const blobsOn = (env: Env, bucket: Cloudflare.R2.Bucket) => {
+  const client = makeReadWrite(makeHelpers(env, bucket));
+
+  return r2Blobs({
+    ...client,
+    delete: (keys) =>
+      Array.isArray(keys) && keys.length > R2_DELETE_LIMIT
+        ? Effect.die(new Error(`R2 delete got ${keys.length} keys`))
+        : client.delete(keys),
+  });
+};
+
 const run = async <E>(effect: Effect.Effect<void, E>) => {
   const exit = await Effect.runPromiseExit(effect);
 
@@ -46,10 +61,7 @@ export default {
     const url = new URL(request.url);
     const name = url.searchParams.get("case");
 
-    const blobs = Layer.succeed(
-      Blobs,
-      r2Blobs(makeReadWrite(makeHelpers(env, privateBucket)))
-    );
+    const blobs = Layer.succeed(Blobs, blobsOn(env, privateBucket));
 
     const contract = blobsContract.find((entry) => entry.name === name);
 
@@ -66,7 +78,7 @@ export default {
     if (url.pathname === "/photos" && scenario !== undefined) {
       const publicBlobs = Layer.succeed(
         PublicBlobs,
-        r2Blobs(makeReadWrite(makeHelpers(env, publicBucket)))
+        blobsOn(env, publicBucket)
       );
 
       const photos = Layer.mergeAll(

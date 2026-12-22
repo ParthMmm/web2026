@@ -160,6 +160,28 @@ export const blobsContract: readonly BlobsCase[] = [
       }),
   },
   {
+    name: "remove deletes more keys than one R2 delete call takes",
+    run: (key) =>
+      Effect.gen(function* run() {
+        const blobs = yield* Blobs;
+        const bytes = bytesOf(1);
+        const expected = yield* expectFor(bytes);
+
+        const keys = Array.from({ length: 2050 }, (_, index) =>
+          key(`bulk/${index}`)
+        );
+
+        yield* Effect.forEach(
+          keys,
+          (each) => blobs.put(each, Stream.make(bytes), expected),
+          { concurrency: 50, discard: true }
+        );
+        strictEqual((yield* blobs.list(key("bulk/"))).length, keys.length);
+        yield* blobs.remove(keys);
+        deepStrictEqual(yield* blobs.list(key("bulk/")), []);
+      }),
+  },
+  {
     name: "list returns every key under a prefix in key order, and nothing beside it",
     run: (key) =>
       Effect.gen(function* run() {
