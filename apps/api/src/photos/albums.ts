@@ -303,22 +303,34 @@ export class Albums extends Context.Service<
 
       const order = (albumId: AlbumId, photoIds: readonly PhotoId[]) =>
         Effect.gen(function* orderAlbum() {
-          yield* requireAlbum(albumId);
-          const members = yield* albumLedger.members(albumId).pipe(storage);
-          const problems = orderProblems(members, photoIds);
+          const requireMatch = Effect.gen(function* requireMatch() {
+            yield* requireAlbum(albumId);
+            const members = yield* albumLedger.members(albumId).pipe(storage);
+            const problems = orderProblems(members, photoIds);
 
-          if (
-            problems.duplicate.length > 0 ||
-            problems.extra.length > 0 ||
-            problems.missing.length > 0
-          ) {
-            return yield* new AlbumOrderMismatch({ albumId, ...problems });
-          }
+            if (
+              problems.duplicate.length > 0 ||
+              problems.extra.length > 0 ||
+              problems.missing.length > 0
+            ) {
+              return yield* new AlbumOrderMismatch({ albumId, ...problems });
+            }
 
-          yield* rewritingIfPublic(
-            albumLedger.order(albumId, photoIds).pipe(storage),
-            albumHasPublished(albumId)
-          );
+            return yield* Effect.void;
+          });
+
+          // The UPDATE decides; the read after it only says why it refused. When that read finds
+          // no reason, the members changed back in between, so the order runs again.
+          const change = Effect.gen(function* orderOrRefuse() {
+            while (
+              !(yield* albumLedger.order(albumId, photoIds).pipe(storage))
+            ) {
+              yield* requireMatch;
+            }
+          });
+
+          yield* requireMatch;
+          yield* rewritingIfPublic(change, albumHasPublished(albumId));
 
           return yield* albumPhotos(albumId);
         }).pipe(
