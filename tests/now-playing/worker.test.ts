@@ -1,4 +1,3 @@
-// FACTORY_SEND_BACK_PROBE
 import {
   afterEach,
   expect,
