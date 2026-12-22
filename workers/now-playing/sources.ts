@@ -1,6 +1,7 @@
 import type { Track } from "./message";
 
 const ORBIS_TIMEOUT_MS = 5000;
+const HISTORY_TIMEOUT_MS = 5000;
 const LASTFM_URL = "https://ws.audioscrobbler.com/2.0/";
 
 const APPLE_MUSIC_RECENT_URL =
@@ -98,6 +99,24 @@ export const attempt = async <Value>(
       error instanceof Error ? `${error.name}: ${error.message}` : String(error)
     );
   }
+};
+
+/** `attempt` with a time limit, so one silent upstream cannot hold up a poll. */
+const attemptInTime = async <Value>(
+  read: (signal: AbortSignal) => Promise<Answer<Value>>
+): Promise<Answer<Value>> => {
+  const controller = new AbortController();
+
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, HISTORY_TIMEOUT_MS);
+
+  const answer = await attempt(async () => await read(controller.signal));
+  clearTimeout(timeout);
+
+  return answer._tag === "Unavailable" && controller.signal.aborted
+    ? unavailable(`no answer within ${HISTORY_TIMEOUT_MS} ms`)
+    : answer;
 };
 
 const nonempty = (value: string | null | undefined): string | null =>
@@ -231,8 +250,8 @@ export const readLastfm = async (
     user: config.user,
   }).toString();
 
-  const answer = await attempt(async () => {
-    const response = await fetch(url);
+  const answer = await attemptInTime(async (signal) => {
+    const response = await fetch(url, { signal });
 
     if (!response.ok) {
       return unavailable(`HTTP ${response.status}`);
@@ -274,12 +293,13 @@ export const readAppleMusicRecent = async (
   developerToken: string,
   userToken: string
 ): Promise<Answer<RecentSong>> =>
-  await attempt(async () => {
+  await attemptInTime(async (signal) => {
     const response = await fetch(APPLE_MUSIC_RECENT_URL, {
       headers: {
         authorization: `Bearer ${developerToken}`,
         "music-user-token": userToken,
       },
+      signal,
     });
 
     if (!response.ok) {
