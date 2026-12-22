@@ -242,26 +242,38 @@ export class Albums extends Context.Service<
 
       const add = (albumId: AlbumId, photoId: PhotoId) =>
         Effect.gen(function* addAlbumPhoto() {
-          const album = yield* requireAlbum(albumId);
+          yield* requireAlbum(albumId);
           const photo = yield* ledger.find(photoId).pipe(storage);
 
           if (Option.isNone(photo)) {
             return yield* new PhotoNotFound({ photoId });
           }
 
-          // A member is no new photo: the add that made the album full may be sent again after
-          // its gallery write failed, and must reach the rewrite below.
-          if (
-            album.photoCount >= ALBUM_PHOTO_LIMIT &&
-            !(yield* albumLedger.members(albumId).pipe(storage)).includes(
-              photoId
-            )
-          ) {
-            return yield* new AlbumFull({ albumId, limit: ALBUM_PHOTO_LIMIT });
-          }
+          // The INSERT decides; the read only says why it refused. A member answers false, not an
+          // error: the add that made the album full may be sent again after its gallery write
+          // failed, and must reach the rewrite below. When the read finds no reason, a photo left
+          // the album in between, so the add runs again.
+          const change = Effect.gen(function* addOrRefuse() {
+            while (!(yield* albumLedger.add(albumId, photoId).pipe(storage))) {
+              const members = yield* albumLedger.members(albumId).pipe(storage);
+
+              if (members.includes(photoId)) {
+                return false;
+              }
+
+              if (members.length >= ALBUM_PHOTO_LIMIT) {
+                return yield* new AlbumFull({
+                  albumId,
+                  limit: ALBUM_PHOTO_LIMIT,
+                });
+              }
+            }
+
+            return true;
+          });
 
           const added = yield* rewritingIfPublic(
-            albumLedger.add(albumId, photoId).pipe(storage),
+            change,
             photoIsPublished(photoId)
           );
 

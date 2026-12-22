@@ -514,8 +514,9 @@ it.effect(
   }
 );
 
-/** Runs `rival` once, after every read `call` makes and just before its `UPDATE album`. */
-const beforeAlbumUpdate = <A, E, R>(
+/** Runs `rival` once, after every read `call` makes and just before its first statement with `text`. */
+const beforeStatement = <A, E, R>(
+  text: string,
   call: Effect.Effect<A, E, R>,
   rival: Effect.Effect<void>
 ) => {
@@ -523,7 +524,7 @@ const beforeAlbumUpdate = <A, E, R>(
 
   return call.pipe(
     Effect.provideService(Statement.CurrentTransformer, (statement) => {
-      if (ran || !statement.compile()[0].includes("UPDATE album SET")) {
+      if (ran || !statement.compile()[0].includes(text)) {
         return Effect.succeed(statement);
       }
 
@@ -576,7 +577,11 @@ for (const [name, rivalCall] of [
         );
 
         const refused = yield* Effect.flip(
-          beforeAlbumUpdate(albums.rename(loser.id, "SHORE"), rival)
+          beforeStatement(
+            "UPDATE album SET",
+            albums.rename(loser.id, "SHORE"),
+            rival
+          )
         );
 
         expect(refused).toMatchObject({
@@ -625,7 +630,11 @@ it.effect(
       );
 
       const refused = yield* Effect.flip(
-        beforeAlbumUpdate(albums.rename(album.id, "Shore"), rival)
+        beforeStatement(
+          "UPDATE album SET",
+          albums.rename(album.id, "Shore"),
+          rival
+        )
       );
 
       expect(refused).toMatchObject({
@@ -634,6 +643,56 @@ it.effect(
       });
       expect(puts).toBe(0);
       expect(albumKeys(yield* readIndex)).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "an add that loses the last place to a concurrent add answers AlbumFull and leaves the album at the limit",
+  () => {
+    const { layer, publicBlobs } = harness();
+
+    return Effect.gen(function* run() {
+      const albums = yield* Albums;
+      const [a, b] = yield* Effect.forEach([1, 2], published);
+
+      if (a === undefined || b === undefined) {
+        return yield* Effect.die(new Error("two photos"));
+      }
+
+      const album = yield* albums.create("Coast");
+      yield* fillWithDrafts(album.id, ALBUM_PHOTO_LIMIT - 1);
+      let settled: ReadonlyMap<string, string> | undefined;
+
+      const rival = albums.add(album.id, a).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            settled = snapshot(publicBlobs.objects);
+          })
+        ),
+        Effect.orDie
+      );
+
+      const refused = yield* Effect.flip(
+        beforeStatement(
+          "INSERT INTO album_photo",
+          albums.add(album.id, b),
+          rival
+        )
+      );
+
+      expect(refused).toMatchObject({
+        _tag: "AlbumFull",
+        albumId: album.id,
+        limit: ALBUM_PHOTO_LIMIT,
+      });
+      const [full] = (yield* albums.list).albums;
+      expect(full?.photoCount).toBe(ALBUM_PHOTO_LIMIT);
+      expect((yield* albums.get(album.id)).photoIds.at(-1)).toBe(a);
+      expect(yield* listedIn(albumListKey(album.id))).toEqual([a]);
+      expect(snapshot(publicBlobs.objects)).toEqual(settled);
+
+      return yield* Effect.void;
     }).pipe(Effect.provide(layer));
   }
 );

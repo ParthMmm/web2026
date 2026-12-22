@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
-import { AlbumId, PhotoId } from "../domain.ts";
+import { ALBUM_PHOTO_LIMIT, AlbumId, PhotoId } from "../domain.ts";
 import type { Album } from "../domain.ts";
 import { LedgerUnavailable } from "./ledger.ts";
 
@@ -62,7 +62,7 @@ export interface AlbumLedger {
   readonly members: (
     albumId: AlbumId
   ) => Effect.Effect<readonly PhotoId[], LedgerUnavailable>;
-  /** Puts the photo last in the album, in one statement. False when it was a member already. */
+  /** Puts the photo last in the album, in one statement. False when it was a member already or the album is full. */
   readonly add: (
     albumId: AlbumId,
     photoId: PhotoId
@@ -228,6 +228,7 @@ export const makeAlbumLedger: Effect.Effect<
       INSERT INTO album_photo (album_id, photo_id, position)
       SELECT ${albumId}, ${photoId},
         (SELECT COALESCE(MAX(position) + 1, 0) FROM album_photo WHERE album_id = ${albumId})
+      WHERE (SELECT COUNT(*) FROM album_photo WHERE album_id = ${albumId}) < ${ALBUM_PHOTO_LIMIT}
       ON CONFLICT (album_id, photo_id) DO NOTHING
       RETURNING photo_id AS photoId`.pipe(
       Effect.map((rows) => rows.length > 0),
