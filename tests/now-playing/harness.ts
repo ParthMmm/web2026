@@ -11,7 +11,7 @@ type Stored = NowPlayingMessage | { id: string; since: number };
 
 /** The part of a Durable Object's state the object uses. */
 interface State {
-  getWebSockets: () => WebSocket[];
+  getWebSockets: () => Pick<WebSocket, "send">[];
   storage: {
     get: (key: string) => Promise<Stored | undefined>;
     getAlarm: () => Promise<number | null>;
@@ -34,8 +34,12 @@ await mock.module("cloudflare:workers", () => ({
 
 const { NowPlaying } = await import("../../workers/now-playing/worker");
 
-/** What one upstream API answers for a poll. `"silent"` never answers. */
-export type Upstream = Response | Error | "silent";
+/** What one upstream API answers for a poll. `"silent"` never answers; `late` answers when it resolves. */
+export type Upstream =
+  | Response
+  | Error
+  | "silent"
+  | { late: Promise<Response> };
 
 export interface Upstreams {
   appleMusic?: () => Upstream;
@@ -92,9 +96,17 @@ export const appleMusicEnv = async () => {
 /** One Durable Object with in-memory storage, a clock, and scripted upstreams. */
 export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
   const stored = new Map<string, Stored>();
+  const broadcasts: (string | null)[] = [];
+  const alarms: number[] = [];
+
+  const socket = {
+    send: (data: string) => {
+      broadcasts.push(parseNowPlayingMessage(data)?.playing?.title ?? null);
+    },
+  };
 
   const ctx: State = {
-    getWebSockets: () => [],
+    getWebSockets: () => [socket],
     storage: {
       get: async (key) => await Promise.resolve(stored.get(key)),
       getAlarm: async () => await Promise.resolve(null),
@@ -102,7 +114,8 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
         stored.set(key, structuredClone(value));
         await Promise.resolve();
       },
-      setAlarm: async () => {
+      setAlarm: async (time) => {
+        alarms.push(time);
         await Promise.resolve();
       },
     },
@@ -140,7 +153,7 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
         throw response;
       }
 
-      return await Promise.resolve(response);
+      return await (response instanceof Response ? response : response.late);
     }
   );
 
@@ -151,6 +164,14 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
   const object = new NowPlaying(ctx as never, { ...empty, ...env } as never);
 
   return {
+    /** Runs the live alarm, as the runtime does when it is due. */
+    alarm: async () => {
+      await object.alarm();
+    },
+    /** The times the object set its alarm for. */
+    alarms,
+    /** The title in each message sent to the one connected socket. */
+    broadcasts,
     /** Sets the clock, runs the cron's refresh, and returns what a reader then gets. */
     pollAt: async (time: number): Promise<NowPlayingMessage> => {
       setSystemTime(new Date(time));
@@ -164,6 +185,11 @@ export const nowPlaying = (env: Partial<Variables>, upstreams: Upstreams) => {
 
       return message;
     },
+    /** Runs the cron's refresh. */
+    refresh: async () => {
+      await object.refresh();
+    },
+    storage: ctx.storage,
   };
 };
 
