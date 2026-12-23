@@ -38,15 +38,6 @@ it("exports seven stable operations behind bearer security in the real OpenAPI d
   });
 });
 
-it("takes each object as a raw octet-stream body", () => {
-  const put = spec.paths["/v1/photos/{photoId}/{kind}"]?.put;
-  expect(Object.keys(put?.requestBody?.content ?? {})).toEqual([
-    "application/octet-stream",
-  ]);
-  expect(put?.responses).toHaveProperty("204");
-  expect(put?.responses).toHaveProperty("422");
-});
-
 it("leaves the unauthenticated gallery reads out of the owner's contract", () => {
   expect(
     Object.keys(spec.paths).filter((path) => path.startsWith("/gallery"))

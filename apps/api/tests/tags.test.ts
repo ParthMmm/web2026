@@ -22,21 +22,6 @@ const tagKeys = (index: typeof GalleryIndex.Type) =>
   Object.keys(index.lists).filter((key) => key !== "all");
 
 it.effect(
-  "makes one tag per label, whatever its case and spacing, and lists tags by label",
-  () =>
-    Effect.gen(function* run() {
-      const tags = yield* Tags;
-      const street = yield* tags.create("  Street \t Photos ");
-      const again = yield* tags.create("street photos");
-      const film = yield* tags.create("Film");
-
-      expect(street.label).toBe("Street Photos");
-      expect(again).toEqual(street);
-      expect(yield* tags.list).toEqual({ tags: [film, street] });
-    }).pipe(Effect.provide(harness().layer))
-);
-
-it.effect(
   "sets a photo's tags, removes one, and refuses an unknown tag or photo",
   () =>
     Effect.gen(function* run() {

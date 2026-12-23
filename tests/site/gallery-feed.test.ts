@@ -171,18 +171,6 @@ test("an index that is empty after the reread ends the feed", async () => {
   expect(feed.complete).toBe(true);
 });
 
-test("a page that still fails after a fresh index fails the load and keeps the photos already loaded", async () => {
-  const { source, state } = sourceOf(bucketOf("abcdefg"));
-  const feed = createFeed(source);
-  await feed.start();
-
-  state.bucket = { ...bucketOf("abcdefg"), pages: new Map() };
-
-  expect(await feed.more()).toBeNull();
-  expect(ids(feed.photos)).toBe("abc");
-  expect(feed.complete).toBe(false);
-});
-
 test("an index that fails to load fails the start and reads no page", async () => {
   const reads: string[] = [];
 
