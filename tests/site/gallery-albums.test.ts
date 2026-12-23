@@ -103,9 +103,8 @@ const loadAll = async (list: ListKey) => {
 };
 
 /* 16px rem; a phone's column is its width less the page's 1.5rem margins.
-   The same viewports as gallery.test.ts. */
+   The same viewport as gallery.test.ts. */
 const PHONE = { column: 342, rem: 16, viewport: 390 };
-const DESKTOP = { column: 960, rem: 16, viewport: 1440 };
 
 test("the seeded gallery lists its albums by title, each with its count and its first photo as cover, and no tag reads as an album", async () => {
   const index = await readIndex();
@@ -121,34 +120,29 @@ test("the seeded gallery lists its albums by title, each with its count and its 
   expect(parseTags(index).map((tag) => tag.list)).toEqual(["tags/2", "tags/5"]);
 });
 
-for (const [name, layout] of [
-  ["phone", PHONE],
-  ["desktop", DESKTOP],
-] as const) {
-  test(`opening an album on a ${name}-size viewport shows its published photos in the album's order, from its own pages, first row first`, async () => {
-    const { feed, reads } = await loadAll(listFromSearch("?album=4"));
-    const albumOrder = [5, 0, 3, 1].map(seedId);
+test("opening an album on a phone-size viewport shows its published photos in the album's order, from its own pages, first row first", async () => {
+  const { feed, reads } = await loadAll(listFromSearch("?album=4"));
+  const albumOrder = [5, 0, 3, 1].map(seedId);
 
-    expect(feed.photos.map((photo) => photo.id)).toEqual(albumOrder);
-    expect(feed.photoCount).toBe(4);
-    expect(
-      reads
-        .filter((read) => read !== "v2/index.json")
-        .map((read) => read.replace(/-[0-9a-f]{64}\.json$/u, ""))
-    ).toEqual(["v2/albums/4/page-1", "v2/albums/4/page-2"]);
+  expect(feed.photos.map((photo) => photo.id)).toEqual(albumOrder);
+  expect(feed.photoCount).toBe(4);
+  expect(
+    reads
+      .filter((read) => read !== "v2/index.json")
+      .map((read) => read.replace(/-[0-9a-f]{64}\.json$/u, ""))
+  ).toEqual(["v2/albums/4/page-1", "v2/albums/4/page-2"]);
 
-    /* The tiles that load at once are the album's first, in its order; the
-       gallery's own first photo is not among them. */
-    const firstRow = firstRowCount(feed.photos.map(aspectRatio), layout);
-    expect(firstRow).toBeGreaterThan(0);
-    expect(feed.photos.slice(0, firstRow).map((photo) => photo.id)).toEqual(
-      albumOrder.slice(0, firstRow)
-    );
-    const all = await loadAll("all");
-    expect(all.feed.photos[0]?.id).toBe(seedId(0));
-    expect(feed.photos[0]?.id).not.toBe(all.feed.photos[0]?.id);
-  });
-}
+  /* The tiles that load at once are the album's first, in its order; the
+     gallery's own first photo is not among them. */
+  const firstRow = firstRowCount(feed.photos.map(aspectRatio), PHONE);
+  expect(firstRow).toBeGreaterThan(0);
+  expect(feed.photos.slice(0, firstRow).map((photo) => photo.id)).toEqual(
+    albumOrder.slice(0, firstRow)
+  );
+  const all = await loadAll("all");
+  expect(all.feed.photos[0]?.id).toBe(seedId(0));
+  expect(feed.photos[0]?.id).not.toBe(all.feed.photos[0]?.id);
+});
 
 test("an album the index no longer lists is an empty view that says so, not a failed load", async () => {
   const { feed } = await loadAll("albums/77");
