@@ -51,7 +51,7 @@
     "@effect/platform-bun": "4.2.1",
     "@effect/platform-node": "4.2.1",
     "@effect/tsgo": "0.79.0",
-    "@enfect/oxlint": "0.11.0",
+    "@enfect/oxlint": "0.14.0",
     "@fontsource/inter": "^5.3.0",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "4.3.3",

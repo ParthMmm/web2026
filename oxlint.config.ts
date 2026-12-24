@@ -3,6 +3,7 @@ import { defineConfig } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import astro from "ultracite/oxlint/astro";
 import core from "ultracite/oxlint/core";
+import typedJavascript from "ultracite/oxlint/typed-javascript";
 
 const testFiles = ["tests/**", "apps/api/tests/**", "**/*.test.ts"];
 
@@ -14,7 +15,7 @@ const effectPlugins = [
 const effectTsgoPlugins = correctness.plugins ?? [];
 
 export default defineConfig({
-  extends: [core, astro, antiSlop],
+  extends: [core, typedJavascript, astro, antiSlop],
   // shadcn owns src/components/ui; `shadcn add` overwrites local edits there.
   ignorePatterns: [...(core.ignorePatterns ?? []), "src/components/ui/**"],
   jsPlugins: effectPlugins,
