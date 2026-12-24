@@ -68,7 +68,7 @@ export const emptyMessage = (list: ListKey): string => {
 };
 
 /** How each key moves through the choices, as in any radio group: the
-    arrows go to the next or previous one and wrap, Home and End go to the
+ *  arrows go to the next or previous one and wrap, Home and End go to the
     ends. */
 export const choiceStep = (
   key: string,

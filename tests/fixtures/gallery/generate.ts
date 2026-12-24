@@ -53,7 +53,7 @@ interface Seed {
 const TAGS = { 2: "Fields", 5: "Film" } as const;
 
 /** The fixture's albums, each an ordered list of seed indexes. Green doors
-    lists an older photo first, so its order is not the gallery's; Square has
+ *  lists an older photo first, so its order is not the gallery's; Square has
     one photo. */
 const ALBUMS = {
   4: { members: [5, 0, 3, 1], title: "Green doors" },

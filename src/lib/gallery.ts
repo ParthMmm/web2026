@@ -147,8 +147,8 @@ export interface GridLayout {
 }
 
 /** How many tiles the grid's first row holds. The grid wraps a tile to the
-    next row when its base width, its aspect ratio times `--row`, no longer
-    fits beside the ones before it, so the count follows the column's width
+ *  next row when its base width, its aspect ratio times `--row`, no longer
+ *  fits beside the ones before it, so the count follows the column's width
     and the photos' shapes. The first row always holds at least one tile. */
 export const firstRowCount = (
   ratios: readonly number[],
@@ -190,7 +190,7 @@ const SWIPE_MIN_PX = 40;
 const SWIPE_SLOPE = 2;
 
 /** The move a touch from `start` to `end` makes in the larger view: 1 for
-    the next photo (a swipe to the left), -1 for the previous one (to the
+ *  the next photo (a swipe to the left), -1 for the previous one (to the
     right), and 0 for a tap, a short drag or a mostly vertical drag. */
 export const swipeStep = (start: Point, end: Point): -1 | 0 | 1 => {
   const across = end.x - start.x;
@@ -206,9 +206,9 @@ export const swipeStep = (start: Point, end: Point): -1 | 0 | 1 => {
 };
 
 /** `sizes` for the larger view. It fits the photo inside the viewport less
-    the dialog's margins and its caption bar, so its width is capped by the
-    viewport's width or, for a tall photo, by its height. A title or caption
-    makes the photo smaller than this, never larger, so this is the most the
+ *  the dialog's margins and its caption bar, so its width is capped by the
+ *  viewport's width or, for a tall photo, by its height. A title or caption
+ *  makes the photo smaller than this, never larger, so this is the most the
     browser needs. */
 export const sizesFor = (photo: Photo): string =>
   `min(100vw - 2rem, (100dvh - 7rem) * ${aspectRatio(photo)})`;
@@ -264,7 +264,7 @@ export const altText = (photo: Photo): string => {
 };
 
 /** `value` to `places` decimals without trailing zeros. An exact tie rounds
-    to even, as Rust's `format!` does, so the site reads as the desktop app's
+ *  to even, as Rust's `format!` does, so the site reads as the desktop app's
     inspector (`trim_decimal` in apps/desktop/src/metadata.rs). */
 const trimDecimal = (value: number, places: number): string => {
   const scale = 10 ** places;
@@ -323,7 +323,7 @@ const text = (value: string | undefined): string | null => {
 };
 
 /** The larger view's details line, beside the count: capture date and film,
-    the camera settings, then camera and lens. Absent parts are left out; with
+ *  the camera settings, then camera and lens. Absent parts are left out; with
     none, it is empty. */
 export const metaLine = (photo: Photo): string =>
   [
