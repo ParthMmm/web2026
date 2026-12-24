@@ -72,8 +72,8 @@ export const createFeed = (source: GallerySource): Feed => {
   };
 
   /** Reads page `number` and, while its first photo is one not yet shown,
-      the pages before it. Photos keep their order, so a page that starts
-      with a shown photo has no unseen photo before it. Resolves the pages in
+   *  the pages before it. Photos keep their order, so a page that starts
+   *  with a shown photo has no unseen photo before it. Resolves the pages in
       gallery order, or `null` when a page fails. */
   const readBackFrom = async (number: number): Promise<Photo[][] | null> => {
     if (number < 0) {
@@ -98,7 +98,7 @@ export const createFeed = (source: GallerySource): Feed => {
   };
 
   /** Adds the photos of `pages` that follow the last photo already shown,
-      so a photo published before the loaded point does not show out of
+   *  so a photo published before the loaded point does not show out of
       order. */
   const addAfterShown = (pages: readonly Photo[][]): Photo[] => {
     const read = pages.flat();

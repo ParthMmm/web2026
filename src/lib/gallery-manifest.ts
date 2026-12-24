@@ -220,7 +220,7 @@ const listsOf = (value: unknown) =>
     : null;
 
 /** The index's `list`, `all` unless named, or `null` when the value does
-    not follow version 2 of the contract. Lists other than `list` are not
+ *  not follow version 2 of the contract. Lists other than `list` are not
     read, so a later version can add them. */
 export const parseIndex = (
   value: unknown,
@@ -265,7 +265,7 @@ export const parseTags = (value: unknown): TagChoice[] => {
 };
 
 /** The albums the index lists, by title without case. An album list that
-    does not follow the contract, or whose cover is not a published WebP,
+ *  does not follow the contract, or whose cover is not a published WebP,
     is left out, and the rest still show. */
 export const parseAlbums = (value: unknown): AlbumChoice[] => {
   const lists = listsOf(value) ?? {};
@@ -330,7 +330,7 @@ const parsedBody = async <T>(
 };
 
 /** One list of the index a response holds, with the tags and albums it
-    lists, or `null` when its body is not JSON or does not follow the
+ *  lists, or `null` when its body is not JSON or does not follow the
     contract. */
 export const indexOf = async (
   response: Response,

@@ -93,7 +93,7 @@ const build = (galleryUrl: string): BuiltSite => {
 const built = new Map<string, BuiltSite>();
 
 /** The production build, made once per test run for each gallery address.
-    With no address the build is the one production gets today: the gallery
+ *  With no address the build is the one production gets today: the gallery
     is not connected. */
 export const builtSite = (galleryUrl = ""): BuiltSite => {
   const site = built.get(galleryUrl) ?? build(galleryUrl);
