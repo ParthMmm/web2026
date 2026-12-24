@@ -30,7 +30,7 @@
     "@yielded/effect-tsrs": "0.2.3",
     "alchemy": "2.0.0-beta.85",
     "miniflare": "4.20260730.0",
-    "rolldown": "1.5.1",
+    "rolldown": "1.2.13",
     "typescript": "5.9.3",
     "vitest": "4.1.11"
   },
