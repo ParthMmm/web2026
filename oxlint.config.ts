@@ -42,7 +42,7 @@ export default defineConfig({
       rules: {
         ...correctness.rules,
         ...antipattern.rules,
-        // Effect 4.2.1 ships HttpApi, HttpRouter, SqlClient, Digest, and @effect/vitest as unstable APIs.
+        // Effect 4.2.2 ships HttpApi, HttpRouter, SqlClient, Digest, and @effect/vitest as unstable APIs.
         // package.json and apps/api/package.json pin `effect` exactly, so an upgrade is a deliberate PR.
         "effecttsgo/unstable-api-usage": "off",
         "effecttsgo/acquire-release-disposable": "error",
