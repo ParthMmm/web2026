@@ -14,7 +14,7 @@
     "plan:site": "alchemy plan --stage prod",
     "deploy": "bun run deploy:site && bun run --cwd apps/api deploy",
     "deploy:site": "alchemy deploy --stage prod",
-    "drift": "bun run drift:site && bun run --cwd apps/api drift",
+    "drift": "bun run drift:site; site=$?; bun run --cwd apps/api drift; api=$?; exit $((site > api ? site : api))",
     "drift:site": "alchemy drift --stage prod --no-input",
     "destroy": "alchemy destroy --stage prod",
     "lint": "astro sync && ultracite check --deny-warnings",
