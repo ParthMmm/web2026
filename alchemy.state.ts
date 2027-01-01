@@ -32,9 +32,9 @@ const refusal = (stack: string, stage: string, names: readonly string[]) =>
   names.includes(PARTIAL_COPY)
     ? `The state of ${stack}/${stage} is a partial copy. Do not deploy; run tools/copy-state.ts again.`
     : `The state store has no records for ${stack}/${stage}, so this would create production again. ` +
-      `Look for its old state first: .alchemy/state/${stack}/ where it was last deployed, also under another ` +
-      `stage such as live_<user>. Copy it in with tools/copy-state.ts. Only if this stack was never ` +
-      `deployed, set NEW_PRODUCTION_STACK=${stack} for this one command.`;
+      `Look for its old state first: .alchemy/state/${stack}/ where it was last deployed. Copy it in with ` +
+      `tools/copy-state.ts. If it is under another stage, such as live_<user>, stop: the tool keeps the stage's ` +
+      `name. Only if this stack was never deployed, set NEW_PRODUCTION_STACK=${stack} for this one command.`;
 
 /**
  * Resource names carry a random suffix that only the state knows. Without its

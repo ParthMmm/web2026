@@ -50,9 +50,9 @@ bun run drift     # compares production with the state, repairs nothing
 
 Each covers the site, then the photo API. `plan:site`, `deploy:site` and `drift:site` cover the site alone.
 
-Production state lives in the remote Alchemy state store, encrypted. `alchemy dev` keeps its own in `.alchemy/` (ignored) and needs no login. A missing or outdated remote store is refused, never created or upgraded.
+Production state lives in the remote Alchemy state store, encrypted. `alchemy dev` keeps its own in `.alchemy/` (ignored) and needs no login. The commands above refuse a missing or outdated remote store, and never create or upgrade it. Alchemy's `--backend cloudflare` skips that check.
 
-Alchemy plans a production stack without state as all new, so that is refused too. Look for the old state first, also under another stage such as `live_<user>`, and copy it in with `tools/copy-state.ts`. If the copy stops halfway, plans stay refused until you run it again. Before `--back`, move the old local stage folder away. Only for a stack that was never deployed, set `NEW_PRODUCTION_STACK` to its name for that one command.
+Alchemy plans a production stack without state as all new, so that is refused too. Look for the old state first and copy it in with `tools/copy-state.ts`. If it is under another stage, such as `live_<user>`, stop: the tool keeps the stage's name. If the copy stops halfway, plans stay refused until you run it again. Before `--back`, move the old local stage folder away. Only for a stack that was never deployed, set `NEW_PRODUCTION_STACK` to its name for that one command.
 
 In production, the photo buckets, the photo database and the now-playing Worker with its Durable Object are protected: a plan that would replace or delete one fails. To do it on purpose, deploy without `RemovalPolicy.protect` first. Protection starts with the first successful deploy that declares it, so that deploy must remove nothing.
 
