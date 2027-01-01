@@ -260,12 +260,20 @@ pub(super) fn run_transfers(shared: &Shared, api: &Api, sender: &EventSender) {
 
 /// The next work, waiting until some is due. While a reconcile runs, no transfer or album
 /// sync starts, so no lane settles a photo between the server's list and the catalog's
-/// correction. While the queue is paused, none starts either. Two lanes never send one album.
+/// correction. While the queue is paused, none starts either, and while a quit waits, no work
+/// does. Two lanes never send one album.
 fn next_work(shared: &Shared) -> Option<Work> {
     let mut queue = shared.queue();
     loop {
         if queue.stopped {
             return None;
+        }
+        if queue.only_edits {
+            queue = shared
+                .wake
+                .wait(queue)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            continue;
         }
         if std::mem::take(&mut queue.reconcile_due) {
             queue.reconciling = true;

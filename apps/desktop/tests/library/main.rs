@@ -118,6 +118,7 @@ fn first_pixel(path: &Path) -> [u8; 3] {
     image::open(path).unwrap().to_rgb8().get_pixel(0, 0).0
 }
 
+mod edits;
 mod film;
 mod finishing;
 #[path = "../support/fuji.rs"]

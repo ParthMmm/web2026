@@ -16,6 +16,7 @@ use anyhow::{Context, Result};
 use std::{
     fs,
     io::{BufReader, Seek},
+    ops::ControlFlow,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -46,10 +47,15 @@ pub(super) fn run_background(shared: &Shared, sender: &EventSender) {
         let job = {
             let mut queue = shared.queue();
             loop {
-                if queue.stopped {
-                    return;
-                }
-                if !queue.preview_busy()
+                if queue.leaves_other_work() {
+                    // The window shows these changes as saved, so they are kept first.
+                    if let Some(job) = queue.next_edit() {
+                        break job;
+                    }
+                    if queue.stopped {
+                        return;
+                    }
+                } else if !queue.preview_busy()
                     && let Some(job) = queue.next_background_job(shared.prepare_web_sizes)
                 {
                     break job;
@@ -87,6 +93,11 @@ pub(super) fn run_background(shared: &Shared, sender: &EventSender) {
             Job::Ask(requests) => transfer::ask(shared, requests),
             Job::Edit(id, edit) => publish::edit(shared, &id, edit),
             Job::Album(edit) => albums::edit(shared, edit),
+            Job::RetryAlbums => {
+                let mut events = albums::retry(shared);
+                events.extend(albums::changed(shared));
+                events
+            }
             Job::PrepareUpload(id) => upload::prepare(shared, &id),
             Job::Scan(request) => scan(shared, request),
             Job::Import(source) => import_one(shared, source),
@@ -106,8 +117,9 @@ pub(super) fn run_background(shared: &Shared, sender: &EventSender) {
             }
         };
         for event in events {
+            // Nobody reads events once the library closes; the next turn ends the lane.
             if sender.send(event).is_err() {
-                return;
+                break;
             }
         }
     }
@@ -121,7 +133,9 @@ pub(super) fn run_interactive(shared: &Shared, sender: &EventSender) {
                 if queue.stopped {
                     return;
                 }
-                if let Some(id) = queue.take_preview() {
+                if !queue.only_edits
+                    && let Some(id) = queue.take_preview()
+                {
                     break id;
                 }
                 queue = shared
@@ -144,8 +158,13 @@ fn scan(shared: &Shared, request: ImportRequest) -> Vec<Event> {
     let mut events = Vec::new();
     let mut failed = Vec::new();
     for input in &request.inputs {
-        if let Err(error) = collect_jpegs(input, &mut found) {
-            failed.push((input.clone(), format!("{error:#}")));
+        match collect_jpegs(shared, input, &mut found) {
+            Ok(ControlFlow::Continue(())) => {}
+            Ok(ControlFlow::Break(())) => {
+                shared.queue().scan_again(request);
+                return Vec::new();
+            }
+            Err(error) => failed.push((input.clone(), format!("{error:#}"))),
         }
     }
     found.sort();
@@ -461,11 +480,19 @@ fn remove_copy(shared: &Shared, path: &Path) {
     }
 }
 
-fn collect_jpegs(path: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
+/// Adds the JPEGs at `path` to `sources`. Breaks off when a quit waits for this scan.
+fn collect_jpegs(
+    shared: &Shared,
+    path: &Path,
+    sources: &mut Vec<PathBuf>,
+) -> Result<ControlFlow<()>> {
+    if shared.queue().leaves_other_work() {
+        return Ok(ControlFlow::Break(()));
+    }
     let metadata =
         fs::symlink_metadata(path).with_context(|| format!("Couldn't read {}", path.display()))?;
     if metadata.file_type().is_symlink() {
-        return Ok(());
+        return Ok(ControlFlow::Continue(()));
     }
     if metadata.is_dir() {
         let skipped = path
@@ -475,12 +502,14 @@ fn collect_jpegs(path: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
                 .file_name()
                 .is_some_and(|name| name == "Photo Booth Library");
         if skipped {
-            return Ok(());
+            return Ok(ControlFlow::Continue(()));
         }
         let entries = fs::read_dir(path)
             .with_context(|| format!("Couldn't open folder {}", path.display()))?;
         for entry in entries {
-            collect_jpegs(&entry?.path(), sources)?;
+            if collect_jpegs(shared, &entry?.path(), sources)?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
         }
     } else if path
         .extension()
@@ -491,5 +520,72 @@ fn collect_jpegs(path: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
     {
         sources.push(path.canonicalize()?);
     }
-    Ok(())
+    Ok(ControlFlow::Continue(()))
+}
+
+#[cfg(all(test, feature = "vips"))]
+mod tests {
+    use super::*;
+    use crate::{Library, LibraryOptions};
+
+    #[test]
+    fn a_scan_a_quit_cuts_short_starts_over_when_the_quit_is_called_off() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("folder");
+        fs::create_dir_all(&folder).unwrap();
+        image::RgbImage::new(60, 40)
+            .save(folder.join("photo.jpg"))
+            .unwrap();
+        let library = Library::open(LibraryOptions::new(temp.path().join("library"))).unwrap();
+        library.only_edits(true);
+        let request = ImportRequest {
+            inputs: vec![folder],
+            owned: false,
+        };
+        assert!(scan(&library.shared, request).is_empty());
+
+        library.only_edits(false);
+        loop {
+            let event = library.recv_timeout(Duration::from_secs(30)).unwrap();
+            if let Event::ImportFinished { summary } = event {
+                assert_eq!(summary.added, 1);
+                break;
+            }
+        }
+    }
+    #[test]
+    fn a_preview_asked_for_stays_queued_while_a_quit_waits() {
+        let temp = tempfile::tempdir().unwrap();
+        let photo = temp.path().join("photo.jpg");
+        image::RgbImage::new(60, 40).save(&photo).unwrap();
+        let library = Library::open(LibraryOptions::new(temp.path().join("library"))).unwrap();
+        let until = |done: &dyn Fn(&Event) -> bool| {
+            while !done(&library.recv_timeout(Duration::from_secs(30)).unwrap()) {}
+        };
+        library.import(vec![photo]);
+        until(&|event| matches!(event, Event::ImportFinished { .. }));
+        let id = library.current_photos().unwrap()[0].id.clone();
+
+        library.only_edits(true);
+        library.request_preview(&id);
+        library.add_tag(id.clone(), "Harbour".into());
+        until(&|event| matches!(event, Event::EditEnded { .. }));
+        {
+            let mut queue = library.shared.queue();
+            assert_eq!(queue.take_preview(), Some(id.clone()));
+            queue.preview_made();
+            queue.ask_preview(id);
+        }
+
+        library.only_edits(false);
+        until(&|event| {
+            matches!(
+                event,
+                Event::Ready {
+                    size: DerivativeSize::Desktop,
+                    ..
+                }
+            )
+        });
+    }
 }

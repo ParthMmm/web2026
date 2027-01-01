@@ -1,10 +1,10 @@
 //! What the library reports, applied to the gallery: the library opening, imports landing
 //! a batch at a time, renditions finishing, and photos leaving.
 
-use super::{Gallery, GalleryPhoto, Thumbnail};
+use super::{Gallery, GalleryPhoto, Thumbnail, UnsavedEdit};
 use crate::{
-    DerivativeSize, Event, ImportFailure, ImportOutcome, Library, LibraryOptions, PhotoId,
-    PhotoRecord,
+    DerivativeSize, Edit, Event, ImportFailure, ImportOutcome, Library, LibraryOptions, PhotoId,
+    PhotoRecord, ui::format,
 };
 use rune::Tx;
 use std::{collections::HashMap, path::PathBuf};
@@ -136,6 +136,7 @@ impl Gallery {
                     self.filter_dirty = true;
                 }
             }
+            Event::EditEnded { edit, result } => self.edit_ended(edit, result),
             Event::CloudChanged { id, state } => self.cloud_changed(&id, state),
             Event::UploadTransferred { .. } => self.upload_transferred(),
             Event::CloudChecked { corrected } => self.cloud_checked(corrected),
@@ -146,6 +147,31 @@ impl Gallery {
             Event::FailuresCleared => self.failures.clear(),
             Event::AlbumsChanged { albums } => self.albums_changed(albums),
         }
+    }
+
+    /// A change the catalog couldn't keep puts the photo's stored words back and calls off a
+    /// quit that waits for it.
+    fn edit_ended(&mut self, edit: Edit, result: Result<(), String>) {
+        let Err(reason) = result else {
+            self.unsaved.retain(|unsaved| !edit.settles(&unsaved.edit));
+            return;
+        };
+        // The same change failing again is listed once.
+        self.unsaved
+            .retain(|unsaved| !(edit.settles(&unsaved.edit) && unsaved.edit.settles(&edit)));
+        let name = match &edit {
+            Edit::Photo(id, _) => self.photo_mut(id).map(|photo| {
+                photo.restore_words();
+                photo.record.file_name()
+            }),
+            Edit::Album(_) => None,
+        };
+        self.quitting = false;
+        self.only_edits(false);
+        self.unsaved.push(UnsavedEdit {
+            edit,
+            words: format::not_saved(name.as_deref(), &reason),
+        });
     }
 
     fn apply_outcome(&mut self, source: PathBuf, outcome: ImportOutcome, places: &mut Places) {

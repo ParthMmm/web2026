@@ -24,7 +24,7 @@ use grid::grid_region;
 use inspector::inspector;
 use rune::{Cx, El, TextStyle, col, icon, row, text};
 use rune_kit::{
-    Progress,
+    ControlSize, IconButton, IconButtonVariant, Progress,
     shell::{Sidebar, SidebarRow, SidebarSection},
 };
 use title_bar::title_bar;
@@ -223,10 +223,23 @@ fn status_bar(s: &Gallery, look: &Look) -> El {
             .color(look.muted)
             .truncate()
     });
-    let left = if s.status().is_empty() {
-        text(selection_summary(s)).font(MONO_SMALL)
-    } else {
-        text(s.status().to_owned()).font(STATUS)
+    let unsaved = (!s.quitting).then(|| format::unsaved(&s.unsaved)).flatten();
+    let dismiss = unsaved.is_some().then(|| {
+        IconButton::new(&icons::X)
+            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Mini)
+            .label("Dismiss")
+            .help("Dismiss")
+            .on_press(|s: &mut Gallery| s.dismiss_unsaved())
+            .build(look)
+            .key("dismiss-unsaved")
+    });
+    let left = match (unsaved, s.status()) {
+        _ if s.quitting => text("Saving changes before quitting…").font(STATUS),
+        (Some(unsaved), "") => text(unsaved).font(STATUS),
+        (Some(unsaved), status) => text(format!("{unsaved} · {status}")).font(STATUS),
+        (None, "") => text(selection_summary(s)).font(MONO_SMALL),
+        (None, status) => text(status.to_owned()).font(STATUS),
     };
     row()
         .key("status-bar")
@@ -237,6 +250,7 @@ fn status_bar(s: &Gallery, look: &Look) -> El {
         .center_y()
         .fill(look.chrome)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.rule)
+        .children(dismiss)
         .child(left.key("status").color(look.muted).truncate().grow(1.0))
         .children(publish)
         .children(progress)

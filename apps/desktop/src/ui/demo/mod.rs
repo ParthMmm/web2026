@@ -12,13 +12,13 @@
 use super::{
     format,
     gallery::{
-        AlbumName, Destination, Gallery, Overlay, TagInput, TagName, Thumbnail, UploadRun,
-        WordsEdit,
+        AlbumName, Destination, Gallery, Overlay, TagInput, TagName, Thumbnail, UnsavedEdit,
+        UploadRun, WordsEdit,
     },
     service::{Backend, Shown},
 };
 use crate::{
-    PhotoId,
+    Edit, NewWords, PhotoEdit, PhotoId,
     albums::{AlbumRecord, AlbumSync},
     api::Connection,
     cloud::{CloudFailure, CloudId, CloudState, CloudStep, ObjectKind},
@@ -257,6 +257,26 @@ pub(super) static SCENES: &[Scene] = &[
             unavailable_at(CloudStep::Publish, cloud_id)
         });
         select(s, 1);
+    }),
+    ("words-not-saved", |s| {
+        in_the_gallery(s);
+        select(s, 1);
+        editing_words(s, 1, TITLE, CAPTION);
+        let name = s.photos[1].record.file_name();
+        s.unsaved.push(UnsavedEdit {
+            edit: Edit::Photo(
+                s.photos[1].record.id.clone(),
+                PhotoEdit::Words(NewWords::default()),
+            ),
+            words: format::not_saved(Some(&name), "database or disk is full"),
+        });
+    }),
+    ("quit-saving", |s| {
+        s.imports.apply(&crate::Event::ImportProgress {
+            processed: 9,
+            total: 40,
+        });
+        s.quitting = true;
     }),
     ("title-long", |s| {
         in_the_gallery(s);

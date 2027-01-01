@@ -20,7 +20,7 @@ pub mod ui;
 pub use catalog::{ImportFailure, PhotoId, PhotoRecord, PhotoWords};
 pub use derivative::DerivativeSize;
 pub use library::{
-    CAPTION_LIMIT, DESCRIPTION_LIMIT, Event, ImportOutcome, ImportSummary, Library, LibraryOptions,
-    NewWords, TITLE_LIMIT, UploadRetry, caption_text, clean_caption, clean_description,
-    clean_title, single_line, utf16_length,
+    AlbumEdit, CAPTION_LIMIT, DESCRIPTION_LIMIT, Edit, Event, ImportOutcome, ImportSummary,
+    Library, LibraryOptions, NewWords, PhotoEdit, TITLE_LIMIT, UploadRetry, caption_text,
+    clean_caption, clean_description, clean_title, single_line, utf16_length,
 };

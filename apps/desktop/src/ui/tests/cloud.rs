@@ -2,6 +2,7 @@
 //! call, and the test waits for the answer to land in the window before it reads what the
 //! person sees.
 
+mod quit;
 #[path = "../../../tests/support/mod.rs"]
 mod support;
 

@@ -7,7 +7,10 @@
 //! diff.
 
 use super::{demo, gallery::Gallery, gallery::WINDOW_SIZE};
-use crate::cloud::{CloudFailure, CloudId, CloudState, CloudStep};
+use crate::{
+    AlbumEdit, Edit, NewWords, PhotoEdit, PhotoId,
+    cloud::{CloudFailure, CloudId, CloudState, CloudStep},
+};
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PopupItem, Runtime, ScrollBars};
 
 /// 1.5 s, as `--snap --at 1.5`, in steps long enough to be quick.
@@ -436,6 +439,128 @@ fn moving_to_another_photo_keeps_the_title_and_caption_typed() {
         "0 / 120",
         "the new photo has none"
     );
+}
+
+#[test]
+fn a_save_the_catalog_refused_puts_the_stored_words_back_and_says_so() {
+    let mut rt = window(scene("words-edit"));
+    let stored = rt.state.photos[1].record.clone();
+    rt.update_if(|gallery, tx| {
+        let photo = stored.clone();
+        gallery.apply_all(vec![crate::Event::MetadataUpdated { photo }], tx);
+        true
+    });
+    let words = PhotoEdit::Words(NewWords::default());
+    let ended = |result| crate::Event::EditEnded {
+        edit: Edit::Photo(stored.id.clone(), words.clone()),
+        result,
+    };
+    press(&mut rt, "save-words");
+    assert!(!shows(&rt, "save-words"));
+    rt.update_if(|gallery, tx| {
+        // An import that ends in the same batch doesn't hide the failure.
+        let finished = crate::Event::ImportFinished {
+            summary: crate::ImportSummary::default(),
+        };
+        let failed = ended(Err("database or disk is full".into()));
+        gallery.apply_all(vec![failed, finished], tx);
+        true
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.photos[1].record.words(), stored.words());
+    let said = text_in(&rt, "status");
+    assert!(said.contains("Couldn't save the change to"), "{said}");
+    assert!(said.contains("database or disk is full"), "{said}");
+    assert!(
+        shows(&rt, "save-words"),
+        "the typed words stay in the fields to save again"
+    );
+
+    press(&mut rt, "save-words");
+    rt.update_if(|gallery, tx| {
+        gallery.apply_all(vec![ended(Ok(()))], tx);
+        true
+    });
+    settle(&mut rt);
+    let said = text_in(&rt, "status");
+    assert!(!said.contains("Couldn't save"), "{said}");
+}
+
+#[test]
+fn a_failed_change_stays_in_the_status_bar_until_it_is_saved_or_dismissed() {
+    let mut rt = window(scene("grid"));
+    let photo = rt.state.photos[1].record.id.clone();
+    let other = rt.state.photos[2].record.id.clone();
+    let words = || Edit::Photo(photo.clone(), PhotoEdit::Words(NewWords::default()));
+    let tag = |label: &str| Edit::Photo(photo.clone(), PhotoEdit::AddTag(label.into()));
+    let add = |album, photo: &PhotoId| {
+        Edit::Album(AlbumEdit::Add {
+            album,
+            photos: vec![photo.clone()],
+        })
+    };
+    let create = |title: &str| {
+        Edit::Album(AlbumEdit::Create {
+            title: title.into(),
+            photos: vec![photo.clone()],
+        })
+    };
+    let delete = |album| Edit::Album(AlbumEdit::Delete { album });
+    let step = |delta| {
+        let photo = photo.clone();
+        Edit::Album(AlbumEdit::Move {
+            album: 1,
+            photo,
+            delta,
+        })
+    };
+    let place = |index| {
+        let photo = photo.clone();
+        Edit::Album(AlbumEdit::MoveTo {
+            album: 1,
+            photo,
+            index,
+        })
+    };
+    let mut batch = |edits: Vec<(Edit, bool)>| {
+        rt.update_if(|gallery, tx| {
+            let events = edits
+                .into_iter()
+                .map(|(edit, kept)| crate::Event::EditEnded {
+                    edit,
+                    result: kept.then_some(()).ok_or_else(|| "disk is full".into()),
+                });
+            gallery.apply_all(events.collect(), tx);
+            true
+        });
+        settle(&mut rt);
+        text_in(&rt, "status").contains("Couldn't save the change")
+    };
+    // Each failed change, one that leaves it unsaved, and one that settles it.
+    for (failed, unrelated, retry) in [
+        (words(), tag("Night"), words()),
+        (tag("Night"), tag("Harbour"), tag("night")),
+        (tag("Night"), words(), tag("Night")),
+        (add(1, &photo), add(2, &photo), add(1, &photo)),
+        (add(1, &photo), add(1, &other), add(1, &photo)),
+        (add(1, &photo), delete(2), delete(1)),
+        (create("Sea"), create("Coast"), create("sea")),
+        // A step may stop at an end, so it says nothing about the move that failed.
+        (place(0), step(1), place(0)),
+        (step(1), step(1), place(2)),
+    ] {
+        let what = format!("{failed:?}");
+        assert!(batch(vec![(failed, false), (unrelated, true)]), "{what}");
+        assert!(!batch(vec![(retry, true)]), "{what}");
+    }
+
+    // Two failures: saving the later one leaves the earlier one shown.
+    assert!(batch(vec![(add(1, &photo), false), (delete(1), false)]));
+    assert!(batch(vec![(words(), false), (words(), true)]));
+    assert!(text_in(&rt, "status").contains("1 more not saved"));
+    press(&mut rt, "dismiss-unsaved");
+    assert!(!text_in(&rt, "status").contains("Couldn't save"));
+    assert!(!shows(&rt, "dismiss-unsaved"));
 }
 
 #[test]

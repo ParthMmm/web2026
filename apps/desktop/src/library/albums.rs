@@ -3,17 +3,19 @@
 //! members and order, and never uploads or publishes a photo: a member the server doesn't hold
 //! yet joins the server album once its upload finishes.
 
-use super::{Event, EventSender, Queue, Shared, transfer};
+use super::{Event, EventSender, Queue, Shared, edits::Edit, transfer};
 use crate::{
     albums::{AlbumSync, append_photos, clean_album_title, move_photo, move_photo_to},
     api::{Api, CallError},
-    catalog::{AlbumToSync, PhotoId},
+    catalog::{AlbumToSync, Catalog, PhotoId},
     cloud::{CloudFailure, CloudId},
 };
+use anyhow::Result;
 use std::time::Instant;
 
-/// A change the owner made to the albums, not yet in the catalog.
-pub(super) enum AlbumEdit {
+/// A change the owner made to the albums.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AlbumEdit {
     Create {
         title: String,
         photos: Vec<PhotoId>,
@@ -45,8 +47,6 @@ pub(super) enum AlbumEdit {
         photo: PhotoId,
         index: usize,
     },
-    /// Syncs each album whose last sync failed again.
-    Retry,
 }
 
 /// An album with a change to send, waiting for a transfer lane.
@@ -107,58 +107,56 @@ pub(super) fn changed(shared: &Shared) -> Option<Event> {
 }
 
 /// Writes the change to the catalog, hands the album to a transfer lane, and reports every
-/// album. A title another album has, or one `clean_album_title` refuses, changes nothing.
+/// album, then how the change ended.
 pub(super) fn edit(shared: &Shared, edit: AlbumEdit) -> Vec<Event> {
-    if let AlbumEdit::Retry = edit {
-        let mut events = retry(shared);
-        events.extend(changed(shared));
-        return events;
-    }
-    let mut catalog = shared.catalog();
-    let album = match edit {
-        AlbumEdit::Create { title, photos } => {
-            clean_album_title(&title).and_then(|title| catalog.create_album(&title, &photos).ok())
-        }
+    let written = write(&mut shared.catalog(), edit.clone());
+    let result = written
+        .map(|album| queue(shared, album))
+        .map_err(|error| format!("{error:#}"));
+    let ended = Event::EditEnded {
+        edit: Edit::Album(edit),
+        result,
+    };
+    changed(shared).into_iter().chain([ended]).collect()
+}
+
+/// Returns the album to sync. A title another album has, or one `clean_album_title` refuses,
+/// changes nothing.
+fn write(catalog: &mut Catalog, edit: AlbumEdit) -> Result<Option<i64>> {
+    match edit {
+        AlbumEdit::Create { title, photos } => clean_album_title(&title)
+            .map(|title| catalog.create_album(&title, &photos))
+            .transpose(),
         AlbumEdit::Rename { album, title } => clean_album_title(&title)
-            .filter(|title| catalog.rename_album(album, title).unwrap_or(false))
-            .map(|_| album),
-        AlbumEdit::Delete { album } => catalog.delete_album(album).ok().map(|()| album),
+            .map_or(Ok(false), |title| catalog.rename_album(album, &title))
+            .map(|renamed| renamed.then_some(album)),
+        AlbumEdit::Delete { album } => catalog.delete_album(album).map(|()| Some(album)),
         AlbumEdit::Add { album, photos } => catalog
-            .reorder_album(album, |order| {
-                append_photos(order, photos);
-            })
-            .ok()
-            .map(|()| album),
+            .reorder_album(album, |order| append_photos(order, photos))
+            .map(|()| Some(album)),
         AlbumEdit::Remove { album, photos } => catalog
             .reorder_album(album, |order| order.retain(|photo| !photos.contains(photo)))
-            .ok()
-            .map(|()| album),
+            .map(|()| Some(album)),
         AlbumEdit::Move {
             album,
             photo,
             delta,
         } => catalog
             .reorder_album(album, |order| move_photo(order, &photo, delta))
-            .ok()
-            .map(|()| album),
+            .map(|()| Some(album)),
         AlbumEdit::MoveTo {
             album,
             photo,
             index,
         } => catalog
             .reorder_album(album, |order| move_photo_to(order, &photo, index))
-            .ok()
-            .map(|()| album),
-        AlbumEdit::Retry => None,
-    };
-    drop(catalog);
-    queue(shared, album);
-    changed(shared).into_iter().collect()
+            .map(|()| Some(album)),
+    }
 }
 
 /// Sets each failed album Waiting and hands it on. While the queue is paused, first reads the
 /// owner token again, as a photo's Retry does: the same token, or none, leaves each failed.
-fn retry(shared: &Shared) -> Vec<Event> {
+pub(super) fn retry(shared: &Shared) -> Vec<Event> {
     let failed: Vec<i64> = shared
         .catalog()
         .albums()

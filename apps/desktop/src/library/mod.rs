@@ -4,6 +4,7 @@
 //! callers receive [`Event`]s.
 
 mod albums;
+mod edits;
 mod events;
 mod lanes;
 mod options;
@@ -19,19 +20,22 @@ use crate::{
     cloud::{CloudState, CloudStep},
     derivative::{self, DerivativeSize, RECIPE_VERSION, Vips},
 };
+pub use albums::AlbumEdit;
 use anyhow::{Context, Result};
+pub use edits::Edit;
 pub use publish::{
-    CAPTION_LIMIT, DESCRIPTION_LIMIT, NewWords, TITLE_LIMIT, caption_text, clean_caption,
-    clean_description, clean_title, single_line, utf16_length,
+    CAPTION_LIMIT, DESCRIPTION_LIMIT, NewWords, PhotoEdit, TITLE_LIMIT, caption_text,
+    clean_caption, clean_description, clean_title, single_line, utf16_length,
 };
 use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
-        atomic::Ordering,
+        atomic::{AtomicUsize, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, TryRecvError},
     },
+    thread::JoinHandle,
     time::Duration,
 };
 pub use transfer::UploadRetry;
@@ -93,9 +97,11 @@ impl Shared {
 /// Starts one of the library's lanes on its own named thread: the one place the library starts
 /// a thread.
 #[allow(clippy::disallowed_methods, reason = "the library's lanes start here")]
-fn start_lane(name: String, run: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
-    std::thread::Builder::new().name(name).spawn(run)?;
-    Ok(())
+fn start_lane(
+    name: String,
+    run: impl FnOnce() + Send + 'static,
+) -> std::io::Result<JoinHandle<()>> {
+    std::thread::Builder::new().name(name).spawn(run)
 }
 
 pub struct Library {
@@ -108,6 +114,10 @@ pub struct Library {
     receiver: Receiver<Event>,
     wake: Arc<EventWake>,
     shared: Arc<Shared>,
+    /// Changes to words, tags and albums whose [`Event::EditEnded`] nobody has received yet.
+    unended_edits: AtomicUsize,
+    /// The background lane, which a drop waits for.
+    background: Option<JoinHandle<()>>,
 }
 
 impl Library {
@@ -201,7 +211,7 @@ impl Library {
         // waits while an interactive preview is pending or running; a running
         // background job is never cancelled halfway through a write.
         let background = (shared.clone(), sender.clone());
-        start_lane("library-background".into(), move || {
+        let background = start_lane("library-background".into(), move || {
             run_background(&background.0, &background.1);
         })?;
         let uploads_enabled = api.is_ok();
@@ -227,6 +237,8 @@ impl Library {
             receiver,
             wake,
             shared,
+            unended_edits: AtomicUsize::new(0),
+            background: Some(background),
         })
     }
 
@@ -369,50 +381,50 @@ impl Library {
     /// published again, with all of them in one call. See [`clean_description`],
     /// [`clean_title`] and [`clean_caption`] for what is kept.
     pub fn keep_words(&self, id: PhotoId, words: NewWords) {
-        self.edit(id, publish::Edit::Words(words));
+        self.edit(id, PhotoEdit::Words(words));
     }
 
     /// Gives the photo the tag `label` names, made when no tag has that label in any spelling.
     /// A published photo is published again with it. See [`crate::tags::clean_tag`] for what
     /// is kept; a label it refuses changes nothing.
     pub fn add_tag(&self, id: PhotoId, label: String) {
-        self.edit(id, publish::Edit::AddTag(label));
+        self.edit(id, PhotoEdit::AddTag(label));
     }
 
     /// Takes the tag `label` names off the photo. A published photo is published again.
     pub fn remove_tag(&self, id: PhotoId, label: String) {
-        self.edit(id, publish::Edit::RemoveTag(label));
+        self.edit(id, PhotoEdit::RemoveTag(label));
     }
 
     /// Makes the album titled `title`, with `photos` after its own, or adds them to the album
     /// that has the title in any spelling. See [`crate::albums::clean_album_title`] for what
     /// is kept; a title it refuses changes nothing.
     pub fn create_album(&self, title: String, photos: Vec<PhotoId>) {
-        self.album_edit(albums::AlbumEdit::Create { title, photos });
+        self.album_edit(AlbumEdit::Create { title, photos });
     }
 
     /// Gives the album a new title. A title another album has changes nothing.
     pub fn rename_album(&self, album: i64, title: String) {
-        self.album_edit(albums::AlbumEdit::Rename { album, title });
+        self.album_edit(AlbumEdit::Rename { album, title });
     }
 
     /// Deletes the album, here and on the server. Its photos stay.
     pub fn delete_album(&self, album: i64) {
-        self.album_edit(albums::AlbumEdit::Delete { album });
+        self.album_edit(AlbumEdit::Delete { album });
     }
 
     /// Puts each photo the album lacks last, in the given order.
     pub fn add_to_album(&self, album: i64, photos: Vec<PhotoId>) {
-        self.album_edit(albums::AlbumEdit::Add { album, photos });
+        self.album_edit(AlbumEdit::Add { album, photos });
     }
 
     pub fn remove_from_album(&self, album: i64, photos: Vec<PhotoId>) {
-        self.album_edit(albums::AlbumEdit::Remove { album, photos });
+        self.album_edit(AlbumEdit::Remove { album, photos });
     }
 
     /// Moves the photo `delta` places in the album: back when negative, never past either end.
     pub fn move_in_album(&self, album: i64, photo: PhotoId, delta: isize) {
-        self.album_edit(albums::AlbumEdit::Move {
+        self.album_edit(AlbumEdit::Move {
             album,
             photo,
             delta,
@@ -421,7 +433,7 @@ impl Library {
 
     /// Moves the photo to `index` in the album, or last when the album is shorter.
     pub fn move_in_album_to(&self, album: i64, photo: PhotoId, index: usize) {
-        self.album_edit(albums::AlbumEdit::MoveTo {
+        self.album_edit(AlbumEdit::MoveTo {
             album,
             photo,
             index,
@@ -430,7 +442,8 @@ impl Library {
 
     /// Sends each album whose last sync failed again.
     pub fn retry_albums(&self) {
-        self.album_edit(albums::AlbumEdit::Retry);
+        self.shared.queue().retry_albums();
+        self.shared.wake.notify_all();
     }
 
     /// Albums present when the library was opened, by title without case. Each change since
@@ -439,14 +452,35 @@ impl Library {
         &self.albums
     }
 
-    fn album_edit(&self, edit: albums::AlbumEdit) {
+    fn album_edit(&self, edit: AlbumEdit) {
+        self.unended_edits.fetch_add(1, Ordering::Relaxed);
         self.shared.queue().album_edit(edit);
         self.shared.wake.notify_all();
     }
 
-    fn edit(&self, id: PhotoId, edit: publish::Edit) {
+    fn edit(&self, id: PhotoId, edit: PhotoEdit) {
+        self.unended_edits.fetch_add(1, Ordering::Relaxed);
         self.shared.queue().edit(id, edit);
         self.shared.wake.notify_all();
+    }
+
+    /// Whether a change to words, tags or albums has an [`Event::EditEnded`] still to receive.
+    pub fn is_saving(&self) -> bool {
+        self.unended_edits.load(Ordering::Relaxed) > 0
+    }
+
+    /// Leaves everything but changes to words, tags and albums in the queue, while a quit waits
+    /// for those, or takes it up again. A job already running finishes; a scan starts over.
+    pub fn only_edits(&self, only: bool) {
+        self.shared.queue().only_edits = only;
+        self.shared.wake.notify_all();
+    }
+
+    fn received(&self, event: Event) -> Event {
+        if let Event::EditEnded { .. } = event {
+            self.unended_edits.fetch_sub(1, Ordering::Relaxed);
+        }
+        event
     }
 
     pub fn derivative_path(&self, id: &PhotoId, size: DerivativeSize) -> PathBuf {
@@ -514,11 +548,13 @@ impl Library {
 
     pub fn recv_timeout(&self, timeout: Duration) -> Result<Event, RecvTimeoutError> {
         self.wake.pending.store(false, Ordering::Release);
-        self.receiver.recv_timeout(timeout)
+        self.receiver
+            .recv_timeout(timeout)
+            .map(|event| self.received(event))
     }
 
     pub fn try_recv(&self) -> Result<Event, TryRecvError> {
-        match self.receiver.try_recv() {
+        let received = match self.receiver.try_recv() {
             // Rearm, then look once more: an event sent before the rearm saw the old wake and
             // didn't call the waker, so it must be read now.
             Err(TryRecvError::Empty) => {
@@ -526,14 +562,22 @@ impl Library {
                 self.receiver.try_recv()
             }
             received => received,
-        }
+        };
+        received.map(|event| self.received(event))
     }
 }
 
+/// Waits for the background job that runs and for every change to words, tags and albums, so
+/// each one is in the catalog. Imports and renditions still queued are left.
 impl Drop for Library {
     fn drop(&mut self) {
         self.shared.queue().stopped = true;
         self.shared.wake.notify_all();
+        // The lane may be waiting to send into a full channel: closing it lets the lane go on.
+        self.receiver = mpsc::channel().1;
+        if let Some(background) = self.background.take() {
+            let _ = background.join();
+        }
     }
 }
 
