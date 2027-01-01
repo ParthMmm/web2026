@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { SqlClient, Statement } from "effect/sql";
 
 import { PhotoId, TagId } from "../src/photos/domain.ts";
 import { tagListKey } from "../src/photos/gallery-manifest.ts";
@@ -59,6 +60,50 @@ it.effect(
       const unknownPhoto = yield* Effect.flip(tags.set(missing, [sea.id]));
       expect(unknownPhoto).toMatchObject({ _tag: "PhotoNotFound" });
     }).pipe(Effect.provide(harness().layer))
+);
+
+it.effect("two overlapping sets leave exactly one of the two lists", () =>
+  Effect.gen(function* run() {
+    const tags = yield* Tags;
+    const photoId = yield* draft(1);
+    const fog = yield* tags.create("fog");
+    const sea = yield* tags.create("sea");
+    const sun = yield* tags.create("sun");
+
+    // Each statement waits a turn before it runs, so the two calls go in step.
+    yield* Effect.all(
+      [tags.set(photoId, [fog.id, sea.id]), tags.set(photoId, [sun.id])],
+      { concurrency: 2 }
+    ).pipe(
+      Effect.provideService(Statement.CurrentTransformer, (statement) =>
+        Effect.as(Effect.yieldNow, statement)
+      )
+    );
+
+    expect([[fog, sea], [sun]]).toContainEqual(
+      (yield* tags.ofPhoto(photoId)).tags
+    );
+  }).pipe(Effect.provide(harness().layer))
+);
+
+it.effect("a set that fails part way keeps the photo's earlier tags", () =>
+  Effect.gen(function* run() {
+    const tags = yield* Tags;
+    const sql = yield* SqlClient.SqlClient;
+    const photoId = yield* draft(1);
+    const fog = yield* tags.create("fog");
+    const sea = yield* tags.create("sea");
+    yield* tags.set(photoId, [fog.id]);
+
+    yield* sql.unsafe(
+      "CREATE TRIGGER refuse_tag BEFORE INSERT ON photo_tag BEGIN SELECT RAISE(ABORT, 'injected'); END"
+    );
+    expect(yield* Effect.flip(tags.set(photoId, [sea.id]))).toMatchObject({
+      _tag: "StorageUnavailable",
+      operation: "tags.set",
+    });
+    expect((yield* tags.ofPhoto(photoId)).tags).toEqual([fog]);
+  }).pipe(Effect.provide(harness().layer))
 );
 
 it.effect(

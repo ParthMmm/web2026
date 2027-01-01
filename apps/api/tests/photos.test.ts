@@ -445,6 +445,44 @@ it.effect(
 );
 
 it.effect(
+  "a finalize held at its cleanup keeps every object of a newer manifest finalized meanwhile",
+  () => {
+    const { faults, layer, objects } = harness();
+
+    return Effect.gen(function* run() {
+      const photos = yield* Photos;
+      const first = yield* fixture;
+      yield* photos.begin(first.manifest);
+      yield* uploadAll(first.photoId, first.bodies);
+
+      const newer = yield* declare({
+        ...first.bodies,
+        w480: webp("VP8L", ...EDGES.w480),
+      });
+
+      faults.beforeNext(
+        "list",
+        Effect.gen(function* finalizeNewer() {
+          yield* photos.begin(newer.manifest);
+          yield* uploadAll(first.photoId, newer.bodies, ["w480"]);
+          yield* photos.finalize(first.photoId);
+        }).pipe(Effect.provideService(Photos, photos), Effect.orDie)
+      );
+      yield* photos.finalize(first.photoId);
+
+      expect(keysUnder(objects, "photos/").toSorted()).toEqual(
+        variantKinds
+          .map(
+            (kind) =>
+              `photos/${first.photoId}/${kind}-${newer.manifest[kind].sha256}`
+          )
+          .toSorted()
+      );
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
   "a finalize that fails part way through promotion converges when it runs again",
   () => {
     const { faults, layer, objects } = harness();
