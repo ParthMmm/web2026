@@ -1,0 +1,416 @@
+/* The visit count in a real browser. The built site is served as
+   www.parthm.dev and a made-up server takes what the browser sends, so
+   nothing reaches the real site or events.parthm.me. */
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import path from "node:path";
+
+import type { Browser, BrowserContext, Page, Route } from "playwright-core";
+import { chromium } from "playwright-core";
+
+import { builtSite, FIXTURE_GALLERY_URL } from "./built-site";
+
+const SITE = "https://www.parthm.dev";
+const EVENTS = "https://events.parthm.me/";
+const GALLERY = path.join(import.meta.dir, "../fixtures/gallery/public");
+const SDK_FILE = /\/_astro\/sdk\.[^/]*\.js$/u;
+const TIMEOUT = 60_000;
+
+/** What each page knows and may never send. */
+const SECRETS = [
+  "Nina",
+  "INV-7731",
+  "code=",
+  "Road trip",
+  "mail.example",
+  "Winter drive",
+  "/projects/mote",
+];
+
+const QUERY = "code=INV-7731&name=Nina%20Simone";
+
+/* `bun test` has no DOM types, so what runs in the page is text. */
+const PLANT_TITLE = `Object.defineProperty(Document.prototype, "title", { get: () => "Road trip by Nina Simone" })`;
+
+/* Neither the site nor the SDK counts an automated browser. */
+const LOOK_LIKE_A_PERSON = `
+  Object.defineProperty(navigator, "webdriver", { get: () => false });
+  Object.defineProperty(navigator, "userAgentData", { get: () => null });`;
+
+const PRIVACY_CONTROL = `Object.defineProperty(navigator, "globalPrivacyControl", { get: () => true })`;
+
+const BLOCK_STORAGE = `Object.defineProperty(window, "localStorage", {
+  get: () => { throw new DOMException("Blocked", "SecurityError"); },
+})`;
+
+const STORED = `({
+  cookies: document.cookie,
+  local: Object.keys(localStorage),
+  session: Object.keys(sessionStorage),
+})`;
+
+const NOTHING = { cookies: "", local: [], session: [] };
+const ONLY_THE_MARK = { ...NOTHING, local: ["do-not-count"] };
+
+const throwErrors = (message: string) => `
+  reportError(new TypeError("${message}"));
+  void Promise.reject(new RangeError("${message}"));`;
+
+let browser: Browser;
+
+beforeAll(async () => {
+  builtSite(FIXTURE_GALLERY_URL);
+  builtSite(FIXTURE_GALLERY_URL, true);
+  const executablePath = Bun.which("google-chrome");
+  browser = await chromium.launch(
+    executablePath === null ? { channel: "chrome" } : { executablePath }
+  );
+}, 240_000);
+
+afterAll(async () => {
+  await browser.close();
+});
+
+interface Visit {
+  counting?: boolean;
+  filtered?: boolean;
+  robot?: boolean;
+  host?: string;
+  /** Scripts that run before the page's own. */
+  before?: string[];
+  answer?: "ok" | "busy" | "blocked" | "hanging";
+}
+
+interface Opened extends AsyncDisposable {
+  context: BrowserContext;
+  page: Page;
+  /** The body of each request to the events server, unzipped. */
+  sent: string[];
+  sdkFiles: string[];
+  errors: string[];
+}
+
+const open = async ({
+  answer = "ok",
+  before = [],
+  counting = true,
+  filtered = true,
+  host = SITE,
+  robot = false,
+}: Visit = {}): Promise<Opened> => {
+  const { dir } = builtSite(FIXTURE_GALLERY_URL, counting);
+
+  const context = await browser.newContext({
+    userAgent:
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+  });
+
+  const sent: string[] = [];
+  const sdkFiles: string[] = [];
+  const errors: string[] = [];
+
+  const answerEvents = async (route: Route) => {
+    const body = new Uint8Array(route.request().postDataBuffer() ?? []);
+    const text = body[0] === 0x1f ? Bun.gunzipSync(body) : body;
+    sent.push(`${route.request().url()}\n${new TextDecoder().decode(text)}`);
+
+    if (answer === "blocked") {
+      await route.abort();
+    } else if (answer !== "hanging") {
+      await route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {},
+        status: answer === "ok" ? 200 : 503,
+      });
+    }
+  };
+
+  const answerSite = async (route: Route, pathname: string) => {
+    const file = path.join(
+      dir,
+      pathname.endsWith("/") ? `${pathname}index.html` : pathname
+    );
+
+    if (!(await Bun.file(file).exists())) {
+      await route.fulfill({ path: path.join(dir, "404.html"), status: 404 });
+    } else if (SDK_FILE.test(pathname)) {
+      sdkFiles.push(pathname);
+      const code = await Bun.file(file).text();
+      await route.fulfill({
+        body: filtered
+          ? code
+          : code.replace(/before_send:(?=\w+=>)/u, "unfiltered:"),
+        contentType: "text/javascript",
+      });
+    } else {
+      await route.fulfill({ path: file });
+    }
+  };
+
+  await context.route("**/*", async (route) => {
+    const url = route.request().url();
+
+    if (url.startsWith(EVENTS)) {
+      await answerEvents(route);
+    } else if (url.startsWith(host)) {
+      await answerSite(route, new URL(url).pathname);
+    } else if (url.startsWith(FIXTURE_GALLERY_URL)) {
+      await route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        path: path.join(GALLERY, url.slice(FIXTURE_GALLERY_URL.length)),
+      });
+    } else {
+      await route.abort();
+    }
+  });
+
+  for (const script of robot ? before : [LOOK_LIKE_A_PERSON, ...before]) {
+    // oxlint-disable-next-line no-await-in-loop -- the scripts run in this order
+    await context.addInitScript(script);
+  }
+
+  const page = await context.newPage();
+  await page.clock.install();
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  return {
+    [Symbol.asyncDispose]: async () => {
+      await context.unrouteAll({ behavior: "ignoreErrors" });
+      await context.close();
+    },
+    context,
+    errors,
+    page,
+    sdkFiles,
+    sent,
+  };
+};
+
+/** Waits until the page has sent every one of `parts`. */
+const untilSent = async ({ page, sent }: Opened, ...parts: string[]) => {
+  const deadline = Date.now() + 15_000;
+
+  const missing = () =>
+    parts.filter((part) => !sent.some((body) => body.includes(part)));
+
+  while (missing().length > 0) {
+    if (Date.now() > deadline) {
+      throw new Error(
+        `Never sent: ${missing().join(", ")}\nSent: ${sent.join("\n")}`
+      );
+    }
+
+    // oxlint-disable-next-line no-await-in-loop -- each pass moves the page's clock on
+    await page.clock.runFor(500);
+  }
+
+  return sent.join("\n");
+};
+
+/** Waits until a page that should load no SDK had the time to ask for it. */
+const letTimePass = async (page: Page) => {
+  await page.waitForLoadState("networkidle");
+  await page.clock.runFor(30_000);
+  await page.waitForLoadState("networkidle");
+};
+
+const visitPlanted = async (visit: Opened, address: string) => {
+  await visit.page.goto(`${SITE}${address}`, {
+    referer: "https://mail.example/?to=nina",
+  });
+  expect(await visit.page.evaluate("document.referrer")).toContain(
+    "mail.example"
+  );
+  await untilSent(visit, "$pageview");
+  await visit.page.evaluate(throwErrors("No list named Winter drive"));
+
+  return await untilSent(visit, "TypeError", "RangeError");
+};
+
+const times = (bytes: string, event: string) =>
+  bytes.split(`"event":"${event}"`).length - 1;
+
+test(
+  "a project page sends its route, its links and its errors, and nothing private",
+  async () => {
+    await using visit = await open({ before: [PLANT_TITLE] });
+    await visitPlanted(visit, `/projects/mote/?${QUERY}`);
+    await visit.page.getByRole("link", { name: "Visit motehall.com" }).click();
+    await visit.page.getByRole("link", { exact: true, name: "GitHub" }).click();
+
+    const bytes = await untilSent(visit, '"project":"mote"', '"link":"github"');
+
+    expect(bytes).toContain('"$pathname":"/projects/:page"');
+    expect(times(bytes, "$pageview")).toBe(1);
+    expect(times(bytes, "project_site_opened")).toBe(1);
+    expect(times(bytes, "elsewhere_opened")).toBe(1);
+    expect(SECRETS.filter((secret) => bytes.includes(secret))).toEqual([]);
+    expect(await visit.page.evaluate(STORED)).toEqual(NOTHING);
+    expect(await visit.context.cookies()).toEqual([]);
+  },
+  TIMEOUT
+);
+
+test(
+  "the photos page sends an opened photo and a chosen tag once, without saying which",
+  async () => {
+    await using visit = await open({ before: [PLANT_TITLE] });
+    await visitPlanted(visit, `/photos/?${QUERY}`);
+    await visit.page.locator(".photo-tile").first().click();
+    const photo = new URL(visit.page.url()).hash.slice(1);
+    await visit.page.getByRole("button", { name: "Next photo" }).click();
+    await visit.page.getByRole("button", { name: "Close" }).click();
+    const tag = visit.page.getByRole("radio").nth(1);
+    const label = (await tag.textContent()) ?? "";
+    await tag.click();
+    await visit.page.getByRole("radio", { name: "All" }).click();
+    const bytes = await untilSent(visit, "photo_opened", "photo_tag_chosen");
+
+    expect(bytes).toContain('"$pathname":"/photos"');
+    expect(times(bytes, "photo_opened")).toBe(1);
+    expect(times(bytes, "photo_tag_chosen")).toBe(1);
+    expect(photo).not.toBe("");
+    expect(label).not.toBe("");
+    expect(
+      [...SECRETS, photo, label].filter((secret) => bytes.includes(secret))
+    ).toEqual([]);
+  },
+  TIMEOUT
+);
+
+/* Proves that the two tests above can fail. */
+test(
+  "with the filter taken out, the same page sends private text",
+  async () => {
+    await using visit = await open({ before: [PLANT_TITLE], filtered: false });
+    const bytes = await visitPlanted(visit, `/projects/mote/?${QUERY}`);
+
+    /* The SDK's own settings already keep the referrer back. */
+    expect(SECRETS.filter((secret) => !bytes.includes(secret))).toEqual([
+      "mail.example",
+    ]);
+  },
+  TIMEOUT
+);
+
+test.each<[string, Visit]>([
+  ["switched off", { counting: false }],
+  ["with Global Privacy Control", { before: [PRIVACY_CONTROL] }],
+  ["in an automated browser", { robot: true }],
+  ["at another address", { host: "https://preview.example" }],
+])(
+  "%s, a visit loads and sends nothing, and only the do-not-count link stores anything",
+  async (_name, options) => {
+    await using visit = await open(options);
+    const { page } = visit;
+    const host = options.host ?? SITE;
+    await page.goto(`${host}/`);
+    await letTimePass(page);
+    expect(await page.evaluate(STORED)).toEqual(NOTHING);
+
+    await page.goto(`${host}/?count=no`);
+    await page.getByText("Done. This browser is not counted.").waitFor();
+    await letTimePass(page);
+    expect(await page.evaluate(STORED)).toEqual(ONLY_THE_MARK);
+    expect(await visit.context.cookies()).toEqual([]);
+    expect([...visit.sdkFiles, ...visit.sent]).toEqual([]);
+  },
+  TIMEOUT
+);
+
+test(
+  "the do-not-count link stops counting, and its opposite brings it back",
+  async () => {
+    await using visit = await open();
+    const { page } = visit;
+    await page.goto(`${SITE}/?count=no`);
+    await page.getByText("Done. This browser is not counted.").waitFor();
+    await page.goto(`${SITE}/`);
+    await letTimePass(page);
+    expect([...visit.sdkFiles, ...visit.sent]).toEqual([]);
+    expect(await page.evaluate(STORED)).toEqual(ONLY_THE_MARK);
+
+    await page.goto(`${SITE}/?count=yes`);
+    await page.getByText("Done. This browser may be counted again.").waitFor();
+    await untilSent(visit, "$pageview");
+    expect(await page.evaluate(STORED)).toEqual(NOTHING);
+  },
+  TIMEOUT
+);
+
+test(
+  "the do-not-count link also stops a tab that is already open",
+  async () => {
+    await using visit = await open();
+    await visit.page.goto(`${SITE}/`);
+    await untilSent(visit, "$pageview");
+
+    const other = await visit.context.newPage();
+    await other.goto(`${SITE}/?count=no`);
+    await other.getByText("Done. This browser is not counted.").waitFor();
+    await visit.page.evaluate(throwErrors("After the mark"));
+    await visit.page.getByRole("link", { exact: true, name: "GitHub" }).click();
+
+    /* A later click that is counted shows that the earlier ones were not. */
+    await other.goto(`${SITE}/?count=yes`);
+    await other.getByText("Done. This browser may be counted again.").waitFor();
+    await visit.page.getByRole("link", { name: "LinkedIn" }).click();
+    const bytes = await untilSent(visit, '"link":"linkedin"');
+
+    expect(times(bytes, "elsewhere_opened")).toBe(1);
+    expect(times(bytes, "$exception")).toBe(0);
+  },
+  TIMEOUT
+);
+
+test(
+  "with storage blocked, the link says so, the page works and nothing is counted",
+  async () => {
+    await using visit = await open({ before: [BLOCK_STORAGE] });
+    await visit.page.goto(`${SITE}/?count=no`);
+    await visit.page.getByText(/^That did not work\./u).waitFor();
+    await visit.page.getByRole("link", { name: "Photos" }).click();
+    await visit.page.locator(".photo-tile").first().click();
+    await visit.page.getByText(/^1 of \d+$/u).waitFor();
+    await letTimePass(visit.page);
+
+    expect([...visit.sdkFiles, ...visit.sent, ...visit.errors]).toEqual([]);
+  },
+  TIMEOUT
+);
+
+test.each(["busy", "blocked", "hanging"] as const)(
+  "with the events server %s, the site works the same",
+  async (answer) => {
+    await using visit = await open({ answer });
+    const { page } = visit;
+    await page.goto(`${SITE}/photos/`);
+    await untilSent(visit, "$pageview");
+    await page.locator(".photo-tile").first().click();
+    await page.getByText(/^1 of \d+$/u).waitFor();
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("link", { name: "Privacy" }).click();
+    await page.getByRole("heading", { name: "Privacy" }).waitFor();
+
+    expect(visit.errors).toEqual([]);
+    expect(await page.evaluate(STORED)).toEqual(NOTHING);
+  },
+  TIMEOUT
+);
+
+test(
+  "a page shown again by Back is counted again",
+  async () => {
+    await using visit = await open();
+    await visit.page.goto(`${SITE}/`);
+    await untilSent(visit, "$pageview");
+    /* Playwright turns the browser's own page cache off. */
+    await visit.page.evaluate(
+      `void window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`
+    );
+    await visit.page.getByRole("link", { exact: true, name: "GitHub" }).click();
+
+    expect(times(await untilSent(visit, "github"), "$pageview")).toBe(2);
+  },
+  TIMEOUT
+);

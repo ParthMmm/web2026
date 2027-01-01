@@ -11,6 +11,8 @@ export interface Record {
 export interface Link {
   title: string;
   url: string;
+  /** What the visit count calls it, from the list in src/lib/count/filter.ts. */
+  counted: "github" | "linkedin" | "other";
 }
 
 export const profile = {
@@ -91,9 +93,14 @@ export const siteLabel = (url: string): string => {
 };
 
 export const elsewhere: Link[] = [
-  { title: "GitHub", url: "https://github.com/ParthMmm" },
-  { title: "LinkedIn", url: "https://www.linkedin.com/in/parthmangrola/" },
+  { counted: "github", title: "GitHub", url: "https://github.com/ParthMmm" },
   {
+    counted: "linkedin",
+    title: "LinkedIn",
+    url: "https://www.linkedin.com/in/parthmangrola/",
+  },
+  {
+    counted: "other",
     title: "Résumé",
     url: "https://drive.google.com/file/d/170kgQ0N4xIQd-kuW4DpQa2enXMxeLrfq/view?usp=sharing",
   },
