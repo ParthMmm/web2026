@@ -108,7 +108,7 @@ A failure at any step leaves a state that is safe for visitors, and the same cal
 - `src/photos/upload-urls.ts`: the `UploadUrls` port, which signs the original's presigned PUT with the private bucket's S3 credentials (Alchemy's `R2.S3Credentials`).
 - `src/photos/blobs.ts`: the blob port, under two tags: `Blobs` for the private bucket and `PublicBlobs` for the public one. `blobs-r2.ts` is the Worker adapter. `blobs-memory.ts` is the test adapter.
 - `src/photos/internal/`: object keys, the D1 ledger, the tag ledger, the album ledger, the gallery writer and the WebP header reader. Only `src/photos` may import it.
-- `src/photos/infra.ts`: the private R2 bucket, with a 7-day expiry on `staging/`, the public R2 bucket and the D1 database. All three are retained in the `prod` stage.
+- `src/photos/infra.ts`: the private R2 bucket, with a 7-day expiry on `staging/`, the public R2 bucket and the D1 database. All three are protected in the `prod` stage.
 - `src/http/`: the HttpApi contract, the handlers, owner auth, the request log and the public gallery routes.
 - `src/worker.ts` and `alchemy.run.ts`: the `PhotosApi` Worker in the `web2026-photos` stack.
 - `client/`: the hand-written Rust client, its `Gallery` reader for the public routes, and the smoke binary.
@@ -148,7 +148,7 @@ cargo run --locked --manifest-path client/Cargo.toml -- https://THE-RETURNED-HOS
 bun run alchemy destroy --stage photos-proof --yes
 ```
 
-Also check these by hand before destroy. The wrong-hash upload leaves no object in the bucket. That fixture's original is small; also run the client against a fixture with an original over 100 MB (`bun scripts/photo-fixture.ts /tmp/photo-proof-large 104857601`), and check that R2 answered the wrong-hash original with 400 `BadDigest` and that `finalize` found the presigned original. `finalize` finds it only if R2 records the SHA-256 from `x-amz-checksum-sha256` in the object's checksums, which the local stand-in cannot prove. The deploy mints an account API token for the Worker, so Alchemy's credentials must be allowed to create one. The `staging/` and `photos/` keys are not reachable from a public URL. Empty the bucket before destroy, because only the `prod` stage retains it.
+Also check these by hand before destroy. The wrong-hash upload leaves no object in the bucket. That fixture's original is small; also run the client against a fixture with an original over 100 MB (`bun scripts/photo-fixture.ts /tmp/photo-proof-large 104857601`), and check that R2 answered the wrong-hash original with 400 `BadDigest` and that `finalize` found the presigned original. `finalize` finds it only if R2 records the SHA-256 from `x-amz-checksum-sha256` in the object's checksums, which the local stand-in cannot prove. The deploy mints an account API token for the Worker, so Alchemy's credentials must be allowed to create one. The `staging/` and `photos/` keys are not reachable from a public URL. Empty the bucket before destroy, because Alchemy protects it only in the `prod` stage.
 
 Last run on 2026-11-06 against real R2 and D1: the full Rust client flow passed, including wrong-hash and short uploads. The final objects matched their SHA-256, staging was empty after finalize, the private bucket had no r2.dev URL or custom domain, and the `staging/` rule was live. Repeat it before each Effect or Alchemy upgrade.
 
@@ -213,6 +213,6 @@ OWNER_TOKEN=... cargo run --release --manifest-path client/Cargo.toml --example 
 
 ## Versions
 
-Effect **4.2.2**, Alchemy **2.0.0-beta.85** and their supporting packages are pinned exactly in `package.json` and `bun.lock`. Bun **1.5.0** owns this directory's TypeScript dependencies. Cargo owns `client/`. The Worker runs with compatibility date 2026-08-01, the newest date the pinned Miniflare supports.
+Effect **4.2.2**, Alchemy **2.0.0-beta.88** and their supporting packages are pinned exactly in `package.json`; the root `bun.lock` covers this directory too. Miniflare is a beta because it is the release with the same `workerd` as Alchemy. Cargo owns `client/`. The Worker runs with compatibility date 2026-08-01.
 
 References: [Effect HTTP API](https://alchemy.run/cloudflare/apis/effect-http-api), [Alchemy Worker](https://alchemy.run/providers/cloudflare/workers/worker/), [oasdiff](https://github.com/oasdiff/oasdiff).

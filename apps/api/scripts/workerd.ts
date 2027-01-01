@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import cloudflare from "@alchemy.run/cloudflare-runtime/rolldown";
 import { makeEffectVirtualEntry } from "@alchemy.run/cloudflare/Workers/Sources/Rolldown";
 import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { rolldown } from "rolldown";
 import type { Plugin } from "rolldown";
 
@@ -38,8 +38,8 @@ export const bundle = async (
       "source" in entry ? virtualEntry(entry.source) : null,
     ],
     transform: { define: { "globalThis.__ALCHEMY_RUNTIME__": "true" } },
-    // The virtual entry has no directory, so name the API's own tsconfig. The
-    // repo root's extends Astro's, which CI never installs for this job.
+    // The virtual entry has no directory, so name the API's own tsconfig, not
+    // the repo root's.
     tsconfig: `${ROOT}tsconfig.json`,
   });
 
@@ -74,19 +74,21 @@ export const bundleWorker = async () =>
 export const startWorkerd = async (
   modules: Awaited<ReturnType<typeof bundle>>,
   bindings: Record<string, string> = {},
-  port?: number
+  port = 0
 ) => {
-  const miniflare = new Miniflare({
-    bindings,
-    compatibilityDate: COMPATIBILITY_DATE,
-    compatibilityFlags: COMPATIBILITY_FLAGS,
-    d1Databases: ["Db"],
-    host: "127.0.0.1",
-    modules,
-    modulesRoot: ROOT,
-    port,
-    r2Buckets: ["Private", "Public"],
-  });
+  const miniflare = new Miniflare(
+    convertV4MiniflareOptions({
+      bindings,
+      compatibilityDate: COMPATIBILITY_DATE,
+      compatibilityFlags: COMPATIBILITY_FLAGS,
+      d1Databases: ["Db"],
+      host: "127.0.0.1",
+      modules,
+      modulesRoot: ROOT,
+      port,
+      r2Buckets: ["Private", "Public"],
+    })
+  );
 
   const db = await miniflare.getD1Database("Db");
 

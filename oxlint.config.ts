@@ -122,6 +122,7 @@ export default defineConfig({
         "apps/api/tests/**",
         "apps/api/scripts/**",
         "apps/api/src/worker.ts",
+        "tests/infra/**",
       ],
       plugins: effectTsgoPlugins,
       rules: {
