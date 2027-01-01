@@ -7,7 +7,7 @@
 
 use super::{Destination, Gallery, MenuState};
 use crate::{
-    PhotoId,
+    AlbumEdit, Edit, PhotoId,
     albums::{
         AlbumRecord, AlbumSync, album_key, append_photos, clean_album_title, move_photo,
         move_photo_to,
@@ -136,7 +136,8 @@ impl Gallery {
         self.change_album(album, |order| order.retain(|id| !photos.contains(id)));
     }
 
-    /// Move Up and Move Down: the focused photo `delta` places in the open album.
+    /// Move Up and Move Down: the focused photo `delta` places in the open album. Asking again
+    /// for a move that failed takes its failure out of the status bar.
     pub(in crate::ui) fn move_focus_in_album(&mut self, delta: isize) {
         let (Some(album), Some(photo)) = (
             self.open_album().map(|album| album.id),
@@ -145,6 +146,14 @@ impl Gallery {
             return;
         };
         if let Some(library) = self.backend.library() {
+            let edit = Edit::Album(AlbumEdit::Move {
+                album,
+                photo: photo.clone(),
+                delta,
+            });
+            if let Some(at) = self.unsaved.iter().position(|unsaved| unsaved.edit == edit) {
+                self.unsaved.remove(at);
+            }
             library.move_in_album(album, photo, delta);
             return;
         }

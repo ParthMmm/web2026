@@ -13,7 +13,7 @@ use crate::{
     cloud::{CloudFailure, CloudId, CloudState},
     tags::clean_tag,
 };
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::collections::HashMap;
 
 /// The API refuses longer alt text.
@@ -238,9 +238,9 @@ pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: PhotoEdit) -> Vec<Event>
 
 fn keep(shared: &Shared, id: &PhotoId, edit: PhotoEdit) -> Result<Vec<Event>> {
     let mut catalog = shared.catalog();
-    let Some(before) = catalog.photo(id)? else {
-        return Ok(Vec::new());
-    };
+    let before = catalog
+        .photo(id)?
+        .context("This photo is no longer in the library")?;
     let changed = match edit {
         PhotoEdit::Words(new) => {
             let kept = before.words();

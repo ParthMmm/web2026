@@ -83,8 +83,8 @@ pub(super) struct Queue {
     processed: usize,
     total: usize,
     summary: ImportSummary,
-    /// A quit waits for the changes to words, tags and albums: the background lane writes those
-    /// and starts nothing else.
+    /// A quit waits for the changes to words, tags and albums: the background lane writes those,
+    /// and no lane starts anything else.
     pub(super) only_edits: bool,
     pub(super) stopped: bool,
 }

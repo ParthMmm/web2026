@@ -76,7 +76,9 @@ impl AlbumEdit {
                 Self::Add { photos: others, .. } | Self::Remove { photos: others, .. },
             ) => holds(photos, others),
             (
-                Self::Move { photo, .. } | Self::MoveTo { photo, .. },
+                // Moving by some places can stop at an end, or start from where the failed
+                // move left the photo, so only a move to a place settles one.
+                Self::MoveTo { photo, .. },
                 Self::Move { photo: other, .. } | Self::MoveTo { photo: other, .. },
             ) => photo == other,
             _ => false,

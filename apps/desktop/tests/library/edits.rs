@@ -176,3 +176,17 @@ fn a_tag_or_album_change_the_catalog_refuses_is_reported() {
     refused(None);
     assert!(!library.is_saving(), "every change has ended");
 }
+
+#[test]
+fn a_save_for_a_photo_that_left_the_library_is_reported() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("library");
+    let (library, gone) = with_photo(temp.path(), &root);
+    let source = temp.path().join("photo.jpg");
+    solid(&source, 80, 40, [90, 30, 10]);
+    import(&library, &[source]);
+    library.keep_words(gone.clone(), titled("Low tide"));
+    let (photo, message) = until_failed(&library);
+    assert_eq!(photo, Some(gone));
+    assert!(message.contains("no longer in the library"), "{message}");
+}

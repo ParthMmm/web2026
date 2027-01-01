@@ -5,9 +5,17 @@ use super::{
     super::{press, settle, text_in},
     Setup, WAIT_STEP, flow, local,
 };
-use crate::{Event, albums::AlbumSync, ui::gallery::Gallery};
+use crate::{
+    DerivativeSize,
+    albums::AlbumSync,
+    ui::gallery::{AlbumName, Destination, Gallery},
+};
 use rune::{QuitReason, QuitResponse, Runtime};
-use std::time::Instant;
+use std::{
+    fs::File,
+    process::{Child, Command},
+    time::Instant,
+};
 
 /// The titles the catalog in `setup` holds, read as the next start would.
 fn stored_titles(setup: &Setup) -> Vec<String> {
@@ -45,21 +53,42 @@ fn says_not_saved(rt: &Runtime<Gallery>) -> bool {
     text_in(rt, "status").contains("Couldn't save the change to")
 }
 
+/// Imports a named pipe, and returns once the background lane reads it. That import runs until
+/// the returned end closes, then fails.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the standard library makes no pipe with a name"
+)]
+fn import_that_waits(rt: &Runtime<Gallery>, setup: &Setup) -> File {
+    let pipe = setup.root.join("pipe.jpg");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    rt.state
+        .backend
+        .library()
+        .unwrap()
+        .import(vec![pipe.clone()]);
+    // Opening the end to write waits for a reader.
+    File::options().write(true).open(pipe).unwrap()
+}
+
+/// Closes the pipe's end in a moment, from another process, as a session's end blocks this one.
+#[allow(clippy::disallowed_methods, reason = "a test can't start a thread")]
+fn close_later(pipe: File) -> Child {
+    Command::new("sleep")
+        .arg("0.3")
+        .stdout(pipe)
+        .spawn()
+        .unwrap()
+}
+
 #[test]
 fn quitting_keeps_a_title_saved_while_a_photo_imports() {
     for reason in [QuitReason::User, QuitReason::SessionEnd] {
         let (mut rt, _api, setup) = local(1);
-        let large = setup.root.join("large.jpg");
-        image::RgbImage::from_fn(5000, 4000, |x, y| image::Rgb([x as u8, y as u8, 90]))
-            .save(&large)
-            .unwrap();
-        let library = rt.state.backend.library().unwrap();
-        library.import(vec![large]);
-        while !matches!(
-            library.recv_timeout(flow::TIMEOUT).unwrap(),
-            Event::ImportProgress { .. }
-        ) {}
+        let import = import_that_waits(&rt, &setup);
         save_title(&mut rt, "Low tide");
+        let mut import = close_later(import);
         rt.request_quit(reason);
         if reason == QuitReason::User {
             until_window(&mut rt, quits);
@@ -67,6 +96,7 @@ fn quitting_keeps_a_title_saved_while_a_photo_imports() {
         assert!(quits(&rt));
         // The process ends here.
         assert_eq!(stored_titles(&setup), ["Low tide"], "{reason:?}");
+        import.wait().unwrap();
     }
 }
 
@@ -160,41 +190,42 @@ fn a_quit_that_waits_starts_no_other_work_until_it_is_called_off() {
         .execute_batch(r#"UPDATE albums SET sync = '{"state":"Failed","reason":"no answer"}'"#)
         .unwrap();
     refuse_titles(&setup);
-    let [large, next] = ["large.jpg", "next.jpg"].map(|name| setup.root.join(name));
-    image::RgbImage::from_fn(5000, 4000, |x, y| image::Rgb([x as u8, y as u8, 90]))
-        .save(&large)
-        .unwrap();
+    let next = setup.root.join("next.jpg");
     flow::photo(&next, 9);
 
+    let import = import_that_waits(&rt, &setup);
     let library = rt.state.backend.library().unwrap();
-    library.import(vec![large]);
-    while !matches!(
-        library.recv_timeout(flow::TIMEOUT).unwrap(),
-        Event::ImportProgress { .. }
-    ) {}
+    let preview = library.derivative_path(&id, DerivativeSize::Desktop);
     library.import(vec![next]);
     library.retry_albums();
-    library.add_tag(id.clone(), "Harbour".into());
+    library.create_album("Coast".into(), Vec::new());
     save_title(&mut rt, "Low tide");
     assert_eq!(rt.request_quit(QuitReason::User), QuitResponse::Defer);
+    let library = rt.state.backend.library().unwrap();
+    library.request_preview(&id);
+    drop(import);
 
     // The window reads nothing here, so it can't know yet that the save failed.
-    until_tagged(&setup, "Harbour");
-    rt.state
-        .backend
-        .library()
-        .unwrap()
-        .add_tag(id, "Night".into());
+    let albums = "SELECT COUNT(*) FROM albums";
+    let deadline = Instant::now() + flow::TIMEOUT;
+    while stored::<i64>(&setup, albums) < 2 {
+        assert!(Instant::now() < deadline, "the album was never kept");
+        std::thread::sleep(WAIT_STEP);
+    }
+    library.add_tag(id, "Night".into());
     until_tagged(&setup, "Night");
     let photos = "SELECT COUNT(*) FROM photos";
     let failed = "SELECT COUNT(*) FROM albums WHERE sync LIKE '%Failed%'";
-    assert_eq!(stored::<i64>(&setup, photos), 2, "the next import ran");
+    assert_eq!(stored::<i64>(&setup, photos), 1, "the next import ran");
     assert_eq!(stored::<i64>(&setup, failed), 1, "the album was retried");
+    let synced = "SELECT COUNT(*) FROM albums WHERE sync LIKE '%Synced%'";
+    assert_eq!(stored::<i64>(&setup, synced), 0, "the new album was sent");
+    assert!(!preview.exists(), "the preview was made");
 
     until_window(&mut rt, says_not_saved);
     assert!(!quits(&rt));
     until_window(&mut rt, |_| {
-        stored::<i64>(&setup, photos) == 3 && stored::<i64>(&setup, failed) == 0
+        stored::<i64>(&setup, photos) == 2 && stored::<i64>(&setup, synced) == 2 && preview.exists()
     });
 }
 
@@ -220,4 +251,75 @@ fn a_tag_kept_after_a_title_that_failed_leaves_the_failure_shown() {
     press(&mut rt, "save-words");
     until_window(&mut rt, |rt| !says_not_saved(rt));
     assert_eq!(stored_titles(&setup), ["Low tide"]);
+}
+
+#[test]
+fn a_drag_that_failed_stays_shown_after_a_step_that_moved_nothing() {
+    let (mut rt, _api, setup) = local(3);
+    let ids: Vec<_> = rt
+        .state
+        .photos
+        .iter()
+        .map(|photo| photo.record.id.clone())
+        .collect();
+    let last = ids[2].clone();
+    let library = rt.state.backend.library().unwrap();
+    library.create_album("Sea".into(), ids.clone());
+    until_window(&mut rt, |rt| !rt.state.albums.records.is_empty());
+    let album = rt.state.albums.records[0].id;
+    rt.update_if(|gallery, _| {
+        let name = AlbumName::from(&gallery.albums.records[0]);
+        gallery.open_destination(Destination::Album(name));
+        gallery.selection.select(last.clone());
+        true
+    });
+    let catalog = rusqlite::Connection::open(setup.root.join("catalog.sqlite")).unwrap();
+    catalog
+        .execute_batch(
+            "CREATE TRIGGER no_order BEFORE UPDATE OF revision ON albums
+                BEGIN SELECT RAISE(ABORT, 'no room'); END",
+        )
+        .unwrap();
+    let saved = |rt: &Runtime<Gallery>| !rt.state.backend.library().unwrap().is_saving();
+    let drag = |rt: &Runtime<Gallery>| {
+        let library = rt.state.backend.library().unwrap();
+        library.move_in_album_to(album, last.clone(), 0);
+    };
+    let step = |rt: &mut Runtime<Gallery>, delta| {
+        rt.update_if(|gallery, _| {
+            gallery.move_focus_in_album(delta);
+            true
+        });
+    };
+    let order = |rt: &Runtime<Gallery>| rt.state.albums.records[0].photos.clone();
+
+    let import = import_that_waits(&rt, &setup);
+    drag(&rt);
+    step(&mut rt, 1);
+    drop(import);
+    until_window(&mut rt, saved);
+    settle(&mut rt);
+    let said = text_in(&rt, "status");
+    assert!(said.contains("Couldn't save the change: no room"), "{said}");
+    assert!(!said.contains("more not saved"), "{said}");
+
+    // A step up that fails is listed too, and asking for it again takes it off.
+    step(&mut rt, -1);
+    until_window(&mut rt, |rt| {
+        text_in(rt, "status").contains("1 more not saved")
+    });
+    catalog.execute_batch("DROP TRIGGER no_order").unwrap();
+    step(&mut rt, -1);
+    until_window(&mut rt, saved);
+    settle(&mut rt);
+    assert_eq!(order(&rt), [&ids[0], &ids[2], &ids[1]].map(Clone::clone));
+    let said = text_in(&rt, "status");
+    assert!(said.contains("Couldn't save the change: no room"), "{said}");
+    assert!(!said.contains("more not saved"), "{said}");
+
+    drag(&rt);
+    until_window(&mut rt, saved);
+    settle(&mut rt);
+    assert_eq!(order(&rt), [&ids[2], &ids[0], &ids[1]].map(Clone::clone));
+    assert!(!text_in(&rt, "status").contains("Couldn't save"));
 }

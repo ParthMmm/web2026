@@ -133,7 +133,9 @@ pub(super) fn run_interactive(shared: &Shared, sender: &EventSender) {
                 if queue.stopped {
                     return;
                 }
-                if let Some(id) = queue.take_preview() {
+                if !queue.only_edits
+                    && let Some(id) = queue.take_preview()
+                {
                     break id;
                 }
                 queue = shared
@@ -550,5 +552,40 @@ mod tests {
                 break;
             }
         }
+    }
+    #[test]
+    fn a_preview_asked_for_stays_queued_while_a_quit_waits() {
+        let temp = tempfile::tempdir().unwrap();
+        let photo = temp.path().join("photo.jpg");
+        image::RgbImage::new(60, 40).save(&photo).unwrap();
+        let library = Library::open(LibraryOptions::new(temp.path().join("library"))).unwrap();
+        let until = |done: &dyn Fn(&Event) -> bool| {
+            while !done(&library.recv_timeout(Duration::from_secs(30)).unwrap()) {}
+        };
+        library.import(vec![photo]);
+        until(&|event| matches!(event, Event::ImportFinished { .. }));
+        let id = library.current_photos().unwrap()[0].id.clone();
+
+        library.only_edits(true);
+        library.request_preview(&id);
+        library.add_tag(id.clone(), "Harbour".into());
+        until(&|event| matches!(event, Event::EditEnded { .. }));
+        {
+            let mut queue = library.shared.queue();
+            assert_eq!(queue.take_preview(), Some(id.clone()));
+            queue.preview_made();
+            queue.ask_preview(id);
+        }
+
+        library.only_edits(false);
+        until(&|event| {
+            matches!(
+                event,
+                Event::Ready {
+                    size: DerivativeSize::Desktop,
+                    ..
+                }
+            )
+        });
     }
 }

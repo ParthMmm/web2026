@@ -506,6 +506,22 @@ fn a_failed_change_stays_in_the_status_bar_until_it_is_saved_or_dismissed() {
         })
     };
     let delete = |album| Edit::Album(AlbumEdit::Delete { album });
+    let step = |delta| {
+        let photo = photo.clone();
+        Edit::Album(AlbumEdit::Move {
+            album: 1,
+            photo,
+            delta,
+        })
+    };
+    let place = |index| {
+        let photo = photo.clone();
+        Edit::Album(AlbumEdit::MoveTo {
+            album: 1,
+            photo,
+            index,
+        })
+    };
     let mut batch = |edits: Vec<(Edit, bool)>| {
         rt.update_if(|gallery, tx| {
             let events = edits
@@ -529,6 +545,9 @@ fn a_failed_change_stays_in_the_status_bar_until_it_is_saved_or_dismissed() {
         (add(1, &photo), add(1, &other), add(1, &photo)),
         (add(1, &photo), delete(2), delete(1)),
         (create("Sea"), create("Coast"), create("sea")),
+        // A step may stop at an end, so it says nothing about the move that failed.
+        (place(0), step(1), place(0)),
+        (step(1), step(1), place(2)),
     ] {
         let what = format!("{failed:?}");
         assert!(batch(vec![(failed, false), (unrelated, true)]), "{what}");
