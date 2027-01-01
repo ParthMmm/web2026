@@ -161,6 +161,17 @@ export const photosScenarios: readonly PhotosScenario[] = [
           .map((kind) => `photos/${photoId}/${kind}-${manifest[kind].sha256}`)
           .toSorted()
       );
+
+      // Bytes that were removed come back under a new key, which publish reads.
+      yield* photos.begin(rerendered.manifest);
+      yield* upload(photoId, rerendered.bodies, ["w480"]);
+      yield* photos.finalize(photoId);
+      deepStrictEqual(yield* blobs.list(`photos/${photoId}/w480-`), [
+        `photos/${photoId}/w480-${rerendered.manifest.w480.sha256}-r1`,
+      ]);
+      const publishing = yield* Publishing;
+      yield* publishing.publish(photoId, {});
+      yield* publishing.unpublish(photoId);
     }),
   },
   {

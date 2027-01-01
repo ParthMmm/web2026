@@ -36,8 +36,13 @@ import type {
   StorageUnavailable,
   VariantKind,
 } from "./domain.ts";
-import { finalKey, finalPrefix, stagingKey } from "./internal/keys.ts";
-import { makeLedger, sameManifest } from "./internal/ledger.ts";
+import {
+  finalKey,
+  finalPrefix,
+  isFinalKeyOf,
+  stagingKey,
+} from "./internal/keys.ts";
+import { makeLedger } from "./internal/ledger.ts";
 import type { Stored, Uploading } from "./internal/ledger.ts";
 import { storage, toUnavailable } from "./internal/storage.ts";
 import { settledView } from "./internal/views.ts";
@@ -216,7 +221,7 @@ export class Photos extends Context.Service<
             return { _tag: "Staged", key: staged, kind } as const;
           }
 
-          const final = finalKey(stored.photoId, kind, facts.sha256);
+          const final = finalKey(stored, kind);
 
           if (yield* blobs.holds(final, facts)) {
             return { _tag: "Final", key: final, kind } as const;
@@ -313,15 +318,7 @@ export class Photos extends Context.Service<
       const promote = (stored: Uploading, at: Location) =>
         at._tag === "Staged"
           ? blobs
-              .copy(
-                at.key,
-                finalKey(
-                  stored.photoId,
-                  at.kind,
-                  stored.manifest[at.kind].sha256
-                ),
-                stored.manifest[at.kind]
-              )
+              .copy(at.key, finalKey(stored, at.kind), stored.manifest[at.kind])
               .pipe(
                 Effect.as<readonly Problem[]>([]),
                 Effect.catchTags({
@@ -424,7 +421,7 @@ export class Photos extends Context.Service<
           const facts = stored.manifest.original;
 
           const signed = yield* uploadUrls
-            .signPut(finalKey(photoId, "original", facts.sha256), facts)
+            .signPut(finalKey(stored, "original"), facts)
             .pipe(storage);
 
           return {
@@ -436,30 +433,30 @@ export class Photos extends Context.Service<
         }
       );
 
-      // A reopened draft leaves the objects of its earlier manifest under its final prefix. The row
-      // is read after the list: a newer manifest's objects may be listed, and are not ours to remove.
-      const removeSuperseded = ({
-        manifest,
-        photoId,
-      }: Exclude<Stored, Uploading>) =>
+      // A reopened draft leaves the objects of its earlier manifest under its final prefix. A newer
+      // manifest can name any of them again before the remove runs, so the ledger records them first
+      // and only while this manifest is current; `finalKey` never names a recorded key again.
+      const removeSuperseded = (stored: Exclude<Stored, Uploading>) =>
         Effect.gen(function* removeSupersededObjects() {
-          const keys = yield* blobs.list(finalPrefix(photoId));
-          const now = yield* ledger.find(photoId);
+          const { manifest, photoId, removedKeys } = stored;
 
-          if (
-            Option.isNone(now) ||
-            !sameManifest(now.value.manifest, manifest)
-          ) {
+          const superseded = (yield* blobs.list(finalPrefix(photoId))).filter(
+            (key) =>
+              removedKeys.includes(key) ||
+              !variantKinds.some((kind) => isFinalKeyOf(stored, kind, key))
+          );
+
+          if (superseded.length === 0) {
             return;
           }
 
-          const current = new Set(
-            variantKinds.map((kind) =>
-              finalKey(photoId, kind, manifest[kind].sha256)
-            )
+          const recorded = yield* ledger.recordRemovedObjects(
+            photoId,
+            manifest,
+            superseded
           );
 
-          yield* blobs.remove(keys.filter((key) => !current.has(key)));
+          yield* blobs.remove(superseded.filter((key) => recorded.has(key)));
         }).pipe(
           Effect.catchTag(
             ["BlobUnavailable", "LedgerUnavailable"],
@@ -508,7 +505,12 @@ export class Photos extends Context.Service<
         const now = yield* Clock.currentTimeMillis;
 
         const draft = yield* ledger
-          .markFinal(photoId, stored.manifest, now)
+          .markFinal(
+            photoId,
+            stored.manifest,
+            variantKinds.map((kind) => finalKey(stored, kind)),
+            now
+          )
           .pipe(
             Effect.catchTag("LedgerManifestConflict", () =>
               Effect.fail(new PhotoManifestConflict({ photoId }))

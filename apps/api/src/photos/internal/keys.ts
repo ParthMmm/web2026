@@ -1,6 +1,7 @@
 import { BlobKey } from "../blobs.ts";
 import type {
   DerivativeKind,
+  Manifest,
   PhotoId,
   Sha256,
   VariantKind,
@@ -16,11 +17,35 @@ export const stagingKey = (
   sha256: Sha256
 ): BlobKey => BlobKey.make(`${STAGING_PREFIX}${photoId}/${kind}-${sha256}`);
 
-export const finalKey = (
-  photoId: PhotoId,
+interface FinalObjects {
+  readonly photoId: PhotoId;
+  readonly manifest: Manifest;
+  readonly removedKeys: readonly string[];
+}
+
+const firstFinalKey = (
+  { manifest, photoId }: Omit<FinalObjects, "removedKeys">,
+  kind: VariantKind
+) => `${FINAL_PREFIX}${photoId}/${kind}-${manifest[kind].sha256}`;
+
+/** Where the photo's `kind` lives: the first revision of its key that was never recorded for removal. */
+export const finalKey = (stored: FinalObjects, kind: VariantKind): BlobKey => {
+  const first = firstFinalKey(stored, kind);
+  let key = first;
+
+  for (let revision = 1; stored.removedKeys.includes(key); revision += 1) {
+    key = `${first}-r${revision}`;
+  }
+
+  return BlobKey.make(key);
+};
+
+/** Whether `key` holds `kind` of this manifest, in any revision. */
+export const isFinalKeyOf = (
+  stored: Omit<FinalObjects, "removedKeys">,
   kind: VariantKind,
-  sha256: Sha256
-): BlobKey => BlobKey.make(`${FINAL_PREFIX}${photoId}/${kind}-${sha256}`);
+  key: BlobKey
+): boolean => key.startsWith(firstFinalKey(stored, kind));
 
 /** Every final object of one photo, whichever manifest it was promoted for. */
 export const finalPrefix = (photoId: PhotoId): string =>
