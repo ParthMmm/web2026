@@ -47,8 +47,8 @@ export interface TagLedger {
     photoId: PhotoId
   ) => Effect.Effect<readonly Tag[], LedgerUnavailable>;
   /**
-   * Makes the photo carry exactly `tagIds`. Two statements, removals first; running it again
-   * finishes a call that stopped between them.
+   * Makes the photo carry exactly `tagIds`. One batch, which D1 runs as a transaction, so
+   * overlapping calls leave one whole list.
    */
   readonly set: (
     photoId: PhotoId,
@@ -143,11 +143,9 @@ export const makeTagLedger: Effect.Effect<
     selectOfPhoto(photoId).pipe(attempt("tags.ofPhoto"));
 
   const set: TagLedger["set"] = (photoId, tagIds) =>
-    removeOthers(photoId, tagIds).pipe(
-      Effect.andThen(addMissing(photoId, tagIds)),
-      Effect.asVoid,
-      attempt("tags.set")
-    );
+    sql
+      .batch([removeOthers(photoId, tagIds), addMissing(photoId, tagIds)])
+      .pipe(Effect.asVoid, attempt("tags.set"));
 
   const remove: TagLedger["remove"] = (photoId, tagId) =>
     sql`DELETE FROM photo_tag WHERE photo_id = ${photoId} AND tag_id = ${tagId}`.pipe(

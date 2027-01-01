@@ -111,7 +111,7 @@ const isPublished = (stored: Stored): stored is Published =>
 
 const isDraft = (stored: Stored): stored is Draft => stored._tag === "Draft";
 
-const sameManifest = Schema.toEquivalence(Manifest);
+export const sameManifest = Schema.toEquivalence(Manifest);
 
 const attempt =
   (operation: string) =>

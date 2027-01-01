@@ -37,7 +37,7 @@ import type {
   VariantKind,
 } from "./domain.ts";
 import { finalKey, finalPrefix, stagingKey } from "./internal/keys.ts";
-import { makeLedger } from "./internal/ledger.ts";
+import { makeLedger, sameManifest } from "./internal/ledger.ts";
 import type { Stored, Uploading } from "./internal/ledger.ts";
 import { storage, toUnavailable } from "./internal/storage.ts";
 import { settledView } from "./internal/views.ts";
@@ -436,26 +436,38 @@ export class Photos extends Context.Service<
         }
       );
 
-      // A reopened draft leaves the objects of its earlier manifest under its final prefix.
+      // A reopened draft leaves the objects of its earlier manifest under its final prefix. The row
+      // is read after the list: a newer manifest's objects may be listed, and are not ours to remove.
       const removeSuperseded = ({
         manifest,
         photoId,
       }: Exclude<Stored, Uploading>) =>
-        blobs.list(finalPrefix(photoId)).pipe(
-          Effect.flatMap((keys) => {
-            const current = new Set(
-              variantKinds.map((kind) =>
-                finalKey(photoId, kind, manifest[kind].sha256)
-              )
-            );
+        Effect.gen(function* removeSupersededObjects() {
+          const keys = yield* blobs.list(finalPrefix(photoId));
+          const now = yield* ledger.find(photoId);
 
-            return blobs.remove(keys.filter((key) => !current.has(key)));
-          }),
-          Effect.catchTag("BlobUnavailable", ({ cause, operation }) =>
-            Effect.logWarning(
-              "superseded cleanup skipped; the next finalize retries it",
-              { cause, operation }
+          if (
+            Option.isNone(now) ||
+            !sameManifest(now.value.manifest, manifest)
+          ) {
+            return;
+          }
+
+          const current = new Set(
+            variantKinds.map((kind) =>
+              finalKey(photoId, kind, manifest[kind].sha256)
             )
+          );
+
+          yield* blobs.remove(keys.filter((key) => !current.has(key)));
+        }).pipe(
+          Effect.catchTag(
+            ["BlobUnavailable", "LedgerUnavailable"],
+            ({ cause, operation }) =>
+              Effect.logWarning(
+                "superseded cleanup skipped; the next finalize retries it",
+                { cause, operation }
+              )
           )
         );
 
