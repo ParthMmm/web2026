@@ -5,6 +5,7 @@ import { SEO } from "astro-seo";
 
 import Footer from "../components/Footer.astro";
 import Masthead from "../components/Masthead.astro";
+import VisitCount from "../components/VisitCount.astro";
 import { ogImageAlt, ogImagePath } from "../data/og";
 
 interface Props {
@@ -87,11 +88,6 @@ const shareTags = () => {
         ],
       }}
     />
-    <script>
-      import { startCounting } from "../lib/count/count";
-
-      startCounting();
-    </script>
   </head>
   <body>
     <a href="#main" class="skip">
@@ -99,7 +95,7 @@ const shareTags = () => {
     </a>
     <div class="page">
       <Masthead />
-      <p id="count-answer" role="status" />
+      <VisitCount />
       <main id="main">
         <slot />
       </main>
@@ -124,17 +120,6 @@ const shareTags = () => {
     font-family: var(--font-sans);
     font-size: 1rem;
     line-height: 1.6;
-  }
-
-  /* The answer to /?count=no and /?count=yes. Empty on every other visit. */
-  #count-answer {
-    margin: 0;
-    font-size: 0.9375rem;
-    color: var(--color-ink-1);
-  }
-
-  #count-answer:not(:empty) {
-    padding-block-start: 1.25rem;
   }
 
   .skip {

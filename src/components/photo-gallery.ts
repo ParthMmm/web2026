@@ -7,7 +7,6 @@
    URL as `?tag=<id>`. An album link shows that album's photos in the
    owner's order, named in the URL as `?album=<id>`, with a link back. */
 
-import { count as countVisit } from "../lib/count/count";
 import type { Photo } from "../lib/gallery";
 import {
   altText,
@@ -347,7 +346,7 @@ export const mountGallery = (root: HTMLElement): void => {
 
     if (!viewer.open) {
       viewer.showModal();
-      countVisit("photo_opened");
+      window.visits?.push(["photo_opened"]);
     }
   };
 
@@ -537,7 +536,7 @@ export const mountGallery = (root: HTMLElement): void => {
     }
 
     if (chosen !== "all" && !isAlbumList(chosen)) {
-      countVisit("photo_tag_chosen");
+      window.visits?.push(["photo_tag_chosen"]);
     }
 
     list = chosen;

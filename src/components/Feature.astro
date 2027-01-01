@@ -27,13 +27,7 @@ const { title, description, url, stack, tone, site } = Astro.props;
     <p class="stack">
       {stack}
       {site && (
-        <a
-          class="site"
-          href={site}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-project={url.split("/")[2]}
-        >
+        <a class="site" href={site} target="_blank" rel="noopener noreferrer">
           {siteLabel(site)}
         </a>
       )}

@@ -8,12 +8,9 @@ interface Props {
   /** Live site or repository, when the thing itself is reachable. */
   url?: string | undefined;
   urlLabel?: string | undefined;
-  /** The project `url` belongs to, for the visit count. */
-  project?: string | undefined;
 }
 
-const { section, sectionUrl, title, description, url, urlLabel, project } =
-  Astro.props;
+const { section, sectionUrl, title, description, url, urlLabel } = Astro.props;
 ---
 
 <article>
@@ -29,12 +26,7 @@ const { section, sectionUrl, title, description, url, urlLabel, project } =
       {description && <p class="description">{description}</p>}
       {url && (
         <p class="visit">
-          <a
-            href={url}
-            rel="noopener noreferrer"
-            target="_blank"
-            data-project={project}
-          >
+          <a href={url} rel="noopener noreferrer" target="_blank">
             {urlLabel ?? "Visit site"}
           </a>
         </p>

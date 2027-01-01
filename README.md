@@ -27,6 +27,8 @@ bun run typecheck  # the site, its .astro files, the tests and the now-playing W
 bun run test       # builds the site and checks what it ships; runs the now-playing Worker tests
 ```
 
+`bun run test` needs Google Chrome, because the visit count is tested in a real browser.
+
 [`check.yml`](.github/workflows/check.yml) runs all three on every pull request and push. Two more workflows run when their paths change: [`api-contract.yml`](.github/workflows/api-contract.yml) checks `apps/api`, and [`desktop.yml`](.github/workflows/desktop.yml) runs `apps/desktop/scripts/check`.
 
 `tools/astro-check` holds the `.astro` checker and its own TypeScript 5, because `@astrojs/check` cannot use TypeScript 7 yet.

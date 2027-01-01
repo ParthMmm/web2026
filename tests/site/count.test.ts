@@ -14,6 +14,7 @@ const SITE = "https://www.parthm.dev";
 const EVENTS = "https://events.parthm.me/";
 const GALLERY = path.join(import.meta.dir, "../fixtures/gallery/public");
 const SDK_FILE = /\/_astro\/sdk\.[^/]*\.js$/u;
+const COUNT_FILE = /\/_astro\/(?:VisitCount|count|sdk)/u;
 const TIMEOUT = 60_000;
 
 /** What each page knows and may never send. */
@@ -62,8 +63,12 @@ beforeAll(async () => {
   builtSite(FIXTURE_GALLERY_URL);
   builtSite(FIXTURE_GALLERY_URL, true);
   const executablePath = Bun.which("google-chrome");
+  /* A request that gets past the routes in `open` finds no address. */
+  const args = ["--host-resolver-rules=MAP * ~NOTFOUND"];
   browser = await chromium.launch(
-    executablePath === null ? { channel: "chrome" } : { executablePath }
+    executablePath === null
+      ? { args, channel: "chrome" }
+      : { args, executablePath }
   );
 }, 240_000);
 
@@ -86,7 +91,8 @@ interface Opened extends AsyncDisposable {
   page: Page;
   /** The body of each request to the events server, unzipped. */
   sent: string[];
-  sdkFiles: string[];
+  /** The path of each script file the page asked for. */
+  scripts: string[];
   errors: string[];
 }
 
@@ -106,7 +112,8 @@ const open = async ({
   });
 
   const sent: string[] = [];
-  const sdkFiles: string[] = [];
+  const scripts: string[] = [];
+  const held: Route[] = [];
   const errors: string[] = [];
 
   const answerEvents = async (route: Route) => {
@@ -116,7 +123,9 @@ const open = async ({
 
     if (answer === "blocked") {
       await route.abort();
-    } else if (answer !== "hanging") {
+    } else if (answer === "hanging") {
+      held.push(route);
+    } else {
       await route.fulfill({
         headers: { "access-control-allow-origin": "*" },
         json: {},
@@ -134,7 +143,6 @@ const open = async ({
     if (!(await Bun.file(file).exists())) {
       await route.fulfill({ path: path.join(dir, "404.html"), status: 404 });
     } else if (SDK_FILE.test(pathname)) {
-      sdkFiles.push(pathname);
       const code = await Bun.file(file).text();
       await route.fulfill({
         body: filtered
@@ -171,17 +179,28 @@ const open = async ({
 
   const page = await context.newPage();
   await page.clock.install();
+  page.on("request", (request) => {
+    if (request.resourceType() === "script") {
+      scripts.push(new URL(request.url()).pathname);
+    }
+  });
   page.on("pageerror", (error) => errors.push(error.message));
 
   return {
     [Symbol.asyncDispose]: async () => {
-      await context.unrouteAll({ behavior: "ignoreErrors" });
+      /* The routes stay until the context is gone: without them a held
+         request would go on to the network. */
+      await Promise.allSettled(
+        held.map(async (route) => {
+          await route.abort();
+        })
+      );
       await context.close();
     },
     context,
     errors,
     page,
-    sdkFiles,
+    scripts,
     sent,
   };
 };
@@ -207,13 +226,6 @@ const untilSent = async ({ page, sent }: Opened, ...parts: string[]) => {
   return sent.join("\n");
 };
 
-/** Waits until a page that should load no SDK had the time to ask for it. */
-const letTimePass = async (page: Page) => {
-  await page.waitForLoadState("networkidle");
-  await page.clock.runFor(30_000);
-  await page.waitForLoadState("networkidle");
-};
-
 const visitPlanted = async (visit: Opened, address: string) => {
   await visit.page.goto(`${SITE}${address}`, {
     referer: "https://mail.example/?to=nina",
@@ -236,13 +248,18 @@ test(
     await using visit = await open({ before: [PLANT_TITLE] });
     await visitPlanted(visit, `/projects/mote/?${QUERY}`);
     await visit.page.getByRole("link", { name: "Visit motehall.com" }).click();
+    await visit.page
+      .getByRole("link", { exact: true, name: "motehall.com" })
+      .click({ modifiers: ["ControlOrMeta"] });
     await visit.page.getByRole("link", { exact: true, name: "GitHub" }).click();
 
     const bytes = await untilSent(visit, '"project":"mote"', '"link":"github"');
 
     expect(bytes).toContain('"$pathname":"/projects/:page"');
     expect(times(bytes, "$pageview")).toBe(1);
-    expect(times(bytes, "project_site_opened")).toBe(1);
+    /* One for the button and one for the link in the text. */
+    expect(times(bytes, "project_site_opened")).toBe(2);
+    expect(bytes.split('"project":"mote"')).toHaveLength(3);
     expect(times(bytes, "elsewhere_opened")).toBe(1);
     expect(SECRETS.filter((secret) => bytes.includes(secret))).toEqual([]);
     expect(await visit.page.evaluate(STORED)).toEqual(NOTHING);
@@ -293,6 +310,8 @@ test(
   TIMEOUT
 );
 
+/* /work/ has no script file of its own, so any is the visit count's. `goto`
+   ends at the load event, and the count's first file is asked for before it. */
 test.each<[string, Visit]>([
   ["switched off", { counting: false }],
   ["with Global Privacy Control", { before: [PRIVACY_CONTROL] }],
@@ -303,17 +322,19 @@ test.each<[string, Visit]>([
   async (_name, options) => {
     await using visit = await open(options);
     const { page } = visit;
-    const host = options.host ?? SITE;
-    await page.goto(`${host}/`);
-    await letTimePass(page);
+    const address = `${options.host ?? SITE}/work/`;
+    await page.goto(address);
     expect(await page.evaluate(STORED)).toEqual(NOTHING);
 
-    await page.goto(`${host}/?count=no`);
+    await page.goto(`${address}?count=no`);
     await page.getByText("Done. This browser is not counted.").waitFor();
-    await letTimePass(page);
     expect(await page.evaluate(STORED)).toEqual(ONLY_THE_MARK);
+
+    await page.goto(`${address}?count=yes`);
+    await page.getByText("Done. This browser may be counted again.").waitFor();
+    expect(await page.evaluate(STORED)).toEqual(NOTHING);
     expect(await visit.context.cookies()).toEqual([]);
-    expect([...visit.sdkFiles, ...visit.sent]).toEqual([]);
+    expect([...visit.scripts, ...visit.sent]).toEqual([]);
   },
   TIMEOUT
 );
@@ -323,16 +344,16 @@ test(
   async () => {
     await using visit = await open();
     const { page } = visit;
-    await page.goto(`${SITE}/?count=no`);
+    await page.goto(`${SITE}/work/?count=no`);
     await page.getByText("Done. This browser is not counted.").waitFor();
-    await page.goto(`${SITE}/`);
-    await letTimePass(page);
-    expect([...visit.sdkFiles, ...visit.sent]).toEqual([]);
+    await page.goto(`${SITE}/work/`);
+    expect([...visit.scripts, ...visit.sent]).toEqual([]);
     expect(await page.evaluate(STORED)).toEqual(ONLY_THE_MARK);
 
-    await page.goto(`${SITE}/?count=yes`);
+    await page.goto(`${SITE}/work/?count=yes`);
     await page.getByText("Done. This browser may be counted again.").waitFor();
     await untilSent(visit, "$pageview");
+    expect(visit.scripts.some((file) => SDK_FILE.test(file))).toBe(true);
     expect(await page.evaluate(STORED)).toEqual(NOTHING);
   },
   TIMEOUT
@@ -367,14 +388,16 @@ test(
   "with storage blocked, the link says so, the page works and nothing is counted",
   async () => {
     await using visit = await open({ before: [BLOCK_STORAGE] });
-    await visit.page.goto(`${SITE}/?count=no`);
+    await visit.page.goto(`${SITE}/work/?count=no`);
     await visit.page.getByText(/^That did not work\./u).waitFor();
     await visit.page.getByRole("link", { name: "Photos" }).click();
     await visit.page.locator(".photo-tile").first().click();
     await visit.page.getByText(/^1 of \d+$/u).waitFor();
-    await letTimePass(visit.page);
 
-    expect([...visit.sdkFiles, ...visit.sent, ...visit.errors]).toEqual([]);
+    /* The gallery loads its own scripts, and none of the visit count's. */
+    expect(visit.scripts.length).toBeGreaterThan(0);
+    expect(visit.scripts.filter((file) => COUNT_FILE.test(file))).toEqual([]);
+    expect([...visit.sent, ...visit.errors]).toEqual([]);
   },
   TIMEOUT
 );

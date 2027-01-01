@@ -2,7 +2,7 @@
    switch stays a constant in the source, so no setting can turn it on. */
 import config from "../../astro.config.mjs";
 
-const OFF = "const COUNTING = false;";
+const OFF = "export const COUNTING = false;";
 
 export default {
   ...config,
@@ -25,7 +25,7 @@ export default {
             throw new Error(`count.ts has no line "${OFF}" to switch on.`);
           }
 
-          return code.replace(OFF, "const COUNTING = true;");
+          return code.replace(OFF, "export const COUNTING = true;");
         },
       },
     ],

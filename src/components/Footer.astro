@@ -11,12 +11,7 @@ import { elsewhere } from "../data/site";
     <ul class="flow links">
       {elsewhere.map((link) => (
         <li>
-          <a
-            href={link.url}
-            rel="noopener noreferrer"
-            target="_blank"
-            data-elsewhere={link.counted}
-          >
+          <a href={link.url} rel="noopener noreferrer" target="_blank">
             {link.title}
           </a>
         </li>
