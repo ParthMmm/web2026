@@ -4,6 +4,7 @@ import { Effect, Option, Schema } from "effect";
 import type { DateTime } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
+import type { BlobKey } from "../blobs.ts";
 import { Manifest, PhotoDetails, PhotoId } from "../domain.ts";
 
 export class LedgerUnavailable extends Schema.TaggedError<
@@ -19,24 +20,25 @@ export class LedgerManifestConflict extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("LedgerManifestConflict", { photoId: PhotoId }) {}
 
-export interface Uploading {
-  readonly _tag: "Uploading";
+interface Row {
   readonly photoId: PhotoId;
   readonly manifest: Manifest;
+  /** The photo's final object keys that a finalize recorded for removal. */
+  readonly removedKeys: readonly string[];
 }
 
-export interface Draft {
+export interface Uploading extends Row {
+  readonly _tag: "Uploading";
+}
+
+export interface Draft extends Row {
   readonly _tag: "Draft";
-  readonly photoId: PhotoId;
-  readonly manifest: Manifest;
   readonly finalizedAt: DateTime.Utc;
 }
 
 /** Published and Unpublishing rows carry the same facts; only the tag differs. */
-export interface Public {
+export interface Public extends Row {
   readonly _tag: "Published" | "Unpublishing";
-  readonly photoId: PhotoId;
-  readonly manifest: Manifest;
   readonly finalizedAt: DateTime.Utc;
   readonly publishedAt: DateTime.Utc;
   readonly details: PhotoDetails;
@@ -59,11 +61,23 @@ const PhotoRow = Schema.Struct({
   photoId: PhotoId,
   publication: Schema.NullOr(Schema.Literals(["Published", "Unpublishing"])),
   publishedAt: Schema.NullOr(Schema.DateTimeUtcFromMillis),
+  removedKeys: Schema.fromJsonString(Schema.Array(Schema.String)),
 });
 
 const Write = Schema.Struct({
   manifest: Schema.fromJsonString(Manifest),
   nowMillis: Schema.Int,
+  photoId: PhotoId,
+});
+
+const MarkFinal = Schema.Struct({
+  ...Write.fields,
+  keys: Schema.fromJsonString(Schema.Array(Schema.String)),
+});
+
+const RemoveObjects = Schema.Struct({
+  keys: Schema.fromJsonString(Schema.Array(Schema.String)),
+  manifest: Schema.fromJsonString(Manifest),
   photoId: PhotoId,
 });
 
@@ -87,13 +101,14 @@ const toStored = ({
   photoId,
   publication,
   publishedAt,
+  removedKeys,
 }: typeof PhotoRow.Type): Stored => {
   if (finalizedAt === null) {
-    return { _tag: "Uploading", manifest, photoId };
+    return { _tag: "Uploading", manifest, photoId, removedKeys };
   }
 
   if (publication === null || publishedAt === null || details === null) {
-    return { _tag: "Draft", finalizedAt, manifest, photoId };
+    return { _tag: "Draft", finalizedAt, manifest, photoId, removedKeys };
   }
 
   return {
@@ -103,6 +118,7 @@ const toStored = ({
     manifest,
     photoId,
     publishedAt,
+    removedKeys,
   };
 };
 
@@ -136,9 +152,14 @@ export interface Ledger {
     manifest: Manifest,
     nowMillis: number
   ) => Effect.Effect<Stored, LedgerManifestConflict | LedgerUnavailable>;
+  /**
+   * Marks the photo a draft of exactly `verified`, whose objects are at `keys`. A conflict when
+   * the row holds another manifest, or when one of `keys` was recorded for removal since.
+   */
   readonly markFinal: (
     photoId: PhotoId,
     verified: Manifest,
+    keys: readonly BlobKey[],
     nowMillis: number
   ) => Effect.Effect<Draft, LedgerManifestConflict | LedgerUnavailable>;
   /**
@@ -160,6 +181,16 @@ export interface Ledger {
   readonly markPrivate: (
     photoId: PhotoId
   ) => Effect.Effect<Option.Option<Draft>, LedgerUnavailable>;
+  /**
+   * Records final object `keys` for removal only while the photo holds `manifest`, in one
+   * statement. Answers every key in `keys` when it did, and none when the manifest had changed.
+   * Only an answered key is safe to remove.
+   */
+  readonly recordRemovedObjects: (
+    photoId: PhotoId,
+    manifest: Manifest,
+    keys: readonly BlobKey[]
+  ) => Effect.Effect<ReadonlySet<string>, LedgerUnavailable>;
   readonly published: Effect.Effect<readonly Published[], LedgerUnavailable>;
   /** Rises with every change to the Published list or its details. */
   readonly galleryVersion: Effect.Effect<number, LedgerUnavailable>;
@@ -183,7 +214,8 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
     const sql = yield* SqlClient.SqlClient;
 
     const columns = sql.unsafe(
-      "photo_id AS photoId, manifest, finalized_at AS finalizedAt, publication, published_at AS publishedAt, details"
+      `photo_id AS photoId, manifest, finalized_at AS finalizedAt, publication, published_at AS publishedAt, details,
+      (SELECT json_group_array(r.key) FROM photo_removed_object r WHERE r.photo_id = photo.photo_id) AS removedKeys`
     );
 
     const select = SqlSchema.findOneOption({
@@ -228,11 +260,15 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
     });
 
     const compareAndMark = SqlSchema.findOneOption({
-      Request: Write,
+      Request: MarkFinal,
       Result: PhotoRow,
-      execute: ({ manifest, nowMillis, photoId }) => sql`
+      execute: ({ keys, manifest, nowMillis, photoId }) => sql`
         UPDATE photo SET finalized_at = ${nowMillis}
         WHERE photo_id = ${photoId} AND finalized_at IS NULL AND manifest = ${manifest}
+        AND NOT EXISTS (
+          SELECT 1 FROM photo_removed_object
+          WHERE photo_id = ${photoId} AND key IN (SELECT value FROM json_each(${keys}))
+        )
         RETURNING ${columns}`,
     });
 
@@ -242,11 +278,11 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
       execute: () => sql`SELECT version FROM gallery WHERE id = 1`,
     });
 
-    const PageKey = Schema.Struct({ key: Schema.String });
+    const RemovedKey = Schema.Struct({ key: Schema.String });
 
     const selectRemovedPages = SqlSchema.findAll({
       Request: Schema.fromJsonString(Schema.Array(Schema.String)),
-      Result: PageKey,
+      Result: RemovedKey,
       execute: (keys) => sql`
         SELECT key FROM gallery_removed_page
         WHERE key IN (SELECT value FROM json_each(${keys}))`,
@@ -258,12 +294,24 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
         keys: Schema.fromJsonString(Schema.Array(Schema.String)),
         version: Schema.Int,
       }),
-      Result: PageKey,
+      Result: RemovedKey,
       execute: ({ keys, version }) => sql`
         INSERT INTO gallery_removed_page (key)
         SELECT value FROM json_each(${keys})
         WHERE (SELECT version FROM gallery WHERE id = 1) = ${version}
         ON CONFLICT (key) DO UPDATE SET key = excluded.key
+        RETURNING key`,
+    });
+
+    // The upsert answers keys recorded before too, so a remove that failed after its record is retried.
+    const insertRemovedObjects = SqlSchema.findAll({
+      Request: RemoveObjects,
+      Result: RemovedKey,
+      execute: ({ keys, manifest, photoId }) => sql`
+        INSERT INTO photo_removed_object (photo_id, key)
+        SELECT ${photoId}, value FROM json_each(${keys})
+        WHERE EXISTS (SELECT 1 FROM photo WHERE photo_id = ${photoId} AND manifest = ${manifest})
+        ON CONFLICT (photo_id, key) DO UPDATE SET key = excluded.key
         RETURNING key`,
     });
 
@@ -318,9 +366,15 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
         return stored;
       });
 
-    const markFinal: Ledger["markFinal"] = (photoId, verified, nowMillis) =>
+    const markFinal: Ledger["markFinal"] = (
+      photoId,
+      verified,
+      keys,
+      nowMillis
+    ) =>
       Effect.gen(function* markPhotoFinal() {
         const marked = yield* compareAndMark({
+          keys,
           manifest: verified,
           nowMillis,
           photoId,
@@ -378,12 +432,22 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
       Effect.map(({ version }) => version)
     );
 
-    const keySet = (rows: readonly (typeof PageKey.Type)[]) =>
+    const keySet = (rows: readonly (typeof RemovedKey.Type)[]) =>
       new Set(rows.map((row) => row.key));
 
     const removedPages: Ledger["removedPages"] = (keys) =>
       selectRemovedPages(keys).pipe(
         attempt("ledger.removedPages"),
+        Effect.map(keySet)
+      );
+
+    const recordRemovedObjects: Ledger["recordRemovedObjects"] = (
+      photoId,
+      manifest,
+      keys
+    ) =>
+      insertRemovedObjects({ keys, manifest, photoId }).pipe(
+        attempt("ledger.recordRemovedObjects"),
         Effect.map(keySet)
       );
 
@@ -403,6 +467,7 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
       markUnpublishing,
       page,
       published,
+      recordRemovedObjects,
       recordRemovedPages,
       removedPages,
     };

@@ -6,7 +6,6 @@ import { Blobs, BlobUnavailable, PublicBlobs } from "./blobs.ts";
 import { derivativeKinds, PhotoNotDraft, PhotoNotFound } from "./domain.ts";
 import type {
   DraftView,
-  Manifest,
   PhotoDetails,
   PhotoId,
   PublishedView,
@@ -15,14 +14,14 @@ import type {
 import { makeGalleryWriter } from "./internal/gallery-writer.ts";
 import { finalKey, publicKey, publicPrefix } from "./internal/keys.ts";
 import { makeLedger } from "./internal/ledger.ts";
-import type { Published } from "./internal/ledger.ts";
+import type { Published, Stored, Uploading } from "./internal/ledger.ts";
 import { storage } from "./internal/storage.ts";
 import { draftView, publishedView } from "./internal/views.ts";
 
 /**
  * Publishing moves a draft's three verified derivatives into the public
- * bucket and lists them in the gallery. D1 has no transactions and
- * neither bucket shares one with it, so each call orders its steps so that a
+ * bucket and lists them in the gallery. D1 has no explicit
+ * transactions and neither bucket shares one with it, so each call orders its steps so that a
  * visitor never sees a photo whose copies are missing, and so that running
  * the same call again finishes whatever an earlier call left undone. Every
  * call derives the gallery from D1 again (`makeGalleryWriter`).
@@ -80,20 +79,18 @@ export class Publishing extends Context.Service<
       });
 
       // Each copy is verified against the manifest's hash again on the way in; the original is never copied.
-      const copyDerivatives = (photoId: PhotoId, manifest: Manifest) =>
+      const copyDerivatives = (stored: Exclude<Stored, Uploading>) =>
         Effect.forEach(
           derivativeKinds,
           Effect.fnUntraced(function* copyDerivative(kind) {
-            const facts = manifest[kind];
-            const target = publicKey(photoId, kind, facts.sha256);
+            const facts = stored.manifest[kind];
+            const target = publicKey(stored.photoId, kind, facts.sha256);
 
             if (yield* publicBlobs.holds(target, facts)) {
               return yield* Effect.void;
             }
 
-            const source = yield* privateBlobs.read(
-              finalKey(photoId, kind, facts.sha256)
-            );
+            const source = yield* privateBlobs.read(finalKey(stored, kind));
 
             if (source === null) {
               return yield* new BlobUnavailable({
@@ -132,11 +129,11 @@ export class Publishing extends Context.Service<
 
       // An unpublish can delete the copies before publish marks the row, or finish after the mark and before these copies land; leave the bucket as the row is now.
       const keepCopiesWhilePublished = (
-        photoId: PhotoId,
-        manifest: Manifest
+        published: Published
       ): Effect.Effect<void, StorageUnavailable> =>
         Effect.gen(function* keepPublicCopies() {
-          yield* copyDerivatives(photoId, manifest).pipe(storage);
+          const { photoId } = published;
+          yield* copyDerivatives(published).pipe(storage);
 
           if (Option.isSome(yield* publishedRow(photoId))) {
             return yield* Effect.void;
@@ -147,10 +144,7 @@ export class Publishing extends Context.Service<
 
           if (Option.isSome(current)) {
             // A later publish marked the photo again while the copies were being deleted.
-            return yield* keepCopiesWhilePublished(
-              photoId,
-              current.value.manifest
-            );
+            return yield* keepCopiesWhilePublished(current.value);
           }
 
           return yield* Effect.void;
@@ -165,7 +159,7 @@ export class Publishing extends Context.Service<
       > =>
         Effect.gen(function* publishPhoto() {
           const stored = yield* requireFinalized(photoId);
-          yield* copyDerivatives(photoId, stored.manifest).pipe(storage);
+          yield* copyDerivatives(stored).pipe(storage);
 
           const marked = yield* ledger
             .markPublished(
@@ -181,7 +175,7 @@ export class Publishing extends Context.Service<
             return yield* publish(photoId, details);
           }
 
-          yield* keepCopiesWhilePublished(photoId, marked.value.manifest);
+          yield* keepCopiesWhilePublished(marked.value);
           yield* writeGallery;
 
           return publishedView(marked.value);

@@ -46,6 +46,7 @@ it("keeps R2's error vocabulary inside the R2 adapter", () => {
   expect(offenders((file) => file === adapter, "10037")).toEqual([]);
 });
 
-it("never opens a SQL transaction, because the D1 client has none", () => {
-  expect(offenders(() => false, "withTransaction")).toEqual([]);
+it("opens a SQL transaction only in the SQLite test layer's batch, because the D1 client has none", () => {
+  const sqlite = path.join("tests", "support", "sqlite.ts");
+  expect(offenders((file) => file === sqlite, "withTransaction")).toEqual([]);
 });
