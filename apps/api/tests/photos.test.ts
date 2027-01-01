@@ -483,6 +483,56 @@ it.effect(
 );
 
 it.effect(
+  "a finalize whose checked object was removed before the mark fails with PhotoManifestConflict, and the photo can be finalized again",
+  () => {
+    const { faults, layer, objects } = harness();
+
+    return Effect.gen(function* run() {
+      const photos = yield* Photos;
+      const first = yield* fixture;
+      const { photoId } = first;
+      yield* photos.begin(first.manifest);
+      yield* uploadAll(photoId, first.bodies);
+      yield* photos.finalize(photoId);
+
+      const other = yield* declare({
+        ...first.bodies,
+        w480: webp("VP8L", ...EDGES.w480),
+      });
+
+      yield* photos.begin(other.manifest);
+      yield* uploadAll(photoId, other.bodies, ["w480"]);
+      yield* photos.begin(first.manifest);
+
+      // By the second range read, this finalize has checked the w480 that the other manifest's finalize removes.
+      faults.beforeNext(
+        "range",
+        Effect.sync(() => {
+          faults.beforeNext(
+            "range",
+            Effect.gen(function* replaceTwice() {
+              yield* photos.begin(other.manifest);
+              yield* photos.finalize(photoId);
+              yield* photos.begin(first.manifest);
+            }).pipe(Effect.orDie)
+          );
+        })
+      );
+
+      expect(yield* Effect.flip(photos.finalize(photoId))).toMatchObject({
+        _tag: "PhotoManifestConflict",
+        photoId,
+      });
+      expect(yield* missingOf(photoId)).toEqual(["w480"]);
+
+      yield* uploadAll(photoId, first.bodies, ["w480"]);
+      expect(yield* photos.finalize(photoId)).toMatchObject({ _tag: "Draft" });
+      expect(keysUnder(objects, "photos/")).toHaveLength(variantKinds.length);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
   "a finalize that fails part way through promotion converges when it runs again",
   () => {
     const { faults, layer, objects } = harness();

@@ -17,7 +17,7 @@ import {
 import { Photos } from "../src/photos/photos.ts";
 import { PublicGallery } from "../src/photos/public-gallery.ts";
 import { Publishing } from "../src/photos/publishing.ts";
-import { declare, validBodies } from "./support/fixture.ts";
+import { declare, EDGES, validBodies, webp } from "./support/fixture.ts";
 import { migratedSqlite } from "./support/sqlite.ts";
 import { testUploadUrls } from "./support/upload-urls.ts";
 
@@ -1307,6 +1307,63 @@ it.effect(
       yield* publishing.publish(photoId, capturedOn(25));
       expect(yield* listedIds).toEqual([photoId, ...shown]);
       yield* expectGalleryMatchesD1(publicBlobs.objects);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "a draft reopened with its earlier sizes while they are being removed keeps every object and publishes",
+  () => {
+    const { layer, privateBlobs } = harness();
+
+    return Effect.gen(function* run() {
+      const photos = yield* Photos;
+      const publishing = yield* Publishing;
+      const first = yield* draft(1);
+      const { photoId } = first;
+
+      const other = yield* declare({
+        ...first.bodies,
+        w480: webp("VP8L", ...EDGES.w480),
+      });
+
+      const finalizeAs = ({ bodies, manifest }: typeof first) =>
+        Effect.gen(function* finalizeManifest() {
+          const view = yield* photos.begin(manifest);
+
+          for (const kind of view._tag === "Uploading" ? view.missing : []) {
+            yield* photos.store({
+              body: Stream.make(bodies[kind]),
+              contentLength: bodies[kind].length,
+              kind,
+              photoId,
+            });
+          }
+
+          return yield* photos.finalize(photoId);
+        });
+
+      // The remove after the list is the one of superseded objects; the one before it clears staging.
+      privateBlobs.faults.beforeNext(
+        "list",
+        Effect.sync(() => {
+          privateBlobs.faults.beforeNext(
+            "remove",
+            finalizeAs(first).pipe(Effect.asVoid, Effect.orDie)
+          );
+        })
+      );
+      yield* finalizeAs(other);
+
+      expect(yield* photos.finalize(photoId)).toMatchObject({
+        _tag: "Draft",
+        manifest: first.manifest,
+      });
+      expect(photoKeys(privateBlobs.objects)).toHaveLength(variantKinds.length);
+      expect(yield* publishing.publish(photoId, {})).toMatchObject({
+        _tag: "Published",
+        manifest: first.manifest,
+      });
     }).pipe(Effect.provide(layer));
   }
 );
