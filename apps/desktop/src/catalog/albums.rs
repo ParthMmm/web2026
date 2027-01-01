@@ -70,10 +70,12 @@ fn changed(transaction: &Transaction<'_>, album: i64) -> Result<()> {
     Ok(())
 }
 
-/// Marks each album that holds the photo changed, and returns them.
+/// Marks each album that holds the photo changed, and returns them. Only a Synced one becomes
+/// Waiting: any other is sent again already, and a Failed one keeps its reason and its Retry.
 pub(super) fn changed_holding(transaction: &Transaction<'_>, photo: &PhotoId) -> Result<Vec<i64>> {
     let mut statement = transaction.prepare(
-        "UPDATE albums SET revision = revision + 1, sync = ?2
+        "UPDATE albums SET revision = revision + 1,
+            sync = CASE sync WHEN '{\"state\":\"Synced\"}' THEN ?2 ELSE sync END
          WHERE id IN (SELECT album_id FROM album_photos WHERE photo_id = ?1) RETURNING id",
     )?;
     let albums = statement
@@ -415,34 +417,50 @@ mod tests {
     }
 
     #[test]
-    fn a_photo_the_server_newly_holds_sets_its_synced_album_waiting_once() {
+    fn a_photo_that_becomes_draft_or_published_sets_its_synced_album_waiting() {
         let (_temp, mut catalog, ids) = catalog_with(1);
         let cloud_id = CloudId::from_hex(&"a".repeat(64));
         let album = catalog.create_album("Coast", &ids).unwrap();
-        let sent = catalog.album_to_sync(album).unwrap().unwrap();
-        assert!(catalog.finish_album_sync(album, sent.revision).unwrap());
-
         let draft = CloudState::Draft {
             cloud_id: cloud_id.clone(),
         };
-        assert_eq!(catalog.set_cloud_state(&ids[0], &draft).unwrap(), [album]);
-        assert_eq!(catalog.albums_to_sync().unwrap(), [album]);
-        assert!(
-            !catalog.finish_album_sync(album, sent.revision).unwrap(),
-            "a sync that ran meanwhile sends again"
-        );
+        let published = CloudState::Published {
+            cloud_id: cloud_id.clone(),
+        };
+        let unpublishing = CloudState::Unpublishing { cloud_id };
+        for (before, after) in [
+            (&CloudState::Queued, &draft),
+            (&draft, &published),
+            (&unpublishing, &draft),
+        ] {
+            catalog.set_cloud_state(&ids[0], before).unwrap();
+            let sent = catalog.album_to_sync(album).unwrap().unwrap();
+            assert!(catalog.finish_album_sync(album, sent.revision).unwrap());
 
-        let sent = catalog.album_to_sync(album).unwrap().unwrap();
-        assert!(catalog.finish_album_sync(album, sent.revision).unwrap());
-        let published = CloudState::Published { cloud_id };
-        assert!(
-            catalog
-                .set_cloud_state(&ids[0], &published)
-                .unwrap()
-                .is_empty(),
-            "the server's album already lists it"
-        );
-        assert!(catalog.albums_to_sync().unwrap().is_empty());
+            catalog.set_cloud_state(&ids[0], after).unwrap();
+            assert_eq!(catalog.albums().unwrap()[0].sync, AlbumSync::Waiting);
+            assert_eq!(catalog.albums_to_sync().unwrap(), [album], "{after:?}");
+            assert!(
+                !catalog.finish_album_sync(album, sent.revision).unwrap(),
+                "a sync that ran meanwhile sends again"
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_album_keeps_its_reason_when_its_photo_becomes_a_draft() {
+        let (_temp, mut catalog, ids) = catalog_with(1);
+        let album = catalog.create_album("Coast", &ids).unwrap();
+        let failed = AlbumSync::Failed {
+            reason: "The photo API refused the owner token.".into(),
+        };
+        catalog.set_album_sync(album, &failed).unwrap();
+        let cloud_id = CloudId::from_hex(&"a".repeat(64));
+        let albums = catalog
+            .set_cloud_state(&ids[0], &CloudState::Draft { cloud_id })
+            .unwrap();
+        assert_eq!(albums, [album], "still sent");
+        assert_eq!(catalog.albums().unwrap()[0].sync, failed);
     }
 
     #[test]

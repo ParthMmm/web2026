@@ -295,10 +295,14 @@ impl Catalog {
         })
     }
 
-    /// Records a photo's cloud state, keeping its prepared manifest. When the server newly holds
-    /// the photo, sets each album that holds it Waiting in the same transaction, so a quit can't
-    /// lose the sync, and returns those albums.
+    /// Records a photo's cloud state, keeping its prepared manifest. When the photo becomes
+    /// Draft or Published, or the server newly holds it, marks each album that holds it changed in
+    /// the same transaction, so a quit can't lose the sync, and returns those albums.
     pub fn set_cloud_state(&mut self, id: &PhotoId, state: &CloudState) -> Result<Vec<i64>> {
+        let settled = matches!(
+            state,
+            CloudState::Draft { .. } | CloudState::Published { .. }
+        );
         let newly_held = server_knows(state).is_some()
             && !self
                 .cloud_state(id)
@@ -317,7 +321,7 @@ impl Catalog {
                 unix_now()
             ],
         )?;
-        let albums = if newly_held {
+        let albums = if settled || newly_held {
             changed_holding(&transaction, id)?
         } else {
             Vec::new()

@@ -327,10 +327,19 @@ fn an_upload_the_catalog_cannot_record_is_asked_again_until_its_album_lists_it()
     }
 
     catalog.execute_batch("DROP TRIGGER no_draft").unwrap();
-    let states = wait_for(&library, &ids[0], is_settled);
-    let Some(CloudState::Draft { cloud_id }) = states.last() else {
-        panic!("expected a draft: {states:?}");
-    };
-    let want = [cloud_id.as_str().to_owned()];
-    until_server(&library, &api, |albums| albums[0].1.photos == want);
+    // The album may sync on another lane before the Draft is reported, so watch for both.
+    let (mut listed, mut synced) = (None, false);
+    while listed.is_none() || !synced || api.albums()[0].1.photos != Vec::from_iter(listed.clone())
+    {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match library.recv_timeout(remaining) {
+            Ok(Event::CloudChanged {
+                state: CloudState::Draft { cloud_id },
+                ..
+            }) => listed = Some(cloud_id.as_str().to_owned()),
+            Ok(Event::AlbumsChanged { albums }) => synced = all_synced(&albums),
+            Ok(_) => {}
+            Err(_) => panic!("never listed: draft {listed:?}, synced {synced}"),
+        }
+    }
 }
