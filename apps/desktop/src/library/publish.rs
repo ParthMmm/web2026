@@ -81,11 +81,11 @@ pub(super) fn record_published(
     claim: &Claim,
     state: CloudState,
     sent: &Sent,
-) -> Option<Event> {
+) -> Result<Option<Event>> {
     let id = &claim.id;
     let mut queue = shared.queue();
     if !claim.holds(&queue) {
-        return None;
+        return Ok(None);
     }
     let mut catalog = shared.catalog();
     if self::sent(&catalog, id) != *sent {
@@ -93,13 +93,16 @@ pub(super) fn record_published(
         queue.transfers.push(Transfer::now(id.clone()));
         drop(queue);
         shared.wake.notify_all();
-        return None;
+        return Ok(None);
     }
-    let _ = catalog.set_cloud_state(id, &state);
-    Some(Event::CloudChanged {
+    let albums = catalog.set_cloud_state(id, &state)?;
+    drop(catalog);
+    drop(queue);
+    super::albums::queue(shared, albums);
+    Ok(Some(Event::CloudChanged {
         id: id.clone(),
         state,
-    })
+    }))
 }
 
 /// Unpublishes the photo. A server that stops midway answers 503 and keeps the photo
@@ -316,7 +319,7 @@ pub(super) fn reconcile(shared: &Shared, api: &Api) -> Vec<Event> {
         .collect();
     let mut events = Vec::new();
     let mut busy = Vec::new();
-    let mut known = Vec::new();
+    let mut albums = Vec::new();
     {
         let mut catalog = shared.catalog();
         let Ok(states) = catalog.cloud_states() else {
@@ -333,14 +336,12 @@ pub(super) fn reconcile(shared: &Shared, api: &Api) -> Vec<Event> {
             let Some(corrected) = state.reconciled(found) else {
                 continue;
             };
-            if catalog.set_cloud_state(&id, &corrected).is_err() {
+            let Ok(waiting) = catalog.set_cloud_state(&id, &corrected) else {
                 continue;
-            }
+            };
+            albums.extend(waiting);
             if corrected.is_busy() {
                 busy.push(id.clone());
-            }
-            if corrected.is_draft() || corrected.is_published() {
-                known.push(id.clone());
             }
             events.push(Event::CloudChanged {
                 id,
@@ -348,7 +349,7 @@ pub(super) fn reconcile(shared: &Shared, api: &Api) -> Vec<Event> {
             });
         }
     }
-    super::albums::queue_holding(shared, &known);
+    super::albums::queue(shared, albums);
     let corrected = events.len();
     shared
         .queue()

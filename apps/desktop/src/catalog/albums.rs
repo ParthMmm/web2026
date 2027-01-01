@@ -22,7 +22,7 @@ pub struct AlbumToSync {
 }
 
 /// Whether the server holds a photo in `state`, so it can be an album member there.
-fn server_knows(state: &CloudState) -> Option<&CloudId> {
+pub(super) fn server_knows(state: &CloudState) -> Option<&CloudId> {
     match state {
         CloudState::Draft { cloud_id }
         | CloudState::Publishing { cloud_id }
@@ -68,6 +68,18 @@ fn changed(transaction: &Transaction<'_>, album: i64) -> Result<()> {
         params![album, WAITING],
     )?;
     Ok(())
+}
+
+/// Marks each album that holds the photo changed, and returns them.
+pub(super) fn changed_holding(transaction: &Transaction<'_>, photo: &PhotoId) -> Result<Vec<i64>> {
+    let mut statement = transaction.prepare(
+        "UPDATE albums SET revision = revision + 1, sync = ?2
+         WHERE id IN (SELECT album_id FROM album_photos WHERE photo_id = ?1) RETURNING id",
+    )?;
+    let albums = statement
+        .query_map(params![photo.as_str(), WAITING], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(albums)
 }
 
 impl Catalog {
@@ -267,17 +279,6 @@ impl Catalog {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
-
-    /// Every album that holds the photo.
-    pub fn albums_holding(&self, photo: &PhotoId) -> Result<Vec<i64>> {
-        let mut statement = self
-            .connection
-            .prepare("SELECT album_id FROM album_photos WHERE photo_id = ?1 ORDER BY album_id")?;
-        let rows = statement
-            .query_map([photo.as_str()], |row| row.get(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    }
 }
 
 #[cfg(test)]
@@ -411,7 +412,37 @@ mod tests {
             .unwrap();
         let sent = catalog.album_to_sync(album).unwrap().unwrap();
         assert_eq!(sent.known, [cloud(2), cloud(0)]);
-        assert_eq!(catalog.albums_holding(&ids[3]).unwrap(), [album]);
+    }
+
+    #[test]
+    fn a_photo_the_server_newly_holds_sets_its_synced_album_waiting_once() {
+        let (_temp, mut catalog, ids) = catalog_with(1);
+        let cloud_id = CloudId::from_hex(&"a".repeat(64));
+        let album = catalog.create_album("Coast", &ids).unwrap();
+        let sent = catalog.album_to_sync(album).unwrap().unwrap();
+        assert!(catalog.finish_album_sync(album, sent.revision).unwrap());
+
+        let draft = CloudState::Draft {
+            cloud_id: cloud_id.clone(),
+        };
+        assert_eq!(catalog.set_cloud_state(&ids[0], &draft).unwrap(), [album]);
+        assert_eq!(catalog.albums_to_sync().unwrap(), [album]);
+        assert!(
+            !catalog.finish_album_sync(album, sent.revision).unwrap(),
+            "a sync that ran meanwhile sends again"
+        );
+
+        let sent = catalog.album_to_sync(album).unwrap().unwrap();
+        assert!(catalog.finish_album_sync(album, sent.revision).unwrap());
+        let published = CloudState::Published { cloud_id };
+        assert!(
+            catalog
+                .set_cloud_state(&ids[0], &published)
+                .unwrap()
+                .is_empty(),
+            "the server's album already lists it"
+        );
+        assert!(catalog.albums_to_sync().unwrap().is_empty());
     }
 
     #[test]

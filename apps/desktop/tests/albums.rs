@@ -13,7 +13,7 @@ use photo_prototype::{
     cloud::CloudState,
 };
 use std::time::Instant;
-use support::{Album, FakeApi, Route, TOKEN, flow::*, unavailable};
+use support::{Action, Album, FakeApi, Route, TOKEN, flow::*, unavailable};
 
 /// Waits for the albums `done` accepts, and returns them.
 fn until_albums(library: &Library, done: impl Fn(&[AlbumRecord]) -> bool) -> Vec<AlbumRecord> {
@@ -270,4 +270,67 @@ fn a_title_another_server_album_has_fails_with_a_reason_a_person_can_act_on() {
         albums[0].title, "SEA",
         "the library keeps the owner's title"
     );
+}
+
+#[test]
+fn a_quit_before_a_batch_ends_still_puts_its_finished_photo_in_the_server_album() {
+    let api = FakeApi::start();
+    let setup = setup(2);
+    let library = open(&setup.root, &api);
+    let ids = import(&library, &setup.sources);
+    library.create_album("Coast".into(), vec![ids[0].clone()]);
+    until_server(&library, &api, |albums| albums[0].1.photos.is_empty());
+
+    api.fault(Route::Finalize, Action::Hold, 2);
+    library.upload(ids.clone());
+    until_held(&api);
+    // A quit that waits starts no other lane work, so the album is not sent before it.
+    library.only_edits(true);
+    api.release();
+    let states = wait_for(&library, &ids[0], is_settled);
+    let Some(CloudState::Draft { cloud_id }) = states.last() else {
+        panic!("expected a draft: {states:?}");
+    };
+    drop(library);
+    assert!(api.albums()[0].1.photos.is_empty(), "not sent yet");
+
+    let library = open(&setup.root, &api);
+    let want = [cloud_id.as_str().to_owned()];
+    until_server(&library, &api, |albums| albums[0].1.photos == want);
+}
+
+#[test]
+fn an_upload_the_catalog_cannot_record_is_asked_again_until_its_album_lists_it() {
+    let api = FakeApi::start();
+    let setup = setup(1);
+    let library = open(&setup.root, &api);
+    let ids = import(&library, &setup.sources);
+    library.create_album("Coast".into(), ids.clone());
+    until_server(&library, &api, |albums| albums[0].1.photos.is_empty());
+
+    let catalog = rusqlite::Connection::open(setup.root.join("catalog.sqlite")).unwrap();
+    catalog
+        .execute_batch(
+            "CREATE TRIGGER no_draft BEFORE UPDATE ON uploads WHEN NEW.state LIKE '%Draft%'
+             BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+        )
+        .unwrap();
+    library.upload(ids.clone());
+    let deadline = Instant::now() + TIMEOUT;
+    while api.count(Route::Begin) < 3 {
+        match library.recv_timeout(std::time::Duration::from_millis(20)) {
+            Ok(Event::CloudChanged { state, .. }) => {
+                assert!(!is_settled(&state), "shown before it was kept: {state:?}");
+            }
+            _ => assert!(Instant::now() < deadline, "never asked again"),
+        }
+    }
+
+    catalog.execute_batch("DROP TRIGGER no_draft").unwrap();
+    let states = wait_for(&library, &ids[0], is_settled);
+    let Some(CloudState::Draft { cloud_id }) = states.last() else {
+        panic!("expected a draft: {states:?}");
+    };
+    let want = [cloud_id.as_str().to_owned()];
+    until_server(&library, &api, |albums| albums[0].1.photos == want);
 }

@@ -86,20 +86,6 @@ fn push(queue: &mut Queue, album: i64) {
     }
 }
 
-/// Hands on each album that holds one of the photos, which the server now holds.
-pub(super) fn queue_holding(shared: &Shared, photos: &[PhotoId]) {
-    let mut albums = Vec::new();
-    {
-        let catalog = shared.catalog();
-        for photo in photos {
-            albums.extend(catalog.albums_holding(photo).unwrap_or_default());
-        }
-    }
-    if !albums.is_empty() {
-        queue(shared, albums);
-    }
-}
-
 /// The albums as the catalog holds them now, for the window.
 pub(super) fn changed(shared: &Shared) -> Option<Event> {
     let albums = shared.catalog().albums().ok()?;
