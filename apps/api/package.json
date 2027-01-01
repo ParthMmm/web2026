@@ -9,7 +9,7 @@
     "dev": "bun scripts/serve.ts",
     "openapi": "bun scripts/openapi.ts",
     "smoke": "bun scripts/smoke.ts",
-    "deploy": "alchemy deploy --yes"
+    "deploy": "alchemy deploy --stage \"${STAGE:?name the stage, such as STAGE=photos-proof}\" --yes"
   },
   "dependencies": {
     "effect": "4.2.2"
