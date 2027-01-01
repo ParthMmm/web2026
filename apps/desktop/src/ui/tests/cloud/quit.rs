@@ -27,11 +27,16 @@ fn stored_titles(setup: &Setup) -> Vec<String> {
     rows.map(Result::unwrap).collect()
 }
 
+/// What the status bar says. Its text shares the key `status` with an album's sync mark.
+fn said(rt: &Runtime<Gallery>) -> String {
+    text_in(rt, "status-bar")
+}
+
 /// Runs frames until `done`, or fails with what the status bar says.
 fn until_window(rt: &mut Runtime<Gallery>, done: impl Fn(&Runtime<Gallery>) -> bool) {
     let deadline = Instant::now() + flow::TIMEOUT;
     while !done(rt) {
-        assert!(Instant::now() < deadline, "{}", text_in(rt, "status"));
+        assert!(Instant::now() < deadline, "{}", said(rt));
         std::thread::sleep(WAIT_STEP);
         rt.frame(0.05);
     }
@@ -50,7 +55,7 @@ fn quits(rt: &Runtime<Gallery>) -> bool {
 }
 
 fn says_not_saved(rt: &Runtime<Gallery>) -> bool {
-    text_in(rt, "status").contains("Couldn't save the change to")
+    said(rt).contains("Couldn't save the change to")
 }
 
 /// Imports a named pipe, and returns once the background lane reads it. That import runs until
@@ -108,7 +113,7 @@ fn a_save_that_fails_while_the_app_quits_calls_the_quit_off_and_can_be_saved_aga
     save_title(&mut rt, "Low tide");
     assert_eq!(rt.request_quit(QuitReason::User), QuitResponse::Defer);
     settle(&mut rt);
-    assert!(text_in(&rt, "status").contains("before quitting"));
+    assert!(said(&rt).contains("before quitting"));
     until_window(&mut rt, says_not_saved);
     assert!(!quits(&rt));
     assert_eq!(rt.state.photos[0].record.title, None);
@@ -242,7 +247,7 @@ fn a_tag_kept_after_a_title_that_failed_leaves_the_failure_shown() {
         !rt.state.backend.library().unwrap().is_saving()
     });
     settle(&mut rt);
-    assert!(says_not_saved(&rt), "{}", text_in(&rt, "status"));
+    assert!(says_not_saved(&rt), "{}", said(&rt));
 
     rusqlite::Connection::open(setup.root.join("catalog.sqlite"))
         .unwrap()
@@ -299,27 +304,25 @@ fn a_drag_that_failed_stays_shown_after_a_step_that_moved_nothing() {
     drop(import);
     until_window(&mut rt, saved);
     settle(&mut rt);
-    let said = text_in(&rt, "status");
-    assert!(said.contains("Couldn't save the change: no room"), "{said}");
-    assert!(!said.contains("more not saved"), "{said}");
+    let line = said(&rt);
+    assert!(line.contains("Couldn't save the change: no room"), "{line}");
+    assert!(!line.contains("more not saved"), "{line}");
 
     // A step up that fails is listed too, and asking for it again takes it off.
     step(&mut rt, -1);
-    until_window(&mut rt, |rt| {
-        text_in(rt, "status").contains("1 more not saved")
-    });
+    until_window(&mut rt, |rt| said(rt).contains("1 more not saved"));
     catalog.execute_batch("DROP TRIGGER no_order").unwrap();
     step(&mut rt, -1);
     until_window(&mut rt, saved);
     settle(&mut rt);
     assert_eq!(order(&rt), [&ids[0], &ids[2], &ids[1]].map(Clone::clone));
-    let said = text_in(&rt, "status");
-    assert!(said.contains("Couldn't save the change: no room"), "{said}");
-    assert!(!said.contains("more not saved"), "{said}");
+    let line = said(&rt);
+    assert!(line.contains("Couldn't save the change: no room"), "{line}");
+    assert!(!line.contains("more not saved"), "{line}");
 
     drag(&rt);
     until_window(&mut rt, saved);
     settle(&mut rt);
     assert_eq!(order(&rt), [&ids[2], &ids[0], &ids[1]].map(Clone::clone));
-    assert!(!text_in(&rt, "status").contains("Couldn't save"));
+    assert!(!said(&rt).contains("Couldn't save"));
 }
