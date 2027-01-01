@@ -2,7 +2,11 @@ import { Effect } from "effect";
 import { Digest } from "effect/crypto";
 
 import { ByteCount, photoIdOf, Sha256 } from "../../src/photos/domain.ts";
-import type { Manifest, VariantKind } from "../../src/photos/domain.ts";
+import type {
+  DerivativeKind,
+  Manifest,
+  VariantKind,
+} from "../../src/photos/domain.ts";
 
 export type Bodies = Record<VariantKind, Uint8Array>;
 
@@ -100,3 +104,23 @@ export const validBodies = (seed = 0): Bodies => ({
 });
 
 export const fixture = declare(validBodies());
+
+/** The 64 hex digits that name a derivative's public copy: its SHA-256 plus the revision of the publish that made it. A new draft's first publish has revision 1. */
+export const publicName = (
+  manifest: Manifest,
+  kind: DerivativeKind,
+  revision = 1
+) =>
+  Sha256.make(
+    (BigInt(`0x${manifest[kind].sha256}`) + BigInt(revision))
+      .toString(16)
+      .padStart(64, "0")
+  );
+
+/** The path of a derivative's public copy, in full. */
+export const publicPath = (
+  manifest: Manifest,
+  kind: DerivativeKind,
+  revision = 1
+) =>
+  `photos/${photoIdOf(manifest)}/${kind}-${publicName(manifest, kind, revision)}.webp`;

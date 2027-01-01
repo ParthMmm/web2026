@@ -1,14 +1,19 @@
 import { expect, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, Layer, Schema, Stream } from "effect";
 import { Digest } from "effect/crypto";
-import { SqlClient } from "effect/sql";
+import { SqlClient, Statement } from "effect/sql";
 import { TestClock } from "effect/testing";
 
 import { makeMemoryBlobs } from "../src/photos/blobs-memory.ts";
 import { BlobUnavailable, PublicBlobs } from "../src/photos/blobs.ts";
 import type { BlobBody, BlobKey, BlobStore } from "../src/photos/blobs.ts";
-import { derivativeKinds, Sha256, variantKinds } from "../src/photos/domain.ts";
-import type { PhotoDetails, PhotoId } from "../src/photos/domain.ts";
+import {
+  derivativeKinds,
+  PhotoId,
+  Sha256,
+  variantKinds,
+} from "../src/photos/domain.ts";
+import type { PhotoDetails } from "../src/photos/domain.ts";
 import {
   GalleryIndex,
   GalleryPage,
@@ -17,7 +22,14 @@ import {
 import { Photos } from "../src/photos/photos.ts";
 import { PublicGallery } from "../src/photos/public-gallery.ts";
 import { Publishing } from "../src/photos/publishing.ts";
-import { declare, EDGES, validBodies, webp } from "./support/fixture.ts";
+import {
+  declare,
+  EDGES,
+  publicName,
+  publicPath,
+  validBodies,
+  webp,
+} from "./support/fixture.ts";
 import { migratedSqlite } from "./support/sqlite.ts";
 import { testUploadUrls } from "./support/upload-urls.ts";
 
@@ -27,16 +39,22 @@ const PAGES_PREFIX = "v2/all/";
 const PAGE_PATH =
   /^v2\/all\/page-(?<number>\d+)-(?<sha256>[0-9a-f]{64})\.json$/u;
 
+const COPY_FILE =
+  /^photos\/(?<photoId>[0-9a-f]{64})\/(?<kind>[^-]+)-(?<name>[0-9a-f]{64})\.webp$/u;
+
 /** Small, so a few photos fill several pages. */
 const PAGE_SIZE = 2;
 
-/** Runs around the public bucket's calls: `before` and `after` every put, `holds` before every check of a public copy, and `list` and `remove` before those calls. A hook that fails fails the call. */
+/** Runs around the public bucket's calls: `before` and `after` every put, `holds` before every check of a public copy, `list` and `remove` before those calls, and `removed` after every remove. A hook that fails fails the call. */
 interface Hooks {
   readonly before: (key: BlobKey) => Effect.Effect<void, BlobUnavailable>;
   readonly after: (key: BlobKey) => Effect.Effect<void>;
   readonly holds: (key: BlobKey) => Effect.Effect<void>;
   readonly list: (prefix: string) => Effect.Effect<void, BlobUnavailable>;
   readonly remove: (
+    keys: readonly BlobKey[]
+  ) => Effect.Effect<void, BlobUnavailable>;
+  readonly removed: (
     keys: readonly BlobKey[]
   ) => Effect.Effect<void, BlobUnavailable>;
 }
@@ -47,6 +65,7 @@ const noHooks: Hooks = {
   holds: () => Effect.void,
   list: () => Effect.void,
   remove: () => Effect.void,
+  removed: () => Effect.void,
 };
 
 const injected = (operation: string) =>
@@ -73,7 +92,12 @@ const hookCalls = (hooks: Hooks) =>
         hooks.list(prefix).pipe(Effect.andThen(store.list(prefix)));
 
       const remove: BlobStore["remove"] = (keys) =>
-        hooks.remove(keys).pipe(Effect.andThen(store.remove(keys)));
+        hooks
+          .remove(keys)
+          .pipe(
+            Effect.andThen(store.remove(keys)),
+            Effect.andThen(hooks.removed(keys))
+          );
 
       return { ...store, holds, list, put, remove };
     })
@@ -128,14 +152,6 @@ const publicKeys = (objects: ReadonlyMap<BlobKey, unknown>) =>
 /** The public copies of photos, without the gallery's own files. */
 const photoKeys = (objects: ReadonlyMap<BlobKey, unknown>) =>
   publicKeys(objects).filter((key) => key.startsWith("photos/"));
-
-const derivativeKeys = (
-  photoId: PhotoId,
-  manifest: Record<(typeof derivativeKinds)[number], { sha256: string }>
-) =>
-  derivativeKinds
-    .map((kind) => `photos/${photoId}/${kind}-${manifest[kind].sha256}.webp`)
-    .toSorted();
 
 const textOf = ({ body }: BlobBody) =>
   Stream.runCollect(body).pipe(
@@ -218,6 +234,18 @@ const expectGalleryMatchesD1 = (objects: ReadonlyMap<BlobKey, unknown>) =>
     ).toBe(true);
   });
 
+/** The public copies are exactly the files the gallery names, so nothing listed is missing and nothing else is public. */
+const expectCopiesMatchGallery = (objects: ReadonlyMap<BlobKey, unknown>) =>
+  Effect.gen(function* checkCopies() {
+    const { photos } = yield* gallery;
+
+    expect(photoKeys(objects)).toEqual(
+      photos
+        .flatMap(({ sizes }) => derivativeKinds.map((kind) => sizes[kind].path))
+        .toSorted()
+    );
+  });
+
 const tagOf = (photoId: PhotoId) =>
   Photos.use((photos) => photos.get(photoId)).pipe(
     Effect.map((view) => view._tag)
@@ -267,9 +295,7 @@ it.effect(
       expect(yield* Photos.use((photos) => photos.get(photoId))).toEqual(
         published
       );
-      expect(photoKeys(publicBlobs.objects)).toEqual(
-        derivativeKeys(photoId, manifest)
-      );
+      yield* expectCopiesMatchGallery(publicBlobs.objects);
       const { index, photos: listed, text } = yield* gallery;
       expect(index.lists.all).toMatchObject({
         pageCount: 1,
@@ -284,17 +310,17 @@ it.effect(
           sizes: {
             w1200: {
               height: 800,
-              path: `photos/${photoId}/w1200-${manifest.w1200.sha256}.webp`,
+              path: publicPath(manifest, "w1200"),
               width: 1200,
             },
             w2400: {
               height: 1600,
-              path: `photos/${photoId}/w2400-${manifest.w2400.sha256}.webp`,
+              path: publicPath(manifest, "w2400"),
               width: 2400,
             },
             w480: {
               height: 320,
-              path: `photos/${photoId}/w480-${manifest.w480.sha256}.webp`,
+              path: publicPath(manifest, "w480"),
               width: 480,
             },
           },
@@ -462,17 +488,26 @@ it.effect(
 it.effect(
   "a publish whose gallery write fails is published but unlisted, and publishing again lists it",
   () => {
-    const { layer, publicBlobs } = harness();
+    let failIndex = true;
+
+    const { layer, publicBlobs } = harness({
+      ...noHooks,
+      before: (key) =>
+        Effect.suspend(() => {
+          if (!failIndex || key !== INDEX_KEY) {
+            return Effect.void;
+          }
+
+          failIndex = false;
+
+          return injected("put");
+        }),
+    });
 
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
-      yield* refuseUpdates("1");
-      yield* Effect.flip(publishing.publish(photoId, details));
-      yield* allowUpdates;
 
-      // The copies exist now, so the next put is the gallery write.
-      publicBlobs.faults.failNext("put");
       expect(
         yield* Effect.flip(publishing.publish(photoId, details))
       ).toMatchObject({ _tag: "StorageUnavailable", operation: "put" });
@@ -711,7 +746,7 @@ it.effect(
 );
 
 it.effect(
-  "an unpublish between publish's copies and its mark leaves the photo Published with all three public copies",
+  "an unpublish between publish's copies and its mark leaves the photo Draft with no public copies",
   () => {
     const copied = Deferred.makeUnsafe<true>();
     const resume = Deferred.makeUnsafe<true>();
@@ -738,7 +773,7 @@ it.effect(
 
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
-      const { manifest, photoId } = yield* draft(1);
+      const { photoId } = yield* draft(1);
 
       const publisher = yield* Effect.forkChild(
         publishing.publish(photoId, details)
@@ -748,35 +783,763 @@ it.effect(
       // The row is still Draft, so this unpublish deletes the copies and returns.
       expect((yield* publishing.unpublish(photoId))._tag).toBe("Draft");
       yield* Deferred.succeed(resume, true);
-      yield* Fiber.join(publisher);
+      expect(yield* Effect.flip(Fiber.join(publisher))).toMatchObject({
+        _tag: "PhotoNotDraft",
+      });
 
-      expect(yield* tagOf(photoId)).toBe("Published");
-      expect(yield* listedIds).toEqual([photoId]);
-      expect(photoKeys(publicBlobs.objects)).toEqual(
-        derivativeKeys(photoId, manifest)
+      expect(yield* tagOf(photoId)).toBe("Draft");
+      expect(yield* listedIds).toEqual([]);
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+      yield* expectGalleryMatchesD1(publicBlobs.objects);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+/** Holds the next put of the index until `release`, and signals `held` when it starts waiting. */
+const holdNextIndexPut = () => {
+  const held = Deferred.makeUnsafe<true>();
+  const release = Deferred.makeUnsafe<true>();
+  const state = { armed: false };
+
+  const before = (key: BlobKey) =>
+    Effect.suspend(() => {
+      if (key !== INDEX_KEY || !state.armed) {
+        return Effect.void;
+      }
+
+      state.armed = false;
+
+      return Deferred.succeed(held, true).pipe(
+        Effect.andThen(Deferred.await(release))
       );
+    });
+
+  return { before, held, release, state };
+};
+
+type Faults = ReturnType<typeof makeMemoryBlobs>["faults"];
+
+/** Holds the next `reads` reads of the private bucket until `release`, and signals `held` once all wait. A publish of a draft reads its three sources at once before it puts any copy. */
+const holdReads = (faults: Faults, reads: number = derivativeKinds.length) => {
+  const held = Deferred.makeUnsafe<true>();
+  const release = Deferred.makeUnsafe<true>();
+  let waiting = 0;
+
+  const arm = () => {
+    faults.beforeNext(
+      "read",
+      Effect.suspend(() => {
+        waiting += 1;
+
+        if (waiting < reads) {
+          arm();
+        }
+
+        return (
+          waiting === reads ? Deferred.succeed(held, true) : Effect.void
+        ).pipe(Effect.andThen(Deferred.await(release)));
+      })
+    );
+  };
+
+  arm();
+
+  return { held, release };
+};
+
+const decodeKind = Schema.decodeUnknownEffect(
+  Schema.Literals(["w480", "w1200", "w2400"])
+);
+
+/** One public copy by its path, read as the public route reads it. */
+const copyAt = Effect.fnUntraced(function* copyAt(path: string) {
+  const { kind, name, photoId } = COPY_FILE.exec(path)?.groups ?? {};
+  const reader = yield* PublicGallery;
+
+  return yield* reader.derivative(
+    PhotoId.make(photoId ?? ""),
+    yield* decodeKind(kind),
+    Sha256.make(name ?? "")
+  );
+});
+
+/** Whether a visitor can read any of the paths. */
+const readable = Effect.fnUntraced(function* readable(
+  paths: readonly string[]
+) {
+  for (const path of paths) {
+    if ((yield* copyAt(path)) !== null) {
+      return true;
+    }
+  }
+
+  return false;
+});
+
+/** Every path the gallery gives for its photos' copies. */
+const listedPaths = gallery.pipe(
+  Effect.map(({ photos }) =>
+    photos.flatMap(({ sizes }) =>
+      derivativeKinds.map((kind) => sizes[kind].path)
+    )
+  )
+);
+
+it.effect(
+  "a publish still running after its retry and an unpublish leaves the photo Draft, unlisted and with no public copies",
+  () => {
+    const { layer, privateBlobs, publicBlobs } = harness();
+    const hold = holdReads(privateBlobs.faults);
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+
+      const older = yield* Effect.forkChild(
+        Effect.exit(publishing.publish(photoId, details))
+      );
+
+      yield* Deferred.await(hold.held);
+      yield* publishing.publish(photoId, details);
+      yield* publishing.unpublish(photoId);
+      yield* Deferred.succeed(hold.release, true);
+      const answer = yield* Fiber.join(older);
+
+      expect(yield* tagOf(photoId)).toBe("Draft");
+      expect(yield* listedIds).toEqual([]);
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+      expect(yield* Effect.flip(answer)).toMatchObject({
+        _tag: "PhotoNotDraft",
+      });
       yield* expectGalleryMatchesD1(publicBlobs.objects);
     }).pipe(Effect.provide(layer));
   }
 );
 
 it.effect(
-  "an unpublish that finishes between publish's mark and its second copy pass leaves the photo Draft with no public copies",
+  "a publish still running after one with new words keeps the new words and answers with them",
   () => {
-    const marked = Deferred.makeUnsafe<true>();
-    const resume = Deferred.makeUnsafe<true>();
-    let checks = 0;
+    const { layer, privateBlobs, publicBlobs } = harness();
+    const hold = holdReads(privateBlobs.faults);
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+
+      const older = yield* Effect.forkChild(
+        publishing.publish(photoId, details)
+      );
+
+      yield* Deferred.await(hold.held);
+      yield* publishing.publish(photoId, details);
+      const newer = yield* publishing.publish(photoId, { alt: "Bay" });
+      yield* Deferred.succeed(hold.release, true);
+      const answer = yield* Fiber.join(older);
+
+      expect(yield* Photos.use((photos) => photos.get(photoId))).toEqual(newer);
+      const { photos } = yield* gallery;
+      expect(photos).toMatchObject([{ alt: "Bay", id: photoId }]);
+      expect(photos[0]).not.toHaveProperty("film");
+      yield* expectCopiesMatchGallery(publicBlobs.objects);
+      expect(answer).toEqual(newer);
+      yield* expectGalleryMatchesD1(publicBlobs.objects);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+/** Sends the photo's draft again with another w480, up to a finalized draft. */
+const rerender = ({
+  bodies,
+  photoId,
+}: Effect.Success<ReturnType<typeof draft>>) =>
+  Effect.gen(function* reopenDraft() {
+    const photos = yield* Photos;
+
+    const rerendered = yield* declare({
+      ...bodies,
+      w480: webp("VP8L", ...EDGES.w480),
+    });
+
+    yield* photos.begin(rerendered.manifest);
+
+    yield* photos.store({
+      body: Stream.make(rerendered.bodies.w480),
+      contentLength: rerendered.bodies.w480.length,
+      kind: "w480",
+      photoId,
+    });
+    yield* photos.finalize(photoId);
+  });
+
+for (const cleanup of ["removes", "fails to remove"] as const) {
+  it.effect(
+    `a publish still running after a reopen whose finalize ${cleanup} the old derivative, and a publish of the new ones, answers with the newer publish`,
+    () => {
+      const { layer, privateBlobs, publicBlobs } = harness();
+      const hold = holdReads(privateBlobs.faults);
+
+      return Effect.gen(function* run() {
+        const publishing = yield* Publishing;
+        const original = yield* draft(1);
+        const { photoId } = original;
+
+        const older = yield* Effect.forkChild(
+          publishing.publish(photoId, details)
+        );
+
+        yield* Deferred.await(hold.held);
+
+        if (cleanup === "fails to remove") {
+          privateBlobs.faults.failNext("list");
+        }
+
+        yield* rerender(original);
+        const newer = yield* publishing.publish(photoId, { alt: "Bay" });
+        yield* Deferred.succeed(hold.release, true);
+
+        expect(yield* Fiber.join(older)).toEqual(newer);
+        expect(yield* listedIds).toEqual([photoId]);
+        yield* expectCopiesMatchGallery(publicBlobs.objects);
+        yield* expectGalleryMatchesD1(publicBlobs.objects);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+}
+
+it.effect(
+  "a publish stopped partway by a reopen that removed its source leaves the new draft with no public copies",
+  () => {
+    const { layer, privateBlobs, publicBlobs } = harness();
+    // The first source a publish reads is w480, the one the reopen replaces.
+    const hold = holdReads(privateBlobs.faults, 1);
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const original = yield* draft(1);
+      const { photoId } = original;
+
+      const older = yield* Effect.forkChild(
+        publishing.publish(photoId, details)
+      );
+
+      yield* Deferred.await(hold.held);
+      yield* rerender(original);
+      yield* Deferred.succeed(hold.release, true);
+
+      expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+        _tag: "PhotoNotDraft",
+      });
+      expect(yield* tagOf(photoId)).toBe("Draft");
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "a publish held after its first database statement cannot undo an unpublish that finished meanwhile",
+  () => {
+    const held = Deferred.makeUnsafe<true>();
+    const release = Deferred.makeUnsafe<true>();
+    let statements = 0;
+    const { layer, publicBlobs } = harness();
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+
+      const older = yield* publishing.publish(photoId, details).pipe(
+        Effect.provideService(Statement.CurrentTransformer, (statement) =>
+          Effect.suspend(() => {
+            statements += 1;
+
+            return statements === 2
+              ? Deferred.succeed(held, true).pipe(
+                  Effect.andThen(Deferred.await(release)),
+                  Effect.as(statement)
+                )
+              : Effect.succeed(statement);
+          })
+        ),
+        Effect.forkChild
+      );
+
+      yield* Deferred.await(held);
+      yield* publishing.publish(photoId, details);
+      yield* publishing.unpublish(photoId);
+      yield* Deferred.succeed(release, true);
+
+      expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+        _tag: "PhotoNotDraft",
+      });
+      expect(yield* tagOf(photoId)).toBe("Draft");
+      expect(yield* listedIds).toEqual([]);
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+/** Holds the first remove of a photo's public copies until `release`; `removed` then fails that call, as when its Worker dies right after the delete. */
+const holdFirstRemoval = (diesAfter: boolean) => {
+  const held = Deferred.makeUnsafe<true>();
+  const release = Deferred.makeUnsafe<true>();
+  let stale: readonly BlobKey[] | null = null;
+
+  const remove = (keys: readonly BlobKey[]) =>
+    Effect.suspend(() => {
+      if (stale !== null || !keys.some((key) => key.startsWith("photos/"))) {
+        return Effect.void;
+      }
+
+      stale = keys;
+
+      return Deferred.succeed(held, true).pipe(
+        Effect.andThen(Deferred.await(release))
+      );
+    });
+
+  const removed = (keys: readonly BlobKey[]) =>
+    Effect.suspend(() =>
+      diesAfter && keys === stale ? injected("remove") : Effect.void
+    );
+
+  return { held, release, remove, removed };
+};
+
+it.effect(
+  "an overtaken publish whose delete lands after a newer publish leaves every copy of the newer one",
+  () => {
+    const removal = holdFirstRemoval(false);
+
+    const { layer, privateBlobs, publicBlobs } = harness({
+      ...noHooks,
+      remove: removal.remove,
+    });
+
+    const hold = holdReads(privateBlobs.faults);
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+
+      const older = yield* Effect.forkChild(
+        publishing.publish(photoId, details)
+      );
+
+      yield* Deferred.await(hold.held);
+      yield* publishing.unpublish(photoId);
+      yield* Deferred.succeed(hold.release, true);
+      yield* Deferred.await(removal.held);
+      const newer = yield* publishing.publish(photoId, { alt: "Bay" });
+      // Nothing may depend on copying the files again after the delete.
+      privateBlobs.faults.failNext("read");
+      yield* Deferred.succeed(removal.release, true);
+      expect(yield* Fiber.join(older)).toEqual(newer);
+
+      expect(yield* Photos.use((photos) => photos.get(photoId))).toEqual(newer);
+      expect(yield* listedIds).toEqual([photoId]);
+      yield* expectCopiesMatchGallery(publicBlobs.objects);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "an unpublish whose delete lands after a newer publish, and which then dies, leaves every copy of the newer one",
+  () => {
+    const removal = holdFirstRemoval(true);
 
     const { layer, publicBlobs } = harness({
       ...noHooks,
-      holds: () =>
-        Effect.suspend(() => {
-          checks += 1;
+      remove: removal.remove,
+      removed: removal.removed,
+    });
 
-          // The first pass checks each derivative once; every later check belongs to the pass after the mark.
-          if (checks <= derivativeKinds.length) {
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+      yield* publishing.publish(photoId, details);
+
+      const older = yield* Effect.forkChild(publishing.unpublish(photoId));
+      yield* Deferred.await(removal.held);
+      const newer = yield* publishing.publish(photoId, { alt: "Bay" });
+      yield* Deferred.succeed(removal.release, true);
+      expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+        _tag: "StorageUnavailable",
+        operation: "remove",
+      });
+
+      expect(yield* Photos.use((photos) => photos.get(photoId))).toEqual(newer);
+      expect(yield* listedIds).toEqual([photoId]);
+      yield* expectCopiesMatchGallery(publicBlobs.objects);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "a publish overtaken by a retry that failed leaves the draft with no public copies, and a fresh publish works",
+  () => {
+    let failCopies = false;
+
+    const { layer, privateBlobs, publicBlobs } = harness({
+      ...noHooks,
+      before: (key) =>
+        Effect.suspend(() =>
+          failCopies && key.startsWith("photos/")
+            ? injected("put")
+            : Effect.void
+        ),
+    });
+
+    const hold = holdReads(privateBlobs.faults);
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+
+      const older = yield* Effect.forkChild(
+        publishing.publish(photoId, details)
+      );
+
+      yield* Deferred.await(hold.held);
+      failCopies = true;
+      expect(
+        yield* Effect.flip(publishing.publish(photoId, details))
+      ).toMatchObject({ _tag: "StorageUnavailable" });
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+      failCopies = false;
+      yield* Deferred.succeed(hold.release, true);
+
+      expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+        _tag: "PhotoNotDraft",
+      });
+      expect(yield* tagOf(photoId)).toBe("Draft");
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+
+      yield* publishing.publish(photoId, details);
+      expect(yield* listedIds).toEqual([photoId]);
+      yield* expectCopiesMatchGallery(publicBlobs.objects);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "an overtaken publish never makes an address from before the takedown readable again, even while it cleans up",
+  () => {
+    const removal = holdFirstRemoval(false);
+    let armed = false;
+
+    const { layer, privateBlobs, publicBlobs } = harness({
+      ...noHooks,
+      remove: (keys) => (armed ? removal.remove(keys) : Effect.void),
+    });
+
+    const hold = holdReads(privateBlobs.faults);
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+
+      const older = yield* Effect.forkChild(
+        publishing.publish(photoId, details)
+      );
+
+      yield* Deferred.await(hold.held);
+      yield* publishing.publish(photoId, details);
+      const paths = yield* listedPaths;
+      expect(yield* readable(paths)).toBe(true);
+      yield* publishing.unpublish(photoId);
+      expect(yield* readable(paths)).toBe(false);
+
+      armed = true;
+      yield* Deferred.succeed(hold.release, true);
+      // Its three copies have landed and wait for their removal.
+      yield* Deferred.await(removal.held);
+      expect(photoKeys(publicBlobs.objects)).toHaveLength(
+        derivativeKinds.length
+      );
+      expect(yield* readable(paths)).toBe(false);
+      yield* Deferred.succeed(removal.release, true);
+
+      expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+        _tag: "PhotoNotDraft",
+      });
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+for (const operation of ["put", "list"] as const) {
+  it.effect(
+    `an overtaken publish whose cleanup meets one failed ${operation} still removes its copies and asks for no retry`,
+    () => {
+      const { layer, privateBlobs, publicBlobs } = harness({
+        ...noHooks,
+        before: (key) =>
+          Effect.suspend(() => (key === INDEX_KEY ? fail("put") : Effect.void)),
+        list: (prefix) =>
+          Effect.suspend(() =>
+            prefix.startsWith("photos/") ? fail("list") : Effect.void
+          ),
+      });
+
+      let armed = false;
+
+      const fail = (failing: "put" | "list") => {
+        if (!armed || failing !== operation) {
+          return Effect.void;
+        }
+
+        armed = false;
+
+        return injected(failing);
+      };
+
+      const hold = holdReads(privateBlobs.faults);
+
+      return Effect.gen(function* run() {
+        const publishing = yield* Publishing;
+        const { photoId } = yield* draft(1);
+
+        const older = yield* Effect.forkChild(
+          publishing.publish(photoId, details)
+        );
+
+        yield* Deferred.await(hold.held);
+        yield* publishing.publish(photoId, details);
+        yield* publishing.unpublish(photoId);
+        armed = true;
+        yield* Deferred.succeed(hold.release, true);
+
+        expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+          _tag: "PhotoNotDraft",
+        });
+        expect(armed).toBe(false);
+        expect(yield* tagOf(photoId)).toBe("Draft");
+        expect(photoKeys(publicBlobs.objects)).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+}
+
+it.effect(
+  "an overtaken publish deletes its copies even when every gallery write of its cleanup fails",
+  () => {
+    let failIndex = false;
+
+    const { layer, privateBlobs, publicBlobs } = harness({
+      ...noHooks,
+      before: (key) =>
+        Effect.suspend(() =>
+          failIndex && key === INDEX_KEY ? injected("put") : Effect.void
+        ),
+    });
+
+    const hold = holdReads(privateBlobs.faults);
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+
+      const older = yield* Effect.forkChild(
+        publishing.publish(photoId, details)
+      );
+
+      yield* Deferred.await(hold.held);
+      yield* publishing.publish(photoId, details);
+      yield* publishing.unpublish(photoId);
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+      failIndex = true;
+      yield* Deferred.succeed(hold.release, true);
+
+      expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+        _tag: "PhotoNotDraft",
+      });
+      expect(yield* tagOf(photoId)).toBe("Draft");
+      expect(yield* listedIds).toEqual([]);
+      expect(photoKeys(publicBlobs.objects)).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+for (const retry of ["publish", "unpublish"] as const) {
+  it.effect(
+    `a gallery index that an overtaken publish left out of date is repaired by the next ${retry}, even while the photo is Uploading`,
+    () => {
+      const hold = holdNextIndexPut();
+      let failIndex = false;
+
+      const { layer, publicBlobs } = harness({
+        ...noHooks,
+        // The held put itself still lands; every index put after it fails.
+        after: (key) =>
+          Effect.sync(() => {
+            failIndex ||= key === INDEX_KEY && landing;
+          }),
+        before: (key) =>
+          failIndex && key === INDEX_KEY ? injected("put") : hold.before(key),
+      });
+
+      let landing = false;
+
+      return Effect.gen(function* run() {
+        const publishing = yield* Publishing;
+        const { bodies, photoId } = yield* draft(1);
+        hold.state.armed = true;
+
+        const older = yield* Effect.forkChild(
+          publishing.publish(photoId, details)
+        );
+
+        yield* Deferred.await(hold.held);
+        yield* publishing.unpublish(photoId);
+        expect(yield* listedIds).toEqual([]);
+
+        const rerendered = yield* declare({
+          ...bodies,
+          w480: webp("VP8L", ...EDGES.w480),
+        });
+
+        yield* Photos.use((photos) => photos.begin(rerendered.manifest));
+        landing = true;
+        yield* Deferred.succeed(hold.release, true);
+        expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+          _tag: "PhotoNotDraft",
+        });
+        expect(failIndex).toBe(true);
+        // The index names a page that the unpublish deleted.
+        expect((yield* Effect.exit(gallery))._tag).toBe("Failure");
+
+        landing = false;
+        failIndex = false;
+
+        const again =
+          retry === "publish"
+            ? Effect.asVoid(publishing.publish(photoId, details))
+            : Effect.asVoid(publishing.unpublish(photoId));
+
+        expect(yield* Effect.flip(again)).toMatchObject({
+          _tag: "PhotoNotDraft",
+        });
+        expect(yield* tagOf(photoId)).toBe("Uploading");
+        expect(yield* listedIds).toEqual([]);
+        expect(photoKeys(publicBlobs.objects)).toEqual([]);
+        yield* expectGalleryMatchesD1(publicBlobs.objects);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+}
+
+for (const retry of ["publish", "unpublish"] as const) {
+  it.effect(
+    `copies an overtaken publish could not remove go at the next ${retry}, even while the photo is Uploading`,
+    () => {
+      let failing = false;
+
+      const { layer, privateBlobs, publicBlobs } = harness({
+        ...noHooks,
+        list: (prefix) =>
+          Effect.suspend(() =>
+            failing && prefix.startsWith("photos/")
+              ? injected("list")
+              : Effect.void
+          ),
+        remove: (keys) =>
+          Effect.suspend(() =>
+            failing && keys.some((key) => key.startsWith("photos/"))
+              ? injected("remove")
+              : Effect.void
+          ),
+      });
+
+      const hold = holdReads(privateBlobs.faults);
+
+      return Effect.gen(function* run() {
+        const publishing = yield* Publishing;
+        const { bodies, manifest, photoId } = yield* draft(1);
+
+        const older = yield* Effect.forkChild(
+          publishing.publish(photoId, details)
+        );
+
+        yield* Deferred.await(hold.held);
+        yield* publishing.publish(photoId, details);
+        const paths = yield* listedPaths;
+        yield* publishing.unpublish(photoId);
+
+        const rerendered = yield* declare({
+          ...bodies,
+          w480: webp("VP8L", ...EDGES.w480),
+        });
+
+        expect(rerendered.manifest).not.toEqual(manifest);
+        yield* Photos.use((photos) => photos.begin(rerendered.manifest));
+
+        failing = true;
+        yield* Deferred.succeed(hold.release, true);
+        expect(yield* Effect.flip(Fiber.join(older))).toMatchObject({
+          _tag: "PhotoNotDraft",
+        });
+        expect(yield* readable(paths)).toBe(false);
+        expect(photoKeys(publicBlobs.objects)).toHaveLength(
+          derivativeKinds.length
+        );
+
+        failing = false;
+
+        const again =
+          retry === "publish"
+            ? Effect.asVoid(publishing.publish(photoId, details))
+            : Effect.asVoid(publishing.unpublish(photoId));
+
+        expect(yield* Effect.flip(again)).toMatchObject({
+          _tag: "PhotoNotDraft",
+        });
+        expect(yield* tagOf(photoId)).toBe("Uploading");
+        expect(photoKeys(publicBlobs.objects)).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+}
+
+it.effect(
+  "publishing a published photo again replaces copies that went missing, at new paths",
+  () => {
+    const { layer, publicBlobs } = harness();
+
+    return Effect.gen(function* run() {
+      const publishing = yield* Publishing;
+      const { photoId } = yield* draft(1);
+      const first = yield* publishing.publish(photoId, details);
+      const paths = yield* listedPaths;
+
+      for (const key of photoKeys(publicBlobs.objects).slice(0, 1)) {
+        publicBlobs.objects.delete(key);
+      }
+
+      expect(yield* publishing.publish(photoId, details)).toEqual(first);
+      yield* expectCopiesMatchGallery(publicBlobs.objects);
+      yield* expectGalleryMatchesD1(publicBlobs.objects);
+      expect(yield* readable(paths)).toBe(false);
+    }).pipe(Effect.provide(layer));
+  }
+);
+
+it.effect(
+  "an unpublish that finishes between publish's mark and its cleanup leaves the photo Draft with no public copies",
+  () => {
+    const marked = Deferred.makeUnsafe<true>();
+    const resume = Deferred.makeUnsafe<true>();
+    let waiting = true;
+
+    const { layer, publicBlobs } = harness({
+      ...noHooks,
+      list: (prefix) =>
+        Effect.suspend(() => {
+          // The publish lists the photo's copies once, after its mark.
+          if (!waiting || !prefix.startsWith("photos/")) {
             return Effect.void;
           }
+
+          waiting = false;
 
           return Deferred.succeed(marked, true).pipe(
             Effect.andThen(Deferred.await(resume))
@@ -896,7 +1659,7 @@ it.effect(
         yield* reader.derivative(
           unpublished.photoId,
           "w480",
-          unpublished.manifest.w480.sha256
+          publicName(unpublished.manifest, "w480")
         )
       ).toBe(null);
 
@@ -904,11 +1667,10 @@ it.effect(
         publishing.publish(unpublished.photoId, details)
       );
 
-      const found = yield* reader.derivative(
-        unpublished.photoId,
-        "w480",
-        unpublished.manifest.w480.sha256
-      );
+      // The address that had nothing for the draft is the one the gallery lists now.
+      const path = publicPath(unpublished.manifest, "w480");
+      expect(yield* listedPaths).toContain(path);
+      const found = yield* copyAt(path);
 
       expect(found?.size).toBe(unpublished.manifest.w480.bytes);
     }).pipe(Effect.provide(layer));
@@ -934,28 +1696,6 @@ const publishCaptured = (seeds: readonly number[]) =>
 
     return ids;
   });
-
-/** Holds the next put of the index until `release`, and signals `held` when it starts waiting. */
-const holdNextIndexPut = () => {
-  const held = Deferred.makeUnsafe<true>();
-  const release = Deferred.makeUnsafe<true>();
-  const state = { armed: false };
-
-  const before = (key: BlobKey) =>
-    Effect.suspend(() => {
-      if (key !== INDEX_KEY || !state.armed) {
-        return Effect.void;
-      }
-
-      state.armed = false;
-
-      return Deferred.succeed(held, true).pipe(
-        Effect.andThen(Deferred.await(release))
-      );
-    });
-
-  return { before, held, release, state };
-};
 
 it.effect(
   "publishing one photo into a gallery of four pages puts only the pages from its position on, then the index",
@@ -1184,13 +1924,11 @@ it.effect(
       const restored = yield* gallery;
       expect(restored.photos).toEqual(original.photos);
 
-      // A removes the old page, sees B's version, and its next pass fails at the list.
+      // A removes the old page, sees B's version, and its next pass fails at the list. B overtook it, so it cleans up again and answers with B's details.
       state.failList = true;
       yield* Deferred.succeed(release, true);
-      expect(yield* Effect.flip(Fiber.join(writerA))).toMatchObject({
-        _tag: "StorageUnavailable",
-        operation: "list",
-      });
+      expect((yield* Fiber.join(writerA)).details).toEqual(capturedOn(20));
+      expect(state.failList).toBe(false);
 
       const after = yield* gallery;
       expect(after.index.lists.all.pages).toEqual(

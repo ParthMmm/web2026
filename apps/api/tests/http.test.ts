@@ -24,7 +24,13 @@ import { Photos } from "../src/photos/photos.ts";
 import { PublicGallery } from "../src/photos/public-gallery.ts";
 import { Publishing } from "../src/photos/publishing.ts";
 import { Tags } from "../src/photos/tags.ts";
-import { declare, fixture, validBodies } from "./support/fixture.ts";
+import {
+  declare,
+  fixture,
+  publicName,
+  publicPath,
+  validBodies,
+} from "./support/fixture.ts";
 import { migratedSqlite } from "./support/sqlite.ts";
 import { testUploadUrls } from "./support/upload-urls.ts";
 
@@ -327,7 +333,7 @@ it("publishes a draft, serves the gallery index, its page and the derivatives wi
   const listed = await parse(GalleryPage, page);
   expect(listed.photos).toHaveLength(1);
   const path = listed.photos[0]?.sizes.w480.path;
-  expect(path).toBe(`photos/${photoId}/w480-${manifest.w480.sha256}.webp`);
+  expect(path).toBe(publicPath(manifest, "w480"));
 
   const image = await call(`/gallery/${path}`, {}, null);
   expect(image.status).toBe(200);
@@ -349,6 +355,30 @@ it("publishes a draft, serves the gallery index, its page and the derivatives wi
   const gone = await call(`/gallery/${path}`, {}, null);
   expect(gone.status).toBe(404);
   expect(gone.headers.get("cache-control")).toBe("no-store");
+
+  // Published again, the photo has new paths, and the old one stays gone.
+  await call(`/v1/photos/${photoId}/publish`, post(details));
+
+  const relisted = await decodeOf(
+    GalleryIndex,
+    "/gallery/v2/index.json",
+    {},
+    null
+  );
+
+  const newPage = await decodeOf(
+    GalleryPage,
+    `/gallery/${relisted.lists.all.pages[0]}`,
+    {},
+    null
+  );
+
+  const newPath = newPage.photos[0]?.sizes.w480.path;
+  // The second publish of a draft comes after one publish, its repeat and an unpublish.
+  expect(newPath).toBe(publicPath(manifest, "w480", 4));
+  const newImage = await call(`/gallery/${newPath}`, {}, null);
+  expect(new Uint8Array(await newImage.arrayBuffer())).toEqual(bodies.w480);
+  expect(await statusOf(`/gallery/${path}`, {}, null)).toBe(404);
 });
 
 it("never serves an original, a draft's derivative, or a path outside the derivative scheme", async () => {
@@ -360,9 +390,10 @@ it("never serves an original, a draft's derivative, or a path outside the deriva
   const paths = [
     `/gallery/photos/${shown.photoId}/original-${shown.manifest.original.sha256}.webp`,
     `/gallery/photos/${shown.photoId}/original-${shown.manifest.original.sha256}`,
+    `/gallery/${publicPath(draft.manifest, "w480")}`,
     `/gallery/photos/${draft.photoId}/w480-${draft.manifest.w480.sha256}.webp`,
-    `/gallery/photos/${shown.photoId}/w480-${shown.manifest.w480.sha256}`,
-    `/gallery/photos/${shown.photoId}/w480-${shown.manifest.w1200.sha256}.webp`,
+    `/gallery/photos/${shown.photoId}/w480-${publicName(shown.manifest, "w480")}`,
+    `/gallery/photos/${shown.photoId}/w480-${publicName(shown.manifest, "w1200")}.webp`,
     "/gallery/photos/not-a-photo/w480-x.webp",
     "/gallery/v1.json",
     `/gallery/v2/all/page-0-${"a".repeat(64)}.json`,
@@ -377,7 +408,7 @@ it("never serves an original, a draft's derivative, or a path outside the deriva
   expect(statuses).toEqual(paths.map(() => 404));
 
   const shownImage = await call(
-    `/gallery/photos/${shown.photoId}/w480-${shown.manifest.w480.sha256}.webp`,
+    `/gallery/${publicPath(shown.manifest, "w480")}`,
     {},
     null
   );

@@ -33,10 +33,11 @@ export class PublicGallery extends Context.Service<
       number: number,
       sha256: Sha256
     ) => Effect.Effect<BlobBody | null, StorageUnavailable>;
+    /** One public copy, by the 64 hex digits its path names. */
     readonly derivative: (
       photoId: PhotoId,
       kind: DerivativeKind,
-      sha256: Sha256
+      name: Sha256
     ) => Effect.Effect<BlobBody | null, StorageUnavailable>;
   }
 >()("@web2026/api/PublicGallery") {
@@ -74,8 +75,8 @@ export class PublicGallery extends Context.Service<
         const derivative = (
           photoId: PhotoId,
           kind: DerivativeKind,
-          sha256: Sha256
-        ) => blobs.read(publicKey(photoId, kind, sha256)).pipe(storage);
+          name: Sha256
+        ) => blobs.read(publicKey(photoId, kind, name)).pipe(storage);
 
         return PublicGallery.of({ derivative, index, page });
       })
