@@ -1,7 +1,7 @@
 //! What happens to a photo whose last source is gone.
 
 use super::*;
-use photo_prototype::{NewWords, albums::AlbumRecord};
+use photo_prototype::{NewWords, PhotoWords, albums::AlbumRecord};
 
 /// Waits for the album edit that `done` accepts.
 fn until_albums(library: &Library, done: impl Fn(&[AlbumRecord]) -> bool) {
@@ -48,9 +48,13 @@ fn a_photo_with_words_a_tag_or_an_album_place_stays_when_its_original_changes_in
     });
     let before = library.current_photos().unwrap();
 
-    std::thread::sleep(Duration::from_millis(20));
     for (ix, source) in (0u8..).zip(&sources) {
+        let modified = std::fs::metadata(source).unwrap().modified().unwrap();
         solid(source, 80, 40, [ix * 40, 60, 90]);
+        // An import skips a file whose size and time are unchanged, so the time moves on.
+        let file = std::fs::File::options().write(true).open(source).unwrap();
+        file.set_modified(modified + Duration::from_secs(5))
+            .unwrap();
     }
     library.import(sources.clone());
     let (mut detached, mut removed) = (Vec::new(), Vec::new());
@@ -76,6 +80,11 @@ fn a_photo_with_words_a_tag_or_an_album_place_stays_when_its_original_changes_in
         assert!(photo.source_missing);
         assert_eq!(photo.words(), old.words());
         assert_eq!(photo.tags, old.tags);
+    }
+    for new in library.photos().iter().filter(|p| !ids.contains(&p.id)) {
+        assert!(!new.source_missing);
+        assert_eq!(new.words(), PhotoWords::default());
+        assert!(new.tags.is_empty());
     }
     assert_eq!(library.albums()[0].photos, members);
 }
