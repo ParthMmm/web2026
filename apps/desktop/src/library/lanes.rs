@@ -259,7 +259,7 @@ fn import_source(
             return Ok(ImportOutcome::Duplicate(existing));
         }
         let previous = shared.catalog().link_source(&id, path, stamp)?;
-        remove_orphans(shared, previous, events)?;
+        remove_orphan(shared, previous, events)?;
         ensure_grid(shared, &id, path)?;
         return if same_path {
             Ok(ImportOutcome::Unchanged(id))
@@ -309,30 +309,30 @@ fn import_source(
         )?;
         previous
     };
-    remove_orphans(shared, previous, events)?;
+    remove_orphan(shared, previous, events)?;
     let photo = shared.catalog().photo(&id)?.context("Photo disappeared")?;
     Ok(ImportOutcome::Added(photo))
 }
 
-/// A path whose bytes changed in place now belongs to different content; a
-/// photo left without any path is removed with its derivatives. A photo the cloud may hold
-/// stays, with its original missing, so its cloud record is never dropped. `previous` is
-/// the photo that held the path before, if another one did.
-fn remove_orphans(
+/// A path whose bytes changed in place now belongs to different content. `previous` is the
+/// photo that held the path before, if another one did. Left without any path, it is removed
+/// with its derivatives, unless the cloud may hold it or it has a word, a tag or an album
+/// place: then it stays, with its original missing.
+fn remove_orphan(
     shared: &Shared,
     previous: Option<PhotoId>,
     events: &mut Vec<Event>,
 ) -> Result<()> {
-    let removed = shared.catalog().remove_orphans()?;
-    for orphan in &removed {
+    let Some(previous) = previous else {
+        return Ok(());
+    };
+    if shared.catalog().remove_orphan(&previous)? {
         for size in DerivativeSize::ALL {
-            let _ = fs::remove_file(shared.derivative_path(orphan, size));
+            let _ = fs::remove_file(shared.derivative_path(&previous, size));
         }
-        let _ = fs::remove_dir_all(shared.upload_dir(orphan));
-        events.push(Event::Removed { id: orphan.clone() });
-    }
-    if let Some(previous) = previous.filter(|previous| !removed.contains(previous))
-        && let Some(photo) = shared.catalog().photo(&previous)?
+        let _ = fs::remove_dir_all(shared.upload_dir(&previous));
+        events.push(Event::Removed { id: previous });
+    } else if let Some(photo) = shared.catalog().photo(&previous)?
         && photo.source_count == 0
     {
         events.push(Event::Detached { photo });

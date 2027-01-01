@@ -122,6 +122,7 @@ mod film;
 mod finishing;
 #[path = "../support/fuji.rs"]
 mod fuji;
+mod orphans;
 
 #[test]
 fn an_imported_photo_survives_restart_without_reimporting_and_the_original_is_unchanged() {
