@@ -22,7 +22,7 @@ use super::{
     service::{Backend, LibraryState, Shown},
 };
 use crate::{
-    ImportFailure, Library, LibraryOptions, PhotoId, PhotoRecord, PhotoWords, api::Config,
+    Edit, ImportFailure, Library, LibraryOptions, PhotoId, PhotoRecord, PhotoWords, api::Config,
     cloud::CloudStep, selection::Selection,
 };
 pub(super) use albums::{AlbumName, Albums, album_menu};
@@ -91,10 +91,9 @@ impl GalleryPhoto {
     }
 }
 
-/// A change the catalog couldn't keep: the photo changed, none for an album, and what the
-/// status bar says.
+/// A change the catalog couldn't keep, and what the status bar says of it.
 pub(super) struct UnsavedEdit {
-    pub(super) photo: Option<PhotoId>,
+    pub(super) edit: Edit,
     pub(super) words: String,
 }
 
@@ -149,8 +148,9 @@ pub struct Gallery {
     pub(super) albums: Albums,
     /// The status bar's line. `set_status` is its one writer.
     status: String,
-    /// The last change that failed, until one to the same photo, or to an album, is kept.
-    pub(super) unsaved: Option<UnsavedEdit>,
+    /// The changes that failed, oldest first, each until it is saved after all or the person
+    /// dismisses them.
+    pub(super) unsaved: Vec<UnsavedEdit>,
     /// The person asked to quit while changes were being saved; the app quits once they are.
     pub(super) quitting: bool,
     /// The performance panel and the frame log it reads.
@@ -259,7 +259,7 @@ impl Gallery {
             tag_input: TagInput::default(),
             albums: Albums::default(),
             status: String::new(),
-            unsaved: None,
+            unsaved: Vec::new(),
             quitting: false,
             performance: Performance::new(frames),
             images: None,
@@ -343,7 +343,19 @@ impl Gallery {
             return QuitResponse::Quit;
         }
         self.quitting = true;
+        self.only_edits(true);
         QuitResponse::Defer
+    }
+
+    /// Has the library leave its other work while a quit waits, or take it up again.
+    fn only_edits(&self, only: bool) {
+        if let Some(library) = self.backend.library() {
+            library.only_edits(only);
+        }
+    }
+
+    pub(super) fn dismiss_unsaved(&mut self) {
+        self.unsaved.clear();
     }
 
     /// The status bar's line.

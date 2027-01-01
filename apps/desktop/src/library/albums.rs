@@ -3,7 +3,7 @@
 //! members and order, and never uploads or publishes a photo: a member the server doesn't hold
 //! yet joins the server album once its upload finishes.
 
-use super::{Event, EventSender, Queue, Shared, transfer};
+use super::{Event, EventSender, Queue, Shared, edits::Edit, transfer};
 use crate::{
     albums::{AlbumSync, append_photos, clean_album_title, move_photo, move_photo_to},
     api::{Api, CallError},
@@ -13,8 +13,9 @@ use crate::{
 use anyhow::Result;
 use std::time::Instant;
 
-/// A change the owner made to the albums, not yet in the catalog.
-pub(super) enum AlbumEdit {
+/// A change the owner made to the albums.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AlbumEdit {
     Create {
         title: String,
         photos: Vec<PhotoId>,
@@ -108,12 +109,12 @@ pub(super) fn changed(shared: &Shared) -> Option<Event> {
 /// Writes the change to the catalog, hands the album to a transfer lane, and reports every
 /// album, then how the change ended.
 pub(super) fn edit(shared: &Shared, edit: AlbumEdit) -> Vec<Event> {
-    let written = write(&mut shared.catalog(), edit);
+    let written = write(&mut shared.catalog(), edit.clone());
     let result = written
         .map(|album| queue(shared, album))
         .map_err(|error| format!("{error:#}"));
     let ended = Event::EditEnded {
-        photo: None,
+        edit: Edit::Album(edit),
         result,
     };
     changed(shared).into_iter().chain([ended]).collect()

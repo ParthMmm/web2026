@@ -1,6 +1,6 @@
 //! Interface text for counts and sizes.
 
-use super::gallery::UploadRun;
+use super::gallery::{UnsavedEdit, UploadRun};
 use crate::{
     ImportSummary,
     cloud::{CloudState, CloudStep, ObjectKind},
@@ -76,6 +76,15 @@ pub(super) fn not_saved(name: Option<&str>, reason: &str) -> String {
         Some(name) => format!("Couldn't save the change to {name}: {reason}"),
         None => format!("Couldn't save the change: {reason}"),
     }
+}
+
+/// The changes that were not kept: the latest, and how many more there are.
+pub(super) fn unsaved(edits: &[UnsavedEdit]) -> Option<String> {
+    let (latest, others) = edits.split_last()?;
+    Some(match others.len() {
+        0 => latest.words.clone(),
+        more => format!("{} · {} more not saved", latest.words, number(more)),
+    })
 }
 
 /// What a cancel did: `name` is the first photo cancelled.

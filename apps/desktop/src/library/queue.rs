@@ -5,7 +5,7 @@
 use super::{
     albums::{AlbumEdit, AlbumWork},
     events::{ImportOutcome, ImportSummary},
-    publish,
+    publish::PhotoEdit,
     transfer::{CloudRequest, Transfer},
 };
 use crate::{catalog::PhotoId, derivative::DerivativeSize};
@@ -31,7 +31,7 @@ pub(super) enum Job {
     ClearFailures,
     RetryFailures,
     Ask(Vec<(CloudRequest, PhotoId)>),
-    Edit(PhotoId, publish::Edit),
+    Edit(PhotoId, PhotoEdit),
     Album(AlbumEdit),
     RetryAlbums,
     PrepareUpload(PhotoId),
@@ -56,7 +56,7 @@ pub(super) struct Queue {
     /// Steps and cancels the person asked for, in order, not yet in the catalog.
     cloud_requests: Vec<(CloudRequest, PhotoId)>,
     /// New words and tag changes, not yet in the catalog.
-    edits: VecDeque<(PhotoId, publish::Edit)>,
+    edits: VecDeque<(PhotoId, PhotoEdit)>,
     /// Album changes, not yet in the catalog.
     album_edits: VecDeque<AlbumEdit>,
     /// Sync each album whose last sync failed again. Not an edit, so a closing library leaves it.
@@ -83,6 +83,9 @@ pub(super) struct Queue {
     processed: usize,
     total: usize,
     summary: ImportSummary,
+    /// A quit waits for the changes to words, tags and albums: the background lane writes those
+    /// and starts nothing else.
+    pub(super) only_edits: bool,
     pub(super) stopped: bool,
 }
 
@@ -121,13 +124,19 @@ impl Queue {
         }
     }
 
-    /// The next change to words, tags or albums. A closing library still runs these.
+    /// The next change to words, tags or albums. A library that closes, or may soon, still
+    /// runs these.
     pub(super) fn next_edit(&mut self) -> Option<Job> {
         if let Some((id, edit)) = self.edits.pop_front() {
             Some(Job::Edit(id, edit))
         } else {
             self.album_edits.pop_front().map(Job::Album)
         }
+    }
+
+    /// Whether the background lane writes the queued changes and starts nothing else.
+    pub(super) fn leaves_other_work(&self) -> bool {
+        self.only_edits || self.stopped
     }
 
     /// Whether the interactive lane has a preview asked for or making.
@@ -155,6 +164,11 @@ impl Queue {
         self.requests.push_back(request);
     }
 
+    /// Puts back a scan that was cut short, to start over.
+    pub(super) fn scan_again(&mut self, request: ImportRequest) {
+        self.requests.push_front(request);
+    }
+
     pub(super) fn retry_failures(&mut self) {
         self.retry_failures = true;
     }
@@ -167,7 +181,7 @@ impl Queue {
         self.cloud_requests.extend(requests);
     }
 
-    pub(super) fn edit(&mut self, id: PhotoId, edit: publish::Edit) {
+    pub(super) fn edit(&mut self, id: PhotoId, edit: PhotoEdit) {
         self.edits.push_back((id, edit));
     }
 

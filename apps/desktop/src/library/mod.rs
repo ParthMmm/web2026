@@ -4,6 +4,7 @@
 //! callers receive [`Event`]s.
 
 mod albums;
+mod edits;
 mod events;
 mod lanes;
 mod options;
@@ -19,10 +20,12 @@ use crate::{
     cloud::{CloudState, CloudStep},
     derivative::{self, DerivativeSize, RECIPE_VERSION, Vips},
 };
+pub use albums::AlbumEdit;
 use anyhow::{Context, Result};
+pub use edits::Edit;
 pub use publish::{
-    CAPTION_LIMIT, DESCRIPTION_LIMIT, NewWords, TITLE_LIMIT, caption_text, clean_caption,
-    clean_description, clean_title, single_line, utf16_length,
+    CAPTION_LIMIT, DESCRIPTION_LIMIT, NewWords, PhotoEdit, TITLE_LIMIT, caption_text,
+    clean_caption, clean_description, clean_title, single_line, utf16_length,
 };
 use std::{
     fs,
@@ -378,50 +381,50 @@ impl Library {
     /// published again, with all of them in one call. See [`clean_description`],
     /// [`clean_title`] and [`clean_caption`] for what is kept.
     pub fn keep_words(&self, id: PhotoId, words: NewWords) {
-        self.edit(id, publish::Edit::Words(words));
+        self.edit(id, PhotoEdit::Words(words));
     }
 
     /// Gives the photo the tag `label` names, made when no tag has that label in any spelling.
     /// A published photo is published again with it. See [`crate::tags::clean_tag`] for what
     /// is kept; a label it refuses changes nothing.
     pub fn add_tag(&self, id: PhotoId, label: String) {
-        self.edit(id, publish::Edit::AddTag(label));
+        self.edit(id, PhotoEdit::AddTag(label));
     }
 
     /// Takes the tag `label` names off the photo. A published photo is published again.
     pub fn remove_tag(&self, id: PhotoId, label: String) {
-        self.edit(id, publish::Edit::RemoveTag(label));
+        self.edit(id, PhotoEdit::RemoveTag(label));
     }
 
     /// Makes the album titled `title`, with `photos` after its own, or adds them to the album
     /// that has the title in any spelling. See [`crate::albums::clean_album_title`] for what
     /// is kept; a title it refuses changes nothing.
     pub fn create_album(&self, title: String, photos: Vec<PhotoId>) {
-        self.album_edit(albums::AlbumEdit::Create { title, photos });
+        self.album_edit(AlbumEdit::Create { title, photos });
     }
 
     /// Gives the album a new title. A title another album has changes nothing.
     pub fn rename_album(&self, album: i64, title: String) {
-        self.album_edit(albums::AlbumEdit::Rename { album, title });
+        self.album_edit(AlbumEdit::Rename { album, title });
     }
 
     /// Deletes the album, here and on the server. Its photos stay.
     pub fn delete_album(&self, album: i64) {
-        self.album_edit(albums::AlbumEdit::Delete { album });
+        self.album_edit(AlbumEdit::Delete { album });
     }
 
     /// Puts each photo the album lacks last, in the given order.
     pub fn add_to_album(&self, album: i64, photos: Vec<PhotoId>) {
-        self.album_edit(albums::AlbumEdit::Add { album, photos });
+        self.album_edit(AlbumEdit::Add { album, photos });
     }
 
     pub fn remove_from_album(&self, album: i64, photos: Vec<PhotoId>) {
-        self.album_edit(albums::AlbumEdit::Remove { album, photos });
+        self.album_edit(AlbumEdit::Remove { album, photos });
     }
 
     /// Moves the photo `delta` places in the album: back when negative, never past either end.
     pub fn move_in_album(&self, album: i64, photo: PhotoId, delta: isize) {
-        self.album_edit(albums::AlbumEdit::Move {
+        self.album_edit(AlbumEdit::Move {
             album,
             photo,
             delta,
@@ -430,7 +433,7 @@ impl Library {
 
     /// Moves the photo to `index` in the album, or last when the album is shorter.
     pub fn move_in_album_to(&self, album: i64, photo: PhotoId, index: usize) {
-        self.album_edit(albums::AlbumEdit::MoveTo {
+        self.album_edit(AlbumEdit::MoveTo {
             album,
             photo,
             index,
@@ -449,13 +452,13 @@ impl Library {
         &self.albums
     }
 
-    fn album_edit(&self, edit: albums::AlbumEdit) {
+    fn album_edit(&self, edit: AlbumEdit) {
         self.unended_edits.fetch_add(1, Ordering::Relaxed);
         self.shared.queue().album_edit(edit);
         self.shared.wake.notify_all();
     }
 
-    fn edit(&self, id: PhotoId, edit: publish::Edit) {
+    fn edit(&self, id: PhotoId, edit: PhotoEdit) {
         self.unended_edits.fetch_add(1, Ordering::Relaxed);
         self.shared.queue().edit(id, edit);
         self.shared.wake.notify_all();
@@ -464,6 +467,13 @@ impl Library {
     /// Whether a change to words, tags or albums has an [`Event::EditEnded`] still to receive.
     pub fn is_saving(&self) -> bool {
         self.unended_edits.load(Ordering::Relaxed) > 0
+    }
+
+    /// Leaves everything but changes to words, tags and albums in the queue, while a quit waits
+    /// for those, or takes it up again. A job already running finishes; a scan starts over.
+    pub fn only_edits(&self, only: bool) {
+        self.shared.queue().only_edits = only;
+        self.shared.wake.notify_all();
     }
 
     fn received(&self, event: Event) -> Event {

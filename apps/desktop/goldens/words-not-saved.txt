@@ -256,4 +256,6 @@ kit-root	group	kit-root	-	-	-	0,0,1200,820	#00000000	-	1.00
          #1	group	-	-	-	-	996,925.9,192,30	#00000000	-	1.00
           #0	text	-	-	/Users/demo/Pictures/2026-08 Kyoto/DSCF4707.JPG	-	996,925.9,192,30	#00000000	#9a9a9aff	1.00
   status-bar	group	status-bar	-	-	-	0,796,1200,24	#0d0d0dff	-	1.00
-   status	text	status	-	Couldn't save the change to DSCF4707.JPG: database or disk is full	-	14,800.8,1172,14.4	#00000000	#9a9a9aff	1.00
+   dismiss-unsaved	button	dismiss-unsaved	Dismiss	-	Dismiss	14,800,16,16	#00000000	-	1.00
+    icon	icon	icon	-	-	-	16,802,12,12	#00000000	#9a9a9aff	1.00
+   status	text	status	-	Couldn't save the change to DSCF4707.JPG: database or disk is full	-	40,800.8,1146,14.4	#00000000	#9a9a9aff	1.00

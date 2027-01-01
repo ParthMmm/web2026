@@ -2,7 +2,7 @@
 //! and reported when the catalog can't keep them.
 
 use super::*;
-use photo_prototype::NewWords;
+use photo_prototype::{Edit, NewWords};
 use rusqlite::Connection;
 
 fn titled(title: &str) -> NewWords {
@@ -27,16 +27,20 @@ fn with_photo(temp: &Path, root: &Path) -> (Library, PhotoId) {
     (library, id)
 }
 
-/// Waits for the next failed edit, and returns its photo and the reason.
+/// Waits for the next failed edit, and returns its photo, none for an album, and the reason.
 fn until_failed(library: &Library) -> (Option<PhotoId>, String) {
     loop {
         if let Event::EditEnded {
-            photo,
+            edit,
             result: Err(reason),
         } = library
             .recv_timeout(TIMEOUT)
             .expect("no failure was reported")
         {
+            let photo = match edit {
+                Edit::Photo(id, _) => Some(id),
+                Edit::Album(_) => None,
+            };
             return (photo, reason);
         }
     }

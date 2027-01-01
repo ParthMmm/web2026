@@ -3,7 +3,7 @@
 
 use super::{Gallery, GalleryPhoto, Thumbnail, UnsavedEdit};
 use crate::{
-    DerivativeSize, Event, ImportFailure, ImportOutcome, Library, LibraryOptions, PhotoId,
+    DerivativeSize, Edit, Event, ImportFailure, ImportOutcome, Library, LibraryOptions, PhotoId,
     PhotoRecord, ui::format,
 };
 use rune::Tx;
@@ -136,7 +136,7 @@ impl Gallery {
                     self.filter_dirty = true;
                 }
             }
-            Event::EditEnded { photo, result } => self.edit_ended(photo, result),
+            Event::EditEnded { edit, result } => self.edit_ended(edit, result),
             Event::CloudChanged { id, state } => self.cloud_changed(&id, state),
             Event::UploadTransferred { .. } => self.upload_transferred(),
             Event::CloudChecked { corrected } => self.cloud_checked(corrected),
@@ -151,19 +151,25 @@ impl Gallery {
 
     /// A change the catalog couldn't keep puts the photo's stored words back and calls off a
     /// quit that waits for it.
-    fn edit_ended(&mut self, photo: Option<PhotoId>, result: Result<(), String>) {
+    fn edit_ended(&mut self, edit: Edit, result: Result<(), String>) {
         let Err(reason) = result else {
-            self.unsaved.take_if(|unsaved| unsaved.photo == photo);
+            self.unsaved.retain(|unsaved| !edit.settles(&unsaved.edit));
             return;
         };
-        let name = photo.as_ref().and_then(|id| {
-            let photo = self.photo_mut(id)?;
-            photo.restore_words();
-            Some(photo.record.file_name())
-        });
+        // The same change failing again is listed once.
+        self.unsaved
+            .retain(|unsaved| !(edit.settles(&unsaved.edit) && unsaved.edit.settles(&edit)));
+        let name = match &edit {
+            Edit::Photo(id, _) => self.photo_mut(id).map(|photo| {
+                photo.restore_words();
+                photo.record.file_name()
+            }),
+            Edit::Album(_) => None,
+        };
         self.quitting = false;
-        self.unsaved = Some(UnsavedEdit {
-            photo,
+        self.only_edits(false);
+        self.unsaved.push(UnsavedEdit {
+            edit,
             words: format::not_saved(name.as_deref(), &reason),
         });
     }

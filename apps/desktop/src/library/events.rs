@@ -1,5 +1,6 @@
 //! What a library reports to the window, and how its lanes send it.
 
+use super::edits::Edit;
 use crate::{
     albums::AlbumRecord,
     catalog::{PhotoId, PhotoRecord},
@@ -137,9 +138,8 @@ pub enum Event {
     },
     /// A change to a photo's words or tags, or to an album, ended: the catalog has it, or the
     /// reason it couldn't keep it. Each change gets one, after the events that show it.
-    /// `photo` is the changed photo; an album change has none.
     EditEnded {
-        photo: Option<PhotoId>,
+        edit: Edit,
         result: Result<(), String>,
     },
     /// A photo lost its last source because that file's content changed, and stays because

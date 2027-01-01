@@ -7,7 +7,10 @@
 //! diff.
 
 use super::{demo, gallery::Gallery, gallery::WINDOW_SIZE};
-use crate::cloud::{CloudFailure, CloudId, CloudState, CloudStep};
+use crate::{
+    AlbumEdit, Edit, NewWords, PhotoEdit, PhotoId,
+    cloud::{CloudFailure, CloudId, CloudState, CloudStep},
+};
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PopupItem, Runtime, ScrollBars};
 
 /// 1.5 s, as `--snap --at 1.5`, in steps long enough to be quick.
@@ -447,8 +450,9 @@ fn a_save_the_catalog_refused_puts_the_stored_words_back_and_says_so() {
         gallery.apply_all(vec![crate::Event::MetadataUpdated { photo }], tx);
         true
     });
+    let words = PhotoEdit::Words(NewWords::default());
     let ended = |result| crate::Event::EditEnded {
-        photo: Some(stored.id.clone()),
+        edit: Edit::Photo(stored.id.clone(), words.clone()),
         result,
     };
     press(&mut rt, "save-words");
@@ -480,6 +484,64 @@ fn a_save_the_catalog_refused_puts_the_stored_words_back_and_says_so() {
     settle(&mut rt);
     let said = text_in(&rt, "status");
     assert!(!said.contains("Couldn't save"), "{said}");
+}
+
+#[test]
+fn a_failed_change_stays_in_the_status_bar_until_it_is_saved_or_dismissed() {
+    let mut rt = window(scene("grid"));
+    let photo = rt.state.photos[1].record.id.clone();
+    let other = rt.state.photos[2].record.id.clone();
+    let words = || Edit::Photo(photo.clone(), PhotoEdit::Words(NewWords::default()));
+    let tag = |label: &str| Edit::Photo(photo.clone(), PhotoEdit::AddTag(label.into()));
+    let add = |album, photo: &PhotoId| {
+        Edit::Album(AlbumEdit::Add {
+            album,
+            photos: vec![photo.clone()],
+        })
+    };
+    let create = |title: &str| {
+        Edit::Album(AlbumEdit::Create {
+            title: title.into(),
+            photos: vec![photo.clone()],
+        })
+    };
+    let delete = |album| Edit::Album(AlbumEdit::Delete { album });
+    let mut batch = |edits: Vec<(Edit, bool)>| {
+        rt.update_if(|gallery, tx| {
+            let events = edits
+                .into_iter()
+                .map(|(edit, kept)| crate::Event::EditEnded {
+                    edit,
+                    result: kept.then_some(()).ok_or_else(|| "disk is full".into()),
+                });
+            gallery.apply_all(events.collect(), tx);
+            true
+        });
+        settle(&mut rt);
+        text_in(&rt, "status").contains("Couldn't save the change")
+    };
+    // Each failed change, one that leaves it unsaved, and one that settles it.
+    for (failed, unrelated, retry) in [
+        (words(), tag("Night"), words()),
+        (tag("Night"), tag("Harbour"), tag("night")),
+        (tag("Night"), words(), tag("Night")),
+        (add(1, &photo), add(2, &photo), add(1, &photo)),
+        (add(1, &photo), add(1, &other), add(1, &photo)),
+        (add(1, &photo), delete(2), delete(1)),
+        (create("Sea"), create("Coast"), create("sea")),
+    ] {
+        let what = format!("{failed:?}");
+        assert!(batch(vec![(failed, false), (unrelated, true)]), "{what}");
+        assert!(!batch(vec![(retry, true)]), "{what}");
+    }
+
+    // Two failures: saving the later one leaves the earlier one shown.
+    assert!(batch(vec![(add(1, &photo), false), (delete(1), false)]));
+    assert!(batch(vec![(words(), false), (words(), true)]));
+    assert!(text_in(&rt, "status").contains("1 more not saved"));
+    press(&mut rt, "dismiss-unsaved");
+    assert!(!text_in(&rt, "status").contains("Couldn't save"));
+    assert!(!shows(&rt, "dismiss-unsaved"));
 }
 
 #[test]

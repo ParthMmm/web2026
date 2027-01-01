@@ -18,7 +18,7 @@ use super::{
     service::{Backend, Shown},
 };
 use crate::{
-    PhotoId,
+    Edit, NewWords, PhotoEdit, PhotoId,
     albums::{AlbumRecord, AlbumSync},
     api::Connection,
     cloud::{CloudFailure, CloudId, CloudState, CloudStep, ObjectKind},
@@ -263,8 +263,11 @@ pub(super) static SCENES: &[Scene] = &[
         select(s, 1);
         editing_words(s, 1, TITLE, CAPTION);
         let name = s.photos[1].record.file_name();
-        s.unsaved = Some(UnsavedEdit {
-            photo: Some(s.photos[1].record.id.clone()),
+        s.unsaved.push(UnsavedEdit {
+            edit: Edit::Photo(
+                s.photos[1].record.id.clone(),
+                PhotoEdit::Words(NewWords::default()),
+            ),
             words: format::not_saved(Some(&name), "database or disk is full"),
         });
     }),
