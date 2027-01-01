@@ -22,8 +22,8 @@ use super::{
     service::{Backend, LibraryState, Shown},
 };
 use crate::{
-    ImportFailure, LibraryOptions, PhotoId, PhotoRecord, api::Config, cloud::CloudStep,
-    selection::Selection,
+    ImportFailure, Library, LibraryOptions, PhotoId, PhotoRecord, PhotoWords, api::Config,
+    cloud::CloudStep, selection::Selection,
 };
 pub(super) use albums::{AlbumName, Albums, album_menu};
 pub(super) use cloud::{Cloud, UploadRun, failure_of};
@@ -35,7 +35,7 @@ pub(super) use layout::{
 };
 use performance::Performance;
 pub(super) use pictures::Previews;
-use rune::{AppHandle, ImageCache, Tx, Waker};
+use rune::{AppHandle, ImageCache, QuitReason, QuitResponse, Tx, Waker};
 pub(super) use selection::{Destination, TagName};
 use std::{
     ops::Range,
@@ -53,6 +53,8 @@ pub(super) enum Thumbnail {
 
 pub(super) struct GalleryPhoto {
     pub(super) record: PhotoRecord,
+    /// The words the library last said it has. `record` shows a save before its answer.
+    stored_words: PhotoWords,
     pub(super) key: String,
     pub(super) thumbnail: Thumbnail,
 }
@@ -61,6 +63,7 @@ impl GalleryPhoto {
     pub(super) fn new(record: PhotoRecord, thumbnail: Thumbnail) -> Self {
         Self {
             key: format!("photo-{}", record.id),
+            stored_words: record.words(),
             record,
             thumbnail,
         }
@@ -71,8 +74,28 @@ impl GalleryPhoto {
     /// one, so its copy can carry an older state.
     pub(super) fn replace_record(&mut self, record: PhotoRecord) {
         let cloud = self.record.cloud.clone();
+        self.stored_words = record.words();
         self.record = PhotoRecord { cloud, ..record };
     }
+
+    /// Shows the words the library has, in place of a save it couldn't keep.
+    fn restore_words(&mut self) {
+        let PhotoWords {
+            description,
+            title,
+            caption,
+        } = self.stored_words.clone();
+        self.record.description = description;
+        self.record.title = title;
+        self.record.caption = caption;
+    }
+}
+
+/// A change the catalog couldn't keep: the photo changed, none for an album, and what the
+/// status bar says.
+pub(super) struct UnsavedEdit {
+    pub(super) photo: Option<PhotoId>,
+    pub(super) words: String,
 }
 
 /// What covers the library. One at a time: each is modal.
@@ -126,6 +149,10 @@ pub struct Gallery {
     pub(super) albums: Albums,
     /// The status bar's line. `set_status` is its one writer.
     status: String,
+    /// The last change that failed, until one to the same photo, or to an album, is kept.
+    pub(super) unsaved: Option<UnsavedEdit>,
+    /// The person asked to quit while changes were being saved; the app quits once they are.
+    pub(super) quitting: bool,
     /// The performance panel and the frame log it reads.
     pub(super) performance: Performance,
     pub(super) images: Option<ImageCache>,
@@ -232,6 +259,8 @@ impl Gallery {
             tag_input: TagInput::default(),
             albums: Albums::default(),
             status: String::new(),
+            unsaved: None,
+            quitting: false,
             performance: Performance::new(frames),
             images: None,
             thumbnails: pictures::thumbnail_slots(),
@@ -293,6 +322,10 @@ impl Gallery {
             land(self, tx);
         }
         changed |= self.drain(tx);
+        let saved = |library: &Library| !library.is_saving();
+        if self.quitting && self.backend.library().is_some_and(saved) {
+            tx.quit();
+        }
         // Landings above, such as a cloud step's result, may leave the order or filter stale.
         self.settle_order(tx);
         self.update_menu();
@@ -300,6 +333,17 @@ impl Gallery {
         changed |= self.step_benchmark(tx);
         changed |= self.poll_performance(tx);
         changed
+    }
+
+    /// Answers a quit. One the person asked for waits until the catalog has answered every
+    /// change, and a change it can't keep calls the quit off, so the window can say so. A
+    /// session's end never waits here: closing the library still writes the changes.
+    pub(super) fn quit_requested(&mut self, reason: QuitReason) -> QuitResponse {
+        if reason.is_session_end() || !self.backend.library().is_some_and(Library::is_saving) {
+            return QuitResponse::Quit;
+        }
+        self.quitting = true;
+        QuitResponse::Defer
     }
 
     /// The status bar's line.

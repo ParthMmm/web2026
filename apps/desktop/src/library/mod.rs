@@ -29,7 +29,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
-        atomic::Ordering,
+        atomic::{AtomicUsize, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, TryRecvError},
     },
     thread::JoinHandle,
@@ -111,6 +111,8 @@ pub struct Library {
     receiver: Receiver<Event>,
     wake: Arc<EventWake>,
     shared: Arc<Shared>,
+    /// Changes to words, tags and albums whose [`Event::EditEnded`] nobody has received yet.
+    unended_edits: AtomicUsize,
     /// The background lane, which a drop waits for.
     background: Option<JoinHandle<()>>,
 }
@@ -232,6 +234,7 @@ impl Library {
             receiver,
             wake,
             shared,
+            unended_edits: AtomicUsize::new(0),
             background: Some(background),
         })
     }
@@ -436,7 +439,8 @@ impl Library {
 
     /// Sends each album whose last sync failed again.
     pub fn retry_albums(&self) {
-        self.album_edit(albums::AlbumEdit::Retry);
+        self.shared.queue().retry_albums();
+        self.shared.wake.notify_all();
     }
 
     /// Albums present when the library was opened, by title without case. Each change since
@@ -446,13 +450,27 @@ impl Library {
     }
 
     fn album_edit(&self, edit: albums::AlbumEdit) {
+        self.unended_edits.fetch_add(1, Ordering::Relaxed);
         self.shared.queue().album_edit(edit);
         self.shared.wake.notify_all();
     }
 
     fn edit(&self, id: PhotoId, edit: publish::Edit) {
+        self.unended_edits.fetch_add(1, Ordering::Relaxed);
         self.shared.queue().edit(id, edit);
         self.shared.wake.notify_all();
+    }
+
+    /// Whether a change to words, tags or albums has an [`Event::EditEnded`] still to receive.
+    pub fn is_saving(&self) -> bool {
+        self.unended_edits.load(Ordering::Relaxed) > 0
+    }
+
+    fn received(&self, event: Event) -> Event {
+        if let Event::EditEnded { .. } = event {
+            self.unended_edits.fetch_sub(1, Ordering::Relaxed);
+        }
+        event
     }
 
     pub fn derivative_path(&self, id: &PhotoId, size: DerivativeSize) -> PathBuf {
@@ -520,11 +538,13 @@ impl Library {
 
     pub fn recv_timeout(&self, timeout: Duration) -> Result<Event, RecvTimeoutError> {
         self.wake.pending.store(false, Ordering::Release);
-        self.receiver.recv_timeout(timeout)
+        self.receiver
+            .recv_timeout(timeout)
+            .map(|event| self.received(event))
     }
 
     pub fn try_recv(&self) -> Result<Event, TryRecvError> {
-        match self.receiver.try_recv() {
+        let received = match self.receiver.try_recv() {
             // Rearm, then look once more: an event sent before the rearm saw the old wake and
             // didn't call the waker, so it must be read now.
             Err(TryRecvError::Empty) => {
@@ -532,7 +552,8 @@ impl Library {
                 self.receiver.try_recv()
             }
             received => received,
-        }
+        };
+        received.map(|event| self.received(event))
     }
 }
 

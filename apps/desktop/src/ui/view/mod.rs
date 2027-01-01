@@ -223,10 +223,12 @@ fn status_bar(s: &Gallery, look: &Look) -> El {
             .color(look.muted)
             .truncate()
     });
-    let left = if s.status().is_empty() {
-        text(selection_summary(s)).font(MONO_SMALL)
-    } else {
-        text(s.status().to_owned()).font(STATUS)
+    let left = match (&s.unsaved, s.status()) {
+        _ if s.quitting => text("Saving changes before quitting…").font(STATUS),
+        (Some(unsaved), "") => text(unsaved.words.clone()).font(STATUS),
+        (Some(unsaved), status) => text(format!("{} · {status}", unsaved.words)).font(STATUS),
+        (None, "") => text(selection_summary(s)).font(MONO_SMALL),
+        (None, status) => text(status.to_owned()).font(STATUS),
     };
     row()
         .key("status-bar")

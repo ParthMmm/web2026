@@ -2,6 +2,7 @@
 //! call, and the test waits for the answer to land in the window before it reads what the
 //! person sees.
 
+mod quit;
 #[path = "../../../tests/support/mod.rs"]
 mod support;
 
@@ -495,41 +496,6 @@ fn a_cloud_change_reaches_the_window_with_no_timed_wake_due() {
     inspector_matches_gallery(&rt);
     assert!(text_in(&rt, "cloud").contains("Anyone can see it"));
     assert!(shows(&rt, "unpublish-photo"));
-}
-
-#[test]
-fn quitting_keeps_a_title_saved_while_a_photo_imports() {
-    let (mut rt, _api, setup) = local(1);
-    let large = setup.root.join("large.jpg");
-    image::RgbImage::from_fn(5000, 4000, |x, y| image::Rgb([x as u8, y as u8, 90]))
-        .save(&large)
-        .unwrap();
-    let id = rt.state.focused_photo().unwrap().record.id.clone();
-    let library = rt.state.backend.library().unwrap();
-    library.import(vec![large]);
-    while !matches!(
-        library.recv_timeout(flow::TIMEOUT).unwrap(),
-        Event::ImportProgress { .. }
-    ) {}
-    library.keep_words(
-        id,
-        crate::NewWords {
-            title: Some("Low tide".into()),
-            ..Default::default()
-        },
-    );
-    rt.request_quit(rune::QuitReason::User);
-
-    // The process ends here, so what the catalog holds now is what the next start shows.
-    let catalog = rusqlite::Connection::open(setup.root.join("catalog.sqlite")).unwrap();
-    let kept: i64 = catalog
-        .query_row(
-            "SELECT COUNT(*) FROM photos WHERE title = 'Low tide'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(kept, 1, "the saved title is in the catalog");
 }
 
 #[test]

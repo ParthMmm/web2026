@@ -46,8 +46,6 @@ pub(super) enum AlbumEdit {
         photo: PhotoId,
         index: usize,
     },
-    /// Syncs each album whose last sync failed again.
-    Retry,
 }
 
 /// An album with a change to send, waiting for a transfer lane.
@@ -108,24 +106,17 @@ pub(super) fn changed(shared: &Shared) -> Option<Event> {
 }
 
 /// Writes the change to the catalog, hands the album to a transfer lane, and reports every
-/// album, and the change when the catalog can't keep it.
+/// album, then how the change ended.
 pub(super) fn edit(shared: &Shared, edit: AlbumEdit) -> Vec<Event> {
-    if let AlbumEdit::Retry = edit {
-        let mut events = retry(shared);
-        events.extend(changed(shared));
-        return events;
-    }
     let written = write(&mut shared.catalog(), edit);
-    let mut events = Vec::new();
-    match written {
-        Ok(album) => queue(shared, album),
-        Err(error) => events.push(Event::EditFailed {
-            photo: None,
-            message: format!("{error:#}"),
-        }),
-    }
-    events.extend(changed(shared));
-    events
+    let result = written
+        .map(|album| queue(shared, album))
+        .map_err(|error| format!("{error:#}"));
+    let ended = Event::EditEnded {
+        photo: None,
+        result,
+    };
+    changed(shared).into_iter().chain([ended]).collect()
 }
 
 /// Returns the album to sync. A title another album has, or one `clean_album_title` refuses,
@@ -159,13 +150,12 @@ fn write(catalog: &mut Catalog, edit: AlbumEdit) -> Result<Option<i64>> {
         } => catalog
             .reorder_album(album, |order| move_photo_to(order, &photo, index))
             .map(|()| Some(album)),
-        AlbumEdit::Retry => Ok(None),
     }
 }
 
 /// Sets each failed album Waiting and hands it on. While the queue is paused, first reads the
 /// owner token again, as a photo's Retry does: the same token, or none, leaves each failed.
-fn retry(shared: &Shared) -> Vec<Event> {
+pub(super) fn retry(shared: &Shared) -> Vec<Event> {
     let failed: Vec<i64> = shared
         .catalog()
         .albums()

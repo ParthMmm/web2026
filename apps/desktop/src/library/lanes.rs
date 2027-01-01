@@ -91,6 +91,11 @@ pub(super) fn run_background(shared: &Shared, sender: &EventSender) {
             Job::Ask(requests) => transfer::ask(shared, requests),
             Job::Edit(id, edit) => publish::edit(shared, &id, edit),
             Job::Album(edit) => albums::edit(shared, edit),
+            Job::RetryAlbums => {
+                let mut events = albums::retry(shared);
+                events.extend(albums::changed(shared));
+                events
+            }
             Job::PrepareUpload(id) => upload::prepare(shared, &id),
             Job::Scan(request) => scan(shared, request),
             Job::Import(source) => import_one(shared, source),
@@ -467,6 +472,10 @@ fn remove_copy(shared: &Shared, path: &Path) {
 }
 
 fn collect_jpegs(shared: &Shared, path: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
+    // A closing library waits for this scan, and imports nothing it finds.
+    if shared.queue().stopped {
+        return Ok(());
+    }
     let metadata =
         fs::symlink_metadata(path).with_context(|| format!("Couldn't read {}", path.display()))?;
     if metadata.file_type().is_symlink() {
@@ -479,8 +488,7 @@ fn collect_jpegs(shared: &Shared, path: &Path, sources: &mut Vec<PathBuf>) -> Re
             || path
                 .file_name()
                 .is_some_and(|name| name == "Photo Booth Library");
-        // A closing library waits for this scan, and imports nothing it finds.
-        if skipped || shared.queue().stopped {
+        if skipped {
             return Ok(());
         }
         let entries = fs::read_dir(path)

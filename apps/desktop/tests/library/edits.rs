@@ -2,7 +2,7 @@
 //! and reported when the catalog can't keep them.
 
 use super::*;
-use photo_prototype::{NewWords, PhotoRecord};
+use photo_prototype::NewWords;
 use rusqlite::Connection;
 
 fn titled(title: &str) -> NewWords {
@@ -27,14 +27,17 @@ fn with_photo(temp: &Path, root: &Path) -> (Library, PhotoId) {
     (library, id)
 }
 
-/// Waits for the next failed edit, and returns its photo as stored and the reason.
-fn until_failed(library: &Library) -> (Option<PhotoRecord>, String) {
+/// Waits for the next failed edit, and returns its photo and the reason.
+fn until_failed(library: &Library) -> (Option<PhotoId>, String) {
     loop {
-        if let Event::EditFailed { photo, message } = library
+        if let Event::EditEnded {
+            photo,
+            result: Err(reason),
+        } = library
             .recv_timeout(TIMEOUT)
             .expect("no failure was reported")
         {
-            return (photo, message);
+            return (photo, reason);
         }
     }
 }
@@ -44,6 +47,18 @@ fn edits_queued_behind_an_import_are_kept_when_the_library_closes() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("library");
     let (library, id) = with_photo(temp.path(), &root);
+    library.create_album("Sea".into(), Vec::new());
+    while !matches!(
+        library.recv_timeout(TIMEOUT).unwrap(),
+        Event::EditEnded { .. }
+    ) {}
+    let other = catalog(&root);
+    other
+        .execute(
+            r#"UPDATE albums SET sync = '{"state":"Failed","reason":"no answer"}'"#,
+            [],
+        )
+        .unwrap();
 
     // Nobody reads the events, so the import fills the channel and its job stays unfinished.
     let damaged = temp.path().join("damaged");
@@ -56,9 +71,8 @@ fn edits_queued_behind_an_import_are_kept_when_the_library_closes() {
         .unwrap();
     }
     library.import(vec![damaged]);
-    let reader = catalog(&root);
     let failed = || -> i64 {
-        reader
+        other
             .query_row("SELECT COUNT(*) FROM import_failures", [], |row| row.get(0))
             .unwrap()
     };
@@ -73,6 +87,7 @@ fn edits_queued_behind_an_import_are_kept_when_the_library_closes() {
 
     library.keep_words(id.clone(), titled("Low tide"));
     library.add_tag(id.clone(), "Harbour".into());
+    library.retry_albums();
     library.create_album("Coast".into(), vec![id.clone()]);
     drop(library);
     assert!(
@@ -89,19 +104,24 @@ fn edits_queued_behind_an_import_are_kept_when_the_library_closes() {
         .iter()
         .map(|album| (album.title.as_str(), album.photos.clone()))
         .collect();
-    assert_eq!(albums, [("Coast", vec![id])]);
+    assert_eq!(albums, [("Coast", vec![id]), ("Sea", Vec::new())]);
+    assert!(
+        reopened.albums()[1].sync.is_failed(),
+        "closing the library retried the album"
+    );
 }
 
 #[test]
-fn a_save_while_the_catalog_is_locked_past_the_timeout_reports_the_stored_words() {
+fn a_save_while_the_catalog_is_locked_past_the_timeout_is_reported_and_can_be_retried() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("library");
     let (library, id) = with_photo(temp.path(), &root);
     let lock = catalog(&root);
     lock.execute_batch("BEGIN IMMEDIATE").unwrap();
     library.keep_words(id.clone(), titled("Low tide"));
-    let (stored, message) = until_failed(&library);
-    assert_eq!(stored.expect("the photo as stored").title, None);
+    let (photo, message) = until_failed(&library);
+    assert_eq!(photo.as_ref(), Some(&id));
+    assert_eq!(library.current_photos().unwrap()[0].title, None);
     assert!(message.contains("locked"), "{message}");
 
     lock.execute_batch("ROLLBACK").unwrap();
@@ -136,21 +156,19 @@ fn a_tag_or_album_change_the_catalog_refuses_is_reported() {
                 BEGIN SELECT RAISE(ABORT, 'no room'); END;",
         )
         .unwrap();
-    let refused = |tags: Option<&[&str]>| {
-        let (photo, message) = until_failed(&library);
+    let refused = |photo: Option<&PhotoId>| {
+        let (failed, message) = until_failed(&library);
+        assert_eq!(failed.as_ref(), photo);
         assert!(message.contains("no room"), "{message}");
-        assert_eq!(
-            photo.map(|photo| photo.tags),
-            tags.map(|tags| tags.iter().map(ToString::to_string).collect())
-        );
     };
 
     library.add_tag(id.clone(), "Night".into());
-    refused(Some(&["Harbour"]));
+    refused(Some(&id));
     library.remove_tag(id.clone(), "Harbour".into());
-    refused(Some(&["Harbour"]));
+    refused(Some(&id));
     library.rename_album(album, "Sea".into());
     refused(None);
     library.remove_from_album(album, vec![id]);
     refused(None);
+    assert!(!library.is_saving(), "every change has ended");
 }

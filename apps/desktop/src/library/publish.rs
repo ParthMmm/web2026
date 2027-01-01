@@ -12,6 +12,7 @@ use crate::{
     cloud::{CloudFailure, CloudId, CloudState},
     tags::clean_tag,
 };
+use anyhow::Result;
 use std::collections::HashMap;
 
 /// The API refuses longer alt text.
@@ -219,18 +220,24 @@ pub fn clean_caption(text: &str) -> Option<String> {
 
 /// Keeps the photo's new words or tag change. A published photo that changed is
 /// published again, so the public alt text and gallery lists follow; the catalog says
-/// Publishing before the call. A draft's tags reach the server when it is published. A change
-/// the catalog can't keep is reported with the photo as it was.
+/// Publishing before the call. A draft's tags reach the server when it is published. The last
+/// event says how the change ended.
 pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: Edit) -> Vec<Event> {
-    let mut catalog = shared.catalog();
-    let failed = |photo, error: anyhow::Error| {
-        let message = format!("{error:#}");
-        vec![Event::EditFailed { photo, message }]
+    let (mut events, result) = match keep(shared, id, edit) {
+        Ok(events) => (events, Ok(())),
+        Err(error) => (Vec::new(), Err(format!("{error:#}"))),
     };
-    let before = match catalog.photo(id) {
-        Ok(Some(before)) => before,
-        Ok(None) => return Vec::new(),
-        Err(error) => return failed(None, error),
+    events.push(Event::EditEnded {
+        photo: Some(id.clone()),
+        result,
+    });
+    events
+}
+
+fn keep(shared: &Shared, id: &PhotoId, edit: Edit) -> Result<Vec<Event>> {
+    let mut catalog = shared.catalog();
+    let Some(before) = catalog.photo(id)? else {
+        return Ok(Vec::new());
     };
     let changed = match edit {
         Edit::Words(new) => {
@@ -246,21 +253,20 @@ pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: Edit) -> Vec<Event> {
                     .caption
                     .map_or(kept.caption.clone(), |text| clean_caption(&text)),
             };
-            if words == kept {
-                Ok(false)
-            } else {
-                catalog.set_words(id, &words).map(|()| true)
+            let changed = words != kept;
+            if changed {
+                catalog.set_words(id, &words)?;
             }
+            changed
         }
-        Edit::AddTag(label) => {
-            clean_tag(&label).map_or(Ok(false), |label| catalog.add_tag(id, &label))
-        }
-        Edit::RemoveTag(label) => catalog.remove_tag(id, &label),
+        Edit::AddTag(label) => match clean_tag(&label) {
+            Some(label) => catalog.add_tag(id, &label)?,
+            None => false,
+        },
+        Edit::RemoveTag(label) => catalog.remove_tag(id, &label)?,
     };
-    match changed {
-        Ok(true) => {}
-        Ok(false) => return Vec::new(),
-        Err(error) => return failed(Some(before), error),
+    if !changed {
+        return Ok(Vec::new());
     }
     // A photo still Publishing needs nothing more: its lane sees the change when it records
     // the answer (`record_published`) and sends it again.
@@ -287,7 +293,7 @@ pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: Edit) -> Vec<Event> {
             state,
         });
     }
-    events
+    Ok(events)
 }
 
 /// Reads the server's list once and corrects each local state that disagrees with it, such as

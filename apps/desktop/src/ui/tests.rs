@@ -442,14 +442,24 @@ fn moving_to_another_photo_keeps_the_title_and_caption_typed() {
 fn a_save_the_catalog_refused_puts_the_stored_words_back_and_says_so() {
     let mut rt = window(scene("words-edit"));
     let stored = rt.state.photos[1].record.clone();
+    rt.update_if(|gallery, tx| {
+        let photo = stored.clone();
+        gallery.apply_all(vec![crate::Event::MetadataUpdated { photo }], tx);
+        true
+    });
+    let ended = |result| crate::Event::EditEnded {
+        photo: Some(stored.id.clone()),
+        result,
+    };
     press(&mut rt, "save-words");
     assert!(!shows(&rt, "save-words"));
     rt.update_if(|gallery, tx| {
-        let failed = crate::Event::EditFailed {
-            photo: Some(stored.clone()),
-            message: "database or disk is full".into(),
+        // An import that ends in the same batch doesn't hide the failure.
+        let finished = crate::Event::ImportFinished {
+            summary: crate::ImportSummary::default(),
         };
-        gallery.apply_all(vec![failed], tx);
+        let failed = ended(Err("database or disk is full".into()));
+        gallery.apply_all(vec![failed, finished], tx);
         true
     });
     settle(&mut rt);
@@ -461,6 +471,15 @@ fn a_save_the_catalog_refused_puts_the_stored_words_back_and_says_so() {
         shows(&rt, "save-words"),
         "the typed words stay in the fields to save again"
     );
+
+    press(&mut rt, "save-words");
+    rt.update_if(|gallery, tx| {
+        gallery.apply_all(vec![ended(Ok(()))], tx);
+        true
+    });
+    settle(&mut rt);
+    let said = text_in(&rt, "status");
+    assert!(!said.contains("Couldn't save"), "{said}");
 }
 
 #[test]

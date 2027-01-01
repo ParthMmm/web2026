@@ -105,6 +105,7 @@ fn app() -> rune::App<Gallery> {
             traffic_lights: Some((16.0, (view::TITLE_BAR_HEIGHT - 14.0) / 2.0)),
             drag_regions: true,
         })
+        .on_quit_request_with_reason(|gallery, reason, _| gallery.quit_requested(reason))
         .on_quit(|gallery, _| gallery.backend.close_library())
 }
 
