@@ -3,8 +3,9 @@
 
 use super::{
     Catalog, DerivativeRecord, ImportFailure, NewPhoto, PHOTO_SELECT, PhotoId, PhotoRecord,
-    PhotoWords, SourceRecord, SourceStamp, path_bytes, path_from_row, photo_from_row, signed,
-    unix_now, unsigned, upsert_source,
+    PhotoWords, SourceRecord, SourceStamp,
+    albums::{changed_holding, server_knows},
+    path_bytes, path_from_row, photo_from_row, signed, unix_now, unsigned, upsert_source,
 };
 use crate::{
     api::Manifest,
@@ -294,9 +295,20 @@ impl Catalog {
         })
     }
 
-    /// Records a photo's cloud state, keeping its prepared manifest.
-    pub fn set_cloud_state(&mut self, id: &PhotoId, state: &CloudState) -> Result<()> {
-        self.connection.execute(
+    /// Records a photo's cloud state, keeping its prepared manifest. When the photo becomes
+    /// Draft or Published, or the server newly holds it, marks each album that holds it changed in
+    /// the same transaction, so a quit can't lose the sync, and returns those albums.
+    pub fn set_cloud_state(&mut self, id: &PhotoId, state: &CloudState) -> Result<Vec<i64>> {
+        let settled = matches!(
+            state,
+            CloudState::Draft { .. } | CloudState::Published { .. }
+        );
+        let newly_held = server_knows(state).is_some()
+            && !self
+                .cloud_state(id)
+                .is_ok_and(|before| server_knows(&before).is_some());
+        let transaction = self.connection.transaction()?;
+        transaction.execute(
             "INSERT INTO uploads (photo_id, state, cloud_id, updated_at) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (photo_id) DO UPDATE SET state = excluded.state,
                 cloud_id = excluded.cloud_id, updated_at = excluded.updated_at",
@@ -309,7 +321,13 @@ impl Catalog {
                 unix_now()
             ],
         )?;
-        Ok(())
+        let albums = if settled || newly_held {
+            changed_holding(&transaction, id)?
+        } else {
+            Vec::new()
+        };
+        transaction.commit()?;
+        Ok(albums)
     }
 
     /// Records the manifest an upload declares together with the state that names it.

@@ -18,6 +18,7 @@ use crate::{
     catalog::PhotoId,
     cloud::{CloudFailure, CloudState, CloudStep},
 };
+use anyhow::Result;
 use std::{
     fs,
     time::{Duration, Instant},
@@ -361,9 +362,8 @@ fn transfer_one(
             .and_then(|()| publish::publish(shared, api, &id, &cloud_id))
         {
             Ok((state, sent)) => {
-                if let Some(event) = publish::record_published(shared, claim, state, &sent) {
-                    let _ = sender.send(event);
-                }
+                let recorded = publish::record_published(shared, claim, state, &sent);
+                settle(shared, sender, transfer, claim, recorded);
                 return;
             }
             Err(error) => (CloudStep::Publish, Err(error)),
@@ -387,7 +387,8 @@ fn transfer_one(
     let failure = match result {
         Ok(state) => {
             drop(queue);
-            report(sender, record(shared, claim, state));
+            let recorded = try_record(shared, claim, state);
+            settle(shared, sender, transfer, claim, recorded);
             return;
         }
         Err(CallError::Paused | CallError::Superseded) => {
@@ -450,23 +451,56 @@ fn transfer_one(
     }
 }
 
+/// Reports the server's answer once the catalog holds it. When the catalog couldn't write it,
+/// the photo keeps its state and the lane asks the server again later, until a write works:
+/// each call is safe to repeat.
+fn settle(
+    shared: &Shared,
+    sender: &EventSender,
+    transfer: Transfer,
+    claim: &Claim,
+    recorded: Result<Option<Event>>,
+) {
+    if let Ok(event) = recorded {
+        report(sender, event);
+        return;
+    }
+    let mut queue = shared.queue();
+    if claim.holds(&queue) {
+        queue.transfers.push(Transfer {
+            due: Instant::now() + shared.upload_retry.longest_wait,
+            ..transfer
+        });
+        drop(queue);
+        shared.wake.notify_all();
+    }
+}
+
 /// Writes the state to the catalog and returns the event that reports it, while the lane's
 /// claim holds. A lane whose photo was cancelled, or that outlives its library, writes nothing,
 /// so it can't overwrite the cancel or what a newer library recorded.
-pub(super) fn record(shared: &Shared, claim: &Claim, state: CloudState) -> Option<Event> {
+fn try_record(shared: &Shared, claim: &Claim, state: CloudState) -> Result<Option<Event>> {
     let queue = shared.queue();
     if !claim.holds(&queue) {
-        return None;
+        return Ok(None);
     }
-    let _ = shared.catalog().set_cloud_state(&claim.id, &state);
+    let albums = shared.catalog().set_cloud_state(&claim.id, &state)?;
     drop(queue);
-    if state.is_draft() || state.is_published() {
-        // The server now holds the photo, so each album that holds it can list it.
-        albums::queue_holding(shared, std::slice::from_ref(&claim.id));
-    }
-    Some(Event::CloudChanged {
+    albums::queue(shared, albums);
+    Ok(Some(Event::CloudChanged {
         id: claim.id.clone(),
         state,
+    }))
+}
+
+/// [`try_record`] for an upload's progress or failure, which the window shows even when the
+/// catalog couldn't keep it: the next open starts from the state the catalog holds.
+pub(super) fn record(shared: &Shared, claim: &Claim, state: CloudState) -> Option<Event> {
+    try_record(shared, claim, state.clone()).unwrap_or_else(|_| {
+        Some(Event::CloudChanged {
+            id: claim.id.clone(),
+            state,
+        })
     })
 }
 
