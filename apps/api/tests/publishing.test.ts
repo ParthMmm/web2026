@@ -488,17 +488,17 @@ it.effect(
 it.effect(
   "a publish whose gallery write fails is published but unlisted, and publishing again lists it",
   () => {
-    let failIndex = true;
+    let failPage = false;
 
     const { layer, publicBlobs } = harness({
       ...noHooks,
       before: (key) =>
         Effect.suspend(() => {
-          if (!failIndex || key !== INDEX_KEY) {
+          if (!failPage || !key.startsWith(PAGES_PREFIX)) {
             return Effect.void;
           }
 
-          failIndex = false;
+          failPage = false;
 
           return injected("put");
         }),
@@ -507,7 +507,12 @@ it.effect(
     return Effect.gen(function* run() {
       const publishing = yield* Publishing;
       const { photoId } = yield* draft(1);
+      yield* refuseUpdates("1");
+      yield* Effect.flip(publishing.publish(photoId, details));
+      yield* allowUpdates;
 
+      // The first page of the gallery fails, before any index names it.
+      failPage = true;
       expect(
         yield* Effect.flip(publishing.publish(photoId, details))
       ).toMatchObject({ _tag: "StorageUnavailable", operation: "put" });
@@ -1923,6 +1928,10 @@ it.effect(
       yield* publishing.publish(first, capturedOn(20));
       const restored = yield* gallery;
       expect(restored.photos).toEqual(original.photos);
+      // A still waits to delete the old page, so B must have named another key.
+      expect(restored.index.lists.all.pages[0]).not.toBe(
+        original.index.lists.all.pages[0]
+      );
 
       // A removes the old page, sees B's version, and its next pass fails at the list. B overtook it, so it cleans up again and answers with B's details.
       state.failList = true;
