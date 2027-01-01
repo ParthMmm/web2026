@@ -18,8 +18,8 @@ use rusqlite::{OptionalExtension, params};
 use std::path::{Path, PathBuf};
 
 impl Catalog {
-    /// Every photo, ordered by preferred source path. A photo without any source is kept only
-    /// while the cloud may hold it.
+    /// Every photo, ordered by preferred source path. A photo that lost its last source
+    /// is among them when [`Self::remove_orphan`] kept it.
     pub fn photos(&self) -> Result<Vec<PhotoRecord>> {
         let mut statement = self
             .connection
@@ -186,18 +186,20 @@ impl Catalog {
         Ok(())
     }
 
-    /// Deletes photos that no longer have any source, unless the cloud may hold them. Returns
-    /// the deleted IDs.
-    pub fn remove_orphans(&mut self) -> Result<Vec<PhotoId>> {
-        let mut statement = self.connection.prepare(
-            "DELETE FROM photos WHERE id NOT IN (SELECT photo_id FROM sources)
-                AND id NOT IN (SELECT photo_id FROM uploads WHERE cloud_id IS NOT NULL)
-             RETURNING id",
+    /// Deletes the photo when it has no source left, unless the cloud may hold it or it has a
+    /// word, a tag or an album place. Returns whether it was deleted.
+    pub fn remove_orphan(&mut self, id: &PhotoId) -> Result<bool> {
+        let deleted = self.connection.execute(
+            "DELETE FROM photos WHERE id = ?1
+                AND description IS NULL AND title IS NULL AND caption IS NULL
+                AND NOT EXISTS (SELECT 1 FROM sources WHERE photo_id = ?1)
+                AND NOT EXISTS (SELECT 1 FROM photo_tags WHERE photo_id = ?1)
+                AND NOT EXISTS (SELECT 1 FROM album_photos WHERE photo_id = ?1)
+                AND NOT EXISTS
+                    (SELECT 1 FROM uploads WHERE photo_id = ?1 AND cloud_id IS NOT NULL)",
+            [id.as_str()],
         )?;
-        let ids = statement
-            .query_map([], |row| Ok(PhotoId(row.get::<_, String>(0)?.into())))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(ids)
+        Ok(deleted > 0)
     }
 
     pub fn derivative(

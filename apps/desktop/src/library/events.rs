@@ -136,7 +136,8 @@ pub enum Event {
         photo: PhotoRecord,
     },
     /// A photo lost its last source because that file's content changed, and stays because
-    /// the cloud may hold it. It now shows its original as missing.
+    /// the cloud may hold it or it has a word, a tag or an album place. It now shows its
+    /// original as missing.
     Detached {
         photo: PhotoRecord,
     },
