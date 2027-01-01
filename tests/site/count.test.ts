@@ -325,6 +325,7 @@ test.each<[string, Visit]>([
   ["with Global Privacy Control", { before: [PRIVACY_CONTROL] }],
   ["in an automated browser", { robot: true }],
   ["at another address", { host: "https://preview.example" }],
+  ["at another port", { host: `${SITE}:8443` }],
 ])(
   "%s, a visit loads and sends nothing, and only the do-not-count link stores anything",
   async (_name, options) => {
@@ -414,6 +415,44 @@ test(
 
     expect(times(bytes, "project_site_opened")).toBe(1);
     expect(times(bytes, "elsewhere_opened")).toBe(1);
+  },
+  TIMEOUT
+);
+
+test(
+  "a mark that is set while the page loads keeps the SDK from loading",
+  async () => {
+    await using visit = await open({
+      before: [
+        `addEventListener("DOMContentLoaded", () => { localStorage.setItem("do-not-count", "1"); })`,
+      ],
+    });
+
+    await visit.page.goto(`${SITE}/work/`);
+    expect(await visit.page.evaluate("window.visits !== undefined")).toBe(true);
+    expect(await visit.page.evaluate(STORED)).toEqual(ONLY_THE_MARK);
+    expect([...visit.scripts, ...visit.sent]).toEqual([]);
+  },
+  TIMEOUT
+);
+
+test(
+  "no more than 50 events wait for the SDK",
+  async () => {
+    const sdk = Promise.withResolvers<null>();
+    await using visit = await open({ sdkAfter: sdk.promise });
+    await visit.page.goto(`${SITE}/work/`);
+    await visit.page.evaluate(
+      `for (let i = 0; i < 60; i += 1) { window.visits.count("photo_opened"); }`
+    );
+    sdk.resolve(null);
+    await untilSent(visit, "photo_opened");
+    await visit.page.getByRole("link", { name: "LinkedIn" }).click();
+    const bytes = await untilSent(visit, '"link":"linkedin"');
+
+    /* The page view was the first of the 50. */
+    expect(times(bytes, "$pageview")).toBe(1);
+    expect(times(bytes, "photo_opened")).toBe(49);
   },
   TIMEOUT
 );

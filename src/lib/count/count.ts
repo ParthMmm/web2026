@@ -11,7 +11,8 @@ import { elsewhere, projects } from "../../data/site";
     stored but the mark. */
 export const COUNTING = false;
 
-export const HOST = "www.parthm.dev";
+/** The only address that is counted, with no other port or scheme. */
+export const ORIGIN = "https://www.parthm.dev";
 
 /** The only thing counting stores: this browser asked not to be counted. */
 export const MARK = "do-not-count";

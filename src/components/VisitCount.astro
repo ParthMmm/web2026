@@ -2,9 +2,9 @@
 import {
   countedLinks,
   COUNTING,
-  HOST,
   MARK,
   MAX_WAITING,
+  ORIGIN,
 } from "../lib/count/count";
 import VisitCountStart from "./VisitCountStart.astro";
 ---
@@ -39,7 +39,7 @@ import VisitCountStart from "./VisitCountStart.astro";
   <template id="count-start">
     <VisitCountStart />
   </template>
-  <script is:inline define:vars={{ countedLinks, HOST, MARK, MAX_WAITING }}>
+  <script is:inline define:vars={{ countedLinks, MARK, MAX_WAITING, ORIGIN }}>
     const isMarked = () => {
       try {
         return localStorage.getItem(MARK) !== null;
@@ -50,7 +50,7 @@ import VisitCountStart from "./VisitCountStart.astro";
     };
 
     if (
-      location.hostname === HOST &&
+      location.origin === ORIGIN &&
       !navigator.webdriver &&
       navigator.globalPrivacyControl !== true &&
       !isMarked()
@@ -103,8 +103,10 @@ import VisitCountStart from "./VisitCountStart.astro";
       window.addEventListener(
         "load",
         () => {
-          const { content } = document.querySelector("#count-start");
-          document.head.append(document.importNode(content, true));
+          if (!isMarked()) {
+            const { content } = document.querySelector("#count-start");
+            document.head.append(document.importNode(content, true));
+          }
         },
         { once: true }
       );
