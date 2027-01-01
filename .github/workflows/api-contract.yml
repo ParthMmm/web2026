@@ -2,9 +2,25 @@ name: API contract
 
 on:
   pull_request:
-    paths: ["apps/api/**", ".github/workflows/api-contract.yml"]
+    paths:
+      [
+        "apps/api/**",
+        "alchemy.state.ts",
+        "bun.lock",
+        "bunfig.toml",
+        "package.json",
+        ".github/workflows/api-contract.yml",
+      ]
   push:
-    paths: ["apps/api/**", ".github/workflows/api-contract.yml"]
+    paths:
+      [
+        "apps/api/**",
+        "alchemy.state.ts",
+        "bun.lock",
+        "bunfig.toml",
+        "package.json",
+        ".github/workflows/api-contract.yml",
+      ]
 
 permissions:
   contents: read

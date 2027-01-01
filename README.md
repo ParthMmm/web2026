@@ -8,7 +8,7 @@ Personal portfolio site.
 - Tailwind CSS v4
 - Cloudflare Workers static assets, deployed with [Alchemy](https://alchemy.run)
 - A separate Worker at `now.parthm.dev` that reports what is playing now
-- A photo API Worker in [`apps/api`](apps/api/README.md), with its own `package.json` and Alchemy stack
+- A photo API Worker in [`apps/api`](apps/api/README.md), with its own Alchemy stack
 - A macOS photo library app in Rust, in [`apps/desktop`](apps/desktop/README.md)
 - Bun
 
@@ -43,11 +43,16 @@ bun run preview
 Alchemy's `default` profile authenticates the deployment. Run `bun alchemy login` if needed.
 
 ```sh
-bun alchemy plan --stage prod
-bun run deploy
+bun run plan      # shows the changes to both stacks, deploys nothing
+bun run deploy    # asks before it changes each stack
+bun run drift     # compares production with the state, repairs nothing
 ```
 
-State lives in `.alchemy/` (ignored). Don't delete it while the Worker is deployed; it tracks ownership.
+Each covers the site, then the photo API. `plan:site`, `deploy:site` and `drift:site` cover the site alone.
+
+Production state lives in the remote Alchemy state store, encrypted. `alchemy dev` keeps its own in `.alchemy/` (ignored) and needs no login. A production stack without state is refused, because Alchemy would plan all of it as new: copy its state in with `tools/copy-state.ts`, or for a first deploy set `NEW_PRODUCTION_STACK` to the stack's name for that one command.
+
+In production, the photo buckets, the photo database and the now-playing Worker with its Durable Object are protected: a plan that would replace or delete one fails. To do it on purpose, deploy without `RemovalPolicy.protect` first.
 
 ## Photos
 

@@ -8,7 +8,8 @@ import { STAGING_PREFIX } from "./internal/keys.ts";
 const SECONDS_PER_DAY = 86_400;
 const STAGING_RETENTION_DAYS = 7;
 
-const retainInProd = RemovalPolicy.retain(
+/** Refuses any plan that would replace or delete the resource. */
+const protectInProd = RemovalPolicy.protect(
   Stage.pipe(Effect.map((stage) => stage === "prod"))
 );
 
@@ -26,10 +27,10 @@ export const PrivateBucket = Cloudflare.R2.Bucket("Private", {
     },
   ],
   publicAccess: false,
-}).pipe(retainInProd);
+}).pipe(protectInProd);
 
 export const PhotoDatabase = Cloudflare.D1.Database("Db", {
   migrations: "./migrations",
-}).pipe(retainInProd);
+}).pipe(protectInProd);
 
-export const PublicBucket = Cloudflare.R2.Bucket("Public").pipe(retainInProd);
+export const PublicBucket = Cloudflare.R2.Bucket("Public").pipe(protectInProd);

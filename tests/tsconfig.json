@@ -5,6 +5,7 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
     "types": ["bun", "@cloudflare/workers-types"],
     "strict": true,
     "exactOptionalPropertyTypes": true,

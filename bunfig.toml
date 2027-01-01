@@ -1,3 +1,7 @@
+[install]
+# One flat node_modules for the root and apps/api, as before they shared a lockfile.
+linker = "hoisted"
+
 [test]
 # `bun test` with no root also picks up the Vitest suites in apps/api.
 root = "tests"

@@ -1,6 +1,9 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import { Config, Effect, Redacted } from "effect";
+
+import { isProduction, stackState } from "./alchemy.state.ts";
 
 /** Unset means that source is off; the Worker skips empty values. */
 const optionalSecret = (name: string) =>
@@ -11,7 +14,7 @@ const optionalString = (name: string) =>
 
 export default Alchemy.Stack(
   "web2026-site",
-  { providers: Cloudflare.providers(), state: Alchemy.localState() },
+  { providers: Cloudflare.providers(), state: stackState },
   Effect.gen(function* site() {
     const website = yield* Cloudflare.Website.StaticSite("Website", {
       // Without this an unknown address gets a 404 with an empty body.
@@ -47,7 +50,8 @@ export default Alchemy.Stack(
       },
       main: "./workers/now-playing/worker.ts",
       observability: { enabled: true },
-    });
+      // Protects the Worker, and with it the NowPlaying Durable Object's data.
+    }).pipe(RemovalPolicy.protect(isProduction));
 
     return { nowPlaying: nowPlaying.url, url: website.url };
   })

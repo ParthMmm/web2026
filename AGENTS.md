@@ -6,11 +6,11 @@ Personal site: Astro + React on Cloudflare, deployed with Alchemy. Bun, TypeScri
 
 - `src/`: site pages, components, layouts and content
 - `workers/now-playing/`: now-playing Worker
-- `apps/api/`: photo API Worker, with its own `package.json`
+- `apps/api/`: photo API Worker, a Bun workspace with its own stack
 - `apps/desktop/`: Rust desktop app; read `apps/desktop/AGENTS.md`
 - `tests/`: site and Worker tests
 - `tools/`: check scripts
-- `alchemy.run.ts`: site infrastructure
+- `alchemy.run.ts`: site infrastructure; `alchemy.state.ts` picks the state store for both stacks
 
 ## Commands
 
@@ -23,7 +23,7 @@ Personal site: Astro + React on Cloudflare, deployed with Alchemy. Bun, TypeScri
 | `bun run test`      | Run tests                           |
 | `bun run build`     | Build the site                      |
 
-`bun run deploy` deploys to prod. Run it only when asked.
+`bun run deploy` deploys both stacks to prod, and `bun run plan` shows what it would change. Run either only when asked. Never add `--yes` to a production script.
 
 For Effect code, use the `effect` skill or `effect-solutions`.
 

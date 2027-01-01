@@ -37,13 +37,13 @@ const removalPolicyIn = (stage: string) =>
   );
 
 it.effect(
-  "retains every bucket and the database in prod, and destroys them in other stages",
+  "protects every bucket and the database in prod, and destroys them in other stages",
   () =>
     Effect.gen(function* run() {
       expect(yield* removalPolicyIn("prod")).toEqual({
-        PhotoDatabase: "retain",
-        PrivateBucket: "retain",
-        PublicBucket: "retain",
+        PhotoDatabase: "protect",
+        PrivateBucket: "protect",
+        PublicBucket: "protect",
       });
       expect(yield* removalPolicyIn("photos-proof")).toEqual({
         PhotoDatabase: "destroy",
