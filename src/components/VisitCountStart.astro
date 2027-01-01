@@ -1,10 +1,12 @@
 ---
-/* A component of its own, because Astro does not bundle a script that is
+/* Loads the SDK. A component of its own, because Astro does not bundle a script that is
    written inside a `<template>`. */
 ---
 
 <script>
-  import { startCounting } from "../lib/count/count";
+  import { startSdk } from "../lib/count/sdk";
 
-  startCounting();
+  if (window.visits) {
+    startSdk(window.visits);
+  }
 </script>

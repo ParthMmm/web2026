@@ -13,8 +13,7 @@ import { builtSite, FIXTURE_GALLERY_URL } from "./built-site";
 const SITE = "https://www.parthm.dev";
 const EVENTS = "https://events.parthm.me/";
 const GALLERY = path.join(import.meta.dir, "../fixtures/gallery/public");
-const SDK_FILE = /\/_astro\/sdk\.[^/]*\.js$/u;
-const COUNT_FILE = /\/_astro\/(?:VisitCount|count|sdk)/u;
+const SDK_FILE = /\/_astro\/VisitCountStart\.[^/]*\.js$/u;
 const TIMEOUT = 60_000;
 
 /** What each page knows and may never send. */
@@ -28,7 +27,8 @@ const SECRETS = [
   "/projects/mote",
 ];
 
-const QUERY = "code=INV-7731&name=Nina%20Simone";
+/* The last part turns the SDK's debug mode on, which stores a key. */
+const QUERY = "code=INV-7731&name=Nina%20Simone&__posthog_debug=true";
 
 /* `bun test` has no DOM types, so what runs in the page is text. */
 const PLANT_TITLE = `Object.defineProperty(Document.prototype, "title", { get: () => "Road trip by Nina Simone" })`;
@@ -84,6 +84,8 @@ interface Visit {
   /** Scripts that run before the page's own. */
   before?: string[];
   answer?: "ok" | "busy" | "blocked" | "hanging";
+  /** The SDK file is answered once this is done. */
+  sdkAfter?: Promise<unknown>;
 }
 
 interface Opened extends AsyncDisposable {
@@ -103,6 +105,7 @@ const open = async ({
   filtered = true,
   host = SITE,
   robot = false,
+  sdkAfter,
 }: Visit = {}): Promise<Opened> => {
   const { dir } = builtSite(FIXTURE_GALLERY_URL, counting);
 
@@ -143,6 +146,7 @@ const open = async ({
     if (!(await Bun.file(file).exists())) {
       await route.fulfill({ path: path.join(dir, "404.html"), status: 404 });
     } else if (SDK_FILE.test(pathname)) {
+      await sdkAfter;
       const code = await Bun.file(file).text();
       await route.fulfill({
         body: filtered
@@ -248,16 +252,19 @@ test(
     await using visit = await open({ before: [PLANT_TITLE] });
     await visitPlanted(visit, `/projects/mote/?${QUERY}`);
     await visit.page.getByRole("link", { name: "Visit motehall.com" }).click();
+    expect(
+      times(await untilSent(visit, '"project":"mote"'), "project_site_opened")
+    ).toBe(1);
     await visit.page
       .getByRole("link", { exact: true, name: "motehall.com" })
       .click({ modifiers: ["ControlOrMeta"] });
     await visit.page.getByRole("link", { exact: true, name: "GitHub" }).click();
 
-    const bytes = await untilSent(visit, '"project":"mote"', '"link":"github"');
+    const bytes = await untilSent(visit, '"link":"github"');
 
     expect(bytes).toContain('"$pathname":"/projects/:page"');
     expect(times(bytes, "$pageview")).toBe(1);
-    /* One for the button and one for the link in the text. */
+    /* One for the button above, and one for the link in the text. */
     expect(times(bytes, "project_site_opened")).toBe(2);
     expect(bytes.split('"project":"mote"')).toHaveLength(3);
     expect(times(bytes, "elsewhere_opened")).toBe(1);
@@ -282,6 +289,7 @@ test(
     await tag.click();
     await visit.page.getByRole("radio", { name: "All" }).click();
     const bytes = await untilSent(visit, "photo_opened", "photo_tag_chosen");
+    expect(await visit.page.evaluate(STORED)).toEqual(NOTHING);
 
     expect(bytes).toContain('"$pathname":"/photos"');
     expect(times(bytes, "photo_opened")).toBe(1);
@@ -310,8 +318,8 @@ test(
   TIMEOUT
 );
 
-/* /work/ has no script file of its own, so any is the visit count's. `goto`
-   ends at the load event, and the count's first file is asked for before it. */
+/* /work/ has no script file of its own, so any is the visit count's. That
+   is asked for at the load event, which each `goto` waits for. */
 test.each<[string, Visit]>([
   ["switched off", { counting: false }],
   ["with Global Privacy Control", { before: [PRIVACY_CONTROL] }],
@@ -385,6 +393,32 @@ test(
 );
 
 test(
+  "what is clicked before the SDK is there is sent once, unless the browser had the mark",
+  async () => {
+    const sdk = Promise.withResolvers<null>();
+    await using visit = await open({ sdkAfter: sdk.promise });
+    const { page } = visit;
+    await page.goto(`${SITE}/projects/mote/`);
+    await page.getByRole("link", { name: "Visit motehall.com" }).click();
+
+    const other = await visit.context.newPage();
+    await other.goto(`${SITE}/work/?count=no`);
+    await other.getByText("Done. This browser is not counted.").waitFor();
+    await page.getByRole("link", { exact: true, name: "GitHub" }).click();
+    await other.goto(`${SITE}/work/?count=yes`);
+    await other.getByText("Done. This browser may be counted again.").waitFor();
+    expect(visit.sent).toEqual([]);
+    sdk.resolve(null);
+    await page.getByRole("link", { name: "LinkedIn" }).click();
+    const bytes = await untilSent(visit, '"link":"linkedin"');
+
+    expect(times(bytes, "project_site_opened")).toBe(1);
+    expect(times(bytes, "elsewhere_opened")).toBe(1);
+  },
+  TIMEOUT
+);
+
+test(
   "with storage blocked, the link says so, the page works and nothing is counted",
   async () => {
     await using visit = await open({ before: [BLOCK_STORAGE] });
@@ -396,7 +430,7 @@ test(
 
     /* The gallery loads its own scripts, and none of the visit count's. */
     expect(visit.scripts.length).toBeGreaterThan(0);
-    expect(visit.scripts.filter((file) => COUNT_FILE.test(file))).toEqual([]);
+    expect(visit.scripts.filter((file) => SDK_FILE.test(file))).toEqual([]);
     expect([...visit.sent, ...visit.errors]).toEqual([]);
   },
   TIMEOUT

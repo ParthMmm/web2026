@@ -1,25 +1,25 @@
-/* PostHog's SDK, set to send only what `filter.ts` lets through. `count.ts`
-   loads this file in a chunk of its own; import it from nowhere else. */
+/* PostHog's SDK, set to send only what `filter.ts` lets through. Only
+   `VisitCountStart.astro` loads it, in a file of its own, once the page has
+   loaded. */
 import { ErrorTrackingExtensions } from "posthog-js/dist/extension-bundles";
 import { posthog } from "posthog-js/dist/module.slim.no-external";
 
-import { isMarked } from "./count";
-import type { Send } from "./count";
+import type { Visits } from "./count";
 import { beforeSend } from "./filter";
 
 /** The page's route, such as "/projects/:page", which the layout writes at
     build time. Never the address. */
 const route = () => document.documentElement.dataset.route ?? "/other";
 
-/** Starts the SDK and returns what sends an event. */
-export const startSdk = (): Send => {
+/** Starts the SDK and gives it the events. */
+export const startSdk = ({ isMarked, sendWith }: Visits): void => {
   const filter = beforeSend("site", route);
 
   posthog.init("phc_visits", {
     advanced_disable_flags: true,
     api_host: "https://events.parthm.me",
     autocapture: false,
-    /* Another tab can set the mark at any time, so each event checks it. */
+    /* Also for the errors, which the SDK takes by itself. */
     before_send: (event) => (isMarked() ? null : filter(event)),
     capture_dead_clicks: false,
     capture_exceptions: {
@@ -32,6 +32,8 @@ export const startSdk = (): Send => {
     capture_pageview: false,
     capture_performance: false,
     cookieless_mode: "always",
+    /* Or `?__posthog_debug=true` turns it on, and the SDK stores that. */
+    debug: false,
     disable_external_dependency_loading: true,
     disable_session_recording: true,
     disable_surveys: true,
@@ -42,7 +44,7 @@ export const startSdk = (): Send => {
     save_referrer: false,
   });
 
-  return (event, fields) => {
+  sendWith((event, fields) => {
     posthog.capture(event, fields);
-  };
+  });
 };

@@ -1,5 +1,11 @@
 ---
-import { COUNTING, HOST, MARK } from "../lib/count/count";
+import {
+  countedLinks,
+  COUNTING,
+  HOST,
+  MARK,
+  MAX_WAITING,
+} from "../lib/count/count";
 import VisitCountStart from "./VisitCountStart.astro";
 ---
 
@@ -33,7 +39,7 @@ import VisitCountStart from "./VisitCountStart.astro";
   <template id="count-start">
     <VisitCountStart />
   </template>
-  <script is:inline define:vars={{ HOST, MARK }}>
+  <script is:inline define:vars={{ countedLinks, HOST, MARK, MAX_WAITING }}>
     const isMarked = () => {
       try {
         return localStorage.getItem(MARK) !== null;
@@ -49,9 +55,59 @@ import VisitCountStart from "./VisitCountStart.astro";
       navigator.globalPrivacyControl !== true &&
       !isMarked()
     ) {
-      window.visits = [["$pageview"]];
-      const { content } = document.querySelector("#count-start");
-      document.head.append(document.importNode(content, true));
+      let waiting = [];
+
+      let send = (...visit) => {
+        if (waiting.length < MAX_WAITING) {
+          waiting.push(visit);
+        }
+      };
+
+      /* Another tab can set the mark at any time, so each event checks it. */
+      const count = (event, fields) => {
+        if (!isMarked()) {
+          send(event, fields);
+        }
+      };
+
+      const sendWith = (sdkSend) => {
+        send = sdkSend;
+
+        for (const visit of waiting) {
+          send(...visit);
+        }
+
+        waiting = [];
+      };
+
+      window.visits = { count, isMarked, sendWith };
+      count("$pageview");
+
+      const countLink = (event) => {
+        const visit = countedLinks[event.target.closest?.("a[href]")?.href];
+
+        /* A middle click opens a link too; a right click does not. */
+        if (visit && event.button <= 1) {
+          count(...visit);
+        }
+      };
+
+      document.addEventListener("click", countLink);
+      document.addEventListener("auxclick", countLink);
+      window.addEventListener("pageshow", (event) => {
+        /* Back and Forward can show a kept page without running it again. */
+        if (event.persisted) {
+          count("$pageview");
+        }
+      });
+      window.addEventListener(
+        "load",
+        () => {
+          const { content } = document.querySelector("#count-start");
+          document.head.append(document.importNode(content, true));
+        },
+        { once: true }
+      );
     }
   </script>
 )}

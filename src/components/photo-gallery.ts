@@ -346,7 +346,7 @@ export const mountGallery = (root: HTMLElement): void => {
 
     if (!viewer.open) {
       viewer.showModal();
-      window.visits?.push(["photo_opened"]);
+      window.visits?.count("photo_opened");
     }
   };
 
@@ -536,7 +536,7 @@ export const mountGallery = (root: HTMLElement): void => {
     }
 
     if (chosen !== "all" && !isAlbumList(chosen)) {
-      window.visits?.push(["photo_tag_chosen"]);
+      window.visits?.count("photo_tag_chosen");
     }
 
     list = chosen;
