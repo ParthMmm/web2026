@@ -10,7 +10,7 @@ export type SizeKey = (typeof SIZE_KEYS)[number];
 export interface Size {
   width: number;
   height: number;
-  /** Relative to the gallery base: `photos/<id>/<key>-<sha256>.webp`. */
+  /** Relative to the gallery base: `photos/<id>/<key>-<64 hex digits>.webp`. */
   path: string;
 }
 

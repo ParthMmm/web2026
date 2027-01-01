@@ -134,7 +134,10 @@ fn main() -> anyhow::Result<()> {
     }
 
     let gallery = Gallery::new(&format!("{}/gallery/", base_url.trim_end_matches('/')))?;
-    let w480_path = format!("photos/{photo_id}/w480-{}.webp", manifest.w480.sha256);
+    let w480_path = format!(
+        "photos/{photo_id}/w480-{}.webp",
+        first_publish_name(&manifest.w480.sha256)
+    );
     let original_paths = [
         format!(
             "photos/{photo_id}/original-{}.webp",
@@ -279,4 +282,19 @@ fn expect_error<T: std::fmt::Debug>(
         }) if got == status && got_error == *error => Ok(()),
         other => anyhow::bail!("Expected HTTP {status} {error:?}, got {other:?}"),
     }
+}
+
+/// The name of a derivative's public copy from a new draft's first publish: its SHA-256 plus
+/// one, as a 256-bit number in hex.
+fn first_publish_name(sha256: &str) -> String {
+    let kept = sha256.trim_end_matches('f');
+    let Some(last) = kept.chars().last().and_then(|digit| digit.to_digit(16)) else {
+        return "0".repeat(sha256.len());
+    };
+    format!(
+        "{}{:x}{}",
+        &kept[..kept.len() - 1],
+        last + 1,
+        "0".repeat(sha256.len() - kept.len())
+    )
 }

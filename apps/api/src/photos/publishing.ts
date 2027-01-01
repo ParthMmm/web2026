@@ -5,6 +5,7 @@ import type { SqlClient } from "effect/sql";
 import { Blobs, BlobUnavailable, PublicBlobs } from "./blobs.ts";
 import { derivativeKinds, PhotoNotDraft, PhotoNotFound } from "./domain.ts";
 import type {
+  DerivativeKind,
   DraftView,
   PhotoDetails,
   PhotoId,
@@ -12,9 +13,9 @@ import type {
   StorageUnavailable,
 } from "./domain.ts";
 import { makeGalleryWriter } from "./internal/gallery-writer.ts";
-import { finalKey, publicKey, publicPrefix } from "./internal/keys.ts";
+import { copyKey, finalKey, publicPrefix } from "./internal/keys.ts";
 import { makeLedger } from "./internal/ledger.ts";
-import type { Published, Stored, Uploading } from "./internal/ledger.ts";
+import type { Published, Stored } from "./internal/ledger.ts";
 import { storage } from "./internal/storage.ts";
 import { draftView, publishedView } from "./internal/views.ts";
 
@@ -26,14 +27,20 @@ import { draftView, publishedView } from "./internal/views.ts";
  * the same call again finishes whatever an earlier call left undone. Every
  * call derives the gallery from D1 again (`makeGalleryWriter`).
  *
- * Overlapping publish and unpublish calls on one photo end in the state of
- * whichever call marks the row last. The other caller still gets its own
- * success view, which may already be out of date.
+ * A publish marks the row only while no later publish, unpublish or reopen of
+ * the photo has started. One that was overtaken changes nothing: it removes its
+ * own copies and answers from the row, and never asks for a retry, which would
+ * send its old details again.
+ *
+ * Each publish of a draft copies to names of its own (`copyKey`), and the
+ * gallery names them only once that publish marks the row. So an overtaken
+ * publish never writes to an address a visitor was given, and a removal that
+ * lands late never touches a later publish's copies.
  */
 export class Publishing extends Context.Service<
   Publishing,
   {
-    /** Copies, marks Published, keeps the copies only while the row stays Published, then rewrites the gallery. Publishing again replaces the details. */
+    /** Copies, marks Published, rewrites the gallery, then removes every copy the row no longer needs. Publishing again replaces the details and keeps the copies. An overtaken publish answers the published row, or PhotoNotDraft when the photo is no longer published. */
     readonly publish: (
       photoId: PhotoId,
       details: PhotoDetails
@@ -41,7 +48,7 @@ export class Publishing extends Context.Service<
       PublishedView,
       PhotoNotFound | PhotoNotDraft | StorageUnavailable
     >;
-    /** Marks Unpublishing, rewrites the gallery, deletes the public copies, then marks Draft. */
+    /** Marks Unpublishing, rewrites the gallery, deletes the public copies, then marks Draft. An Uploading photo only has left-over copies deleted. */
     readonly unpublish: (
       photoId: PhotoId
     ) => Effect.Effect<
@@ -62,93 +69,180 @@ export class Publishing extends Context.Service<
       const ledger = yield* makeLedger;
       const { write: writeGallery } = yield* makeGalleryWriter;
 
+      const requirePhoto = (photoId: PhotoId) =>
+        ledger.find(photoId).pipe(
+          storage,
+          Effect.flatMap(
+            Option.match({
+              onNone: () => Effect.fail(new PhotoNotFound({ photoId })),
+              onSome: Effect.succeed,
+            })
+          )
+        );
+
       const requireFinalized = Effect.fnUntraced(function* requireFinalized(
         photoId: PhotoId
       ) {
-        const found = yield* ledger.find(photoId).pipe(storage);
+        const found = yield* requirePhoto(photoId);
 
-        if (Option.isNone(found)) {
-          return yield* new PhotoNotFound({ photoId });
-        }
-
-        if (found.value._tag === "Uploading") {
-          return yield* new PhotoNotDraft({ photoId });
-        }
-
-        return found.value;
+        return found._tag === "Uploading"
+          ? yield* new PhotoNotDraft({ photoId })
+          : found;
       });
 
       // Each copy is verified against the manifest's hash again on the way in; the original is never copied.
-      const copyDerivatives = (stored: Exclude<Stored, Uploading>) =>
+      const copyDerivative = Effect.fnUntraced(function* copyDerivative(
+        row: Stored,
+        kind: DerivativeKind
+      ) {
+        const facts = row.manifest[kind];
+
+        const source = yield* privateBlobs.read(finalKey(row, kind));
+
+        if (source === null) {
+          return yield* new BlobUnavailable({
+            cause: `the draft's ${kind} is missing from the private bucket`,
+            operation: "publish.read",
+          });
+        }
+
+        return yield* publicBlobs
+          .put(copyKey(row, kind), source.body, facts)
+          .pipe(
+            Effect.catchTag("BlobRejected", (cause) =>
+              Effect.fail(
+                new BlobUnavailable({ cause, operation: "publish.copy" })
+              )
+            )
+          );
+      });
+
+      // Waits for every copy even when one fails, so none lands after an overtaken publish has cleaned up.
+      const copyDerivatives = (row: Stored) =>
         Effect.forEach(
           derivativeKinds,
-          Effect.fnUntraced(function* copyDerivative(kind) {
-            const facts = stored.manifest[kind];
-            const target = publicKey(stored.photoId, kind, facts.sha256);
-
-            if (yield* publicBlobs.holds(target, facts)) {
-              return yield* Effect.void;
-            }
-
-            const source = yield* privateBlobs.read(finalKey(stored, kind));
-
-            if (source === null) {
-              return yield* new BlobUnavailable({
-                cause: `the draft's ${kind} is missing from the private bucket`,
-                operation: "publish.read",
-              });
-            }
-
-            return yield* publicBlobs
-              .put(target, source.body, facts)
-              .pipe(
-                Effect.catchTag("BlobRejected", (cause) =>
-                  Effect.fail(
-                    new BlobUnavailable({ cause, operation: "publish.copy" })
-                  )
-                )
-              );
-          }),
-          { concurrency: 3, discard: true }
+          (kind) => Effect.exit(copyDerivative(row, kind)),
+          { concurrency: 3 }
+        ).pipe(
+          Effect.flatMap((exits) =>
+            Effect.all(exits, { concurrency: 1, discard: true })
+          )
         );
 
-      const removePublicCopies = (photoId: PhotoId) =>
-        publicBlobs
-          .list(publicPrefix(photoId))
-          .pipe(Effect.flatMap((keys) => publicBlobs.remove(keys)));
+      const holdsCopies = (row: Stored) =>
+        Effect.forEach(
+          derivativeKinds,
+          (kind) => publicBlobs.holds(copyKey(row, kind), row.manifest[kind]),
+          { concurrency: 3 }
+        ).pipe(Effect.map((held) => held.every(Boolean)));
 
-      const publishedRow = (photoId: PhotoId) =>
-        ledger
-          .find(photoId)
-          .pipe(
-            storage,
-            Effect.map(
-              Option.filter((row): row is Published => row._tag === "Published")
+      /** The generation whose copies this claim publishes: the published ones while they are whole, else new ones of its own. */
+      const readyCopies = Effect.fnUntraced(function* readyCopies(
+        claim: Stored
+      ) {
+        if (claim._tag === "Published" && (yield* holdsCopies(claim))) {
+          return claim.generation;
+        }
+
+        yield* copyDerivatives({ ...claim, generation: claim.revision });
+
+        return claim.revision;
+      }, storage);
+
+      /**
+       * Rewrites the gallery, then removes the photo's public copies except
+       * those the row publishes and those the latest claim may be making. The
+       * keys are listed before the row is read, so each belongs to a claim the
+       * row knows: an earlier one can no longer mark it. The same revision
+       * and generation before the gallery write mean it does not list what goes.
+       */
+      const settle = (
+        photoId: PhotoId
+      ): Effect.Effect<void, PhotoNotFound | StorageUnavailable> =>
+        Effect.gen(function* settlePhoto() {
+          const before = yield* requirePhoto(photoId);
+          yield* writeGallery;
+
+          const keys = yield* publicBlobs
+            .list(publicPrefix(photoId))
+            .pipe(storage);
+
+          const row = yield* requirePhoto(photoId);
+
+          if (
+            row.revision !== before.revision ||
+            row.generation !== before.generation
+          ) {
+            return yield* settle(photoId);
+          }
+
+          const generations =
+            row._tag === "Published"
+              ? [row.revision, row.generation]
+              : [row.revision];
+
+          const kept = new Set(
+            generations.flatMap((generation) =>
+              derivativeKinds.map((kind) =>
+                copyKey({ ...row, generation }, kind)
+              )
             )
           );
 
-      // An unpublish can delete the copies before publish marks the row, or finish after the mark and before these copies land; leave the bucket as the row is now.
-      const keepCopiesWhilePublished = (
-        published: Published
-      ): Effect.Effect<void, StorageUnavailable> =>
-        Effect.gen(function* keepPublicCopies() {
-          const { photoId } = published;
-          yield* copyDerivatives(published).pipe(storage);
-
-          if (Option.isSome(yield* publishedRow(photoId))) {
-            return yield* Effect.void;
-          }
-
-          yield* removePublicCopies(photoId).pipe(storage);
-          const current = yield* publishedRow(photoId);
-
-          if (Option.isSome(current)) {
-            // A later publish marked the photo again while the copies were being deleted.
-            return yield* keepCopiesWhilePublished(current.value);
-          }
-
-          return yield* Effect.void;
+          return yield* publicBlobs
+            .remove(keys.filter((key) => !kept.has(key)))
+            .pipe(storage);
         });
+
+      /** Deletes the copies of a publish that did not and will not mark the row. Only that publish uses their names, so this needs neither the gallery nor the row. */
+      const retire = (claim: Stored) =>
+        publicBlobs
+          .remove(
+            derivativeKinds.map((kind) =>
+              copyKey({ ...claim, generation: claim.revision }, kind)
+            )
+          )
+          .pipe(
+            Effect.retry({ times: 2 }),
+            Effect.catchTag("BlobUnavailable", ({ cause, operation }) =>
+              Effect.logWarning(
+                "unmarked copies not deleted; the next publish or unpublish retries it",
+                { cause, operation }
+              )
+            )
+          );
+
+      /** Refuses a photo that is not finalized. One that was ever past upload is settled first, because an overtaken publish can leave copies or an old gallery index behind. */
+      const refuse = Effect.fnUntraced(function* refuse(photoId: PhotoId) {
+        const row = yield* requirePhoto(photoId);
+
+        if (row.revision > 0) {
+          yield* settle(photoId);
+        }
+
+        return yield* new PhotoNotDraft({ photoId });
+      });
+
+      /** Cleans up after a publish that a later call overtook, and answers from the row. */
+      const yieldToRow = Effect.fnUntraced(function* yieldToRow(
+        photoId: PhotoId
+      ) {
+        yield* settle(photoId).pipe(
+          Effect.retry({ times: 2 }),
+          Effect.catchTag("StorageUnavailable", ({ cause, operation }) =>
+            Effect.logWarning(
+              "overtaken publish cleanup skipped; the next publish or unpublish retries it",
+              { cause, operation }
+            )
+          )
+        );
+
+        const row = yield* requirePhoto(photoId);
+
+        return row._tag === "Published"
+          ? publishedView(row)
+          : yield* new PhotoNotDraft({ photoId });
+      });
 
       const publish = (
         photoId: PhotoId,
@@ -158,27 +252,48 @@ export class Publishing extends Context.Service<
         PhotoNotFound | PhotoNotDraft | StorageUnavailable
       > =>
         Effect.gen(function* publishPhoto() {
-          const stored = yield* requireFinalized(photoId);
-          yield* copyDerivatives(stored).pipe(storage);
+          // The claim is the first read: a call that started later can only have a higher revision.
+          const claimed = yield* ledger.claimPublish(photoId).pipe(storage);
 
-          const marked = yield* ledger
-            .markPublished(
-              photoId,
-              stored.manifest,
-              details,
-              yield* Clock.currentTimeMillis
-            )
-            .pipe(storage);
-
-          if (Option.isNone(marked)) {
-            // The photo was reopened with another manifest since it was read; start from the row as it is now.
-            return yield* publish(photoId, details);
+          if (Option.isNone(claimed)) {
+            return yield* refuse(photoId);
           }
 
-          yield* keepCopiesWhilePublished(marked.value);
-          yield* writeGallery;
+          const claim = claimed.value;
 
-          return publishedView(marked.value);
+          const finished = yield* Effect.gen(function* finishPublish() {
+            const generation = yield* readyCopies(claim).pipe(
+              Effect.tapError(() => retire(claim))
+            );
+
+            const marked = yield* ledger
+              .markPublished(
+                claim,
+                generation,
+                details,
+                yield* Clock.currentTimeMillis
+              )
+              .pipe(storage);
+
+            yield* Option.isSome(marked) ? settle(photoId) : retire(claim);
+
+            return marked;
+          }).pipe(
+            // Only the current publish may report a failure: the client answers one by sending its details again.
+            Effect.catchTag("StorageUnavailable", (failure) =>
+              requirePhoto(photoId).pipe(
+                Effect.flatMap((row) =>
+                  row.revision === claim.revision
+                    ? Effect.fail(failure)
+                    : Effect.succeed(Option.none<Published>())
+                )
+              )
+            )
+          );
+
+          return Option.isSome(finished)
+            ? publishedView(finished.value)
+            : yield* yieldToRow(photoId);
         }).pipe(
           Effect.withSpan("Publishing.publish"),
           Effect.annotateLogs({ photoId })
@@ -191,11 +306,15 @@ export class Publishing extends Context.Service<
         PhotoNotFound | PhotoNotDraft | StorageUnavailable
       > =>
         Effect.gen(function* unpublishPhoto() {
-          yield* requireFinalized(photoId);
+          const found = yield* requirePhoto(photoId);
+
+          if (found._tag === "Uploading") {
+            return yield* refuse(photoId);
+          }
+
           yield* ledger.markUnpublishing(photoId).pipe(storage);
-          yield* writeGallery;
           // A draft runs this too: a publish that copied but failed to mark can leave unlisted copies.
-          yield* removePublicCopies(photoId).pipe(storage);
+          yield* settle(photoId);
           const marked = yield* ledger.markPrivate(photoId).pipe(storage);
 
           if (Option.isSome(marked)) {

@@ -1,9 +1,9 @@
 import { BlobKey } from "../blobs.ts";
+import { Sha256 } from "../domain.ts";
 import type {
   DerivativeKind,
   Manifest,
   PhotoId,
-  Sha256,
   VariantKind,
 } from "../domain.ts";
 import type { GalleryListKey } from "../gallery-manifest.ts";
@@ -68,10 +68,40 @@ export const galleryPageKey = (
   sha256: Sha256
 ): BlobKey => BlobKey.make(`v2/${list}/page-${number}-${sha256}.json`);
 
+/** A public derivative by the 64 hex digits its path names. */
 export const publicKey = (
   photoId: PhotoId,
   kind: DerivativeKind,
-  sha256: Sha256
-): BlobKey => BlobKey.make(`${FINAL_PREFIX}${photoId}/${kind}-${sha256}.webp`);
+  name: Sha256
+): BlobKey => BlobKey.make(`${FINAL_PREFIX}${photoId}/${kind}-${name}.webp`);
+
+/**
+ * The public copy of one derivative made by publish attempt `generation`. Its
+ * name is the SHA-256 plus the generation, as one 256-bit number, so each
+ * attempt has its own names and every reader still sees 64 hex digits.
+ */
+export const copyKey = (
+  {
+    generation,
+    manifest,
+    photoId,
+  }: {
+    readonly generation: number;
+    readonly manifest: Manifest;
+    readonly photoId: PhotoId;
+  },
+  kind: DerivativeKind
+): BlobKey => {
+  const name = BigInt.asUintN(
+    256,
+    BigInt(`0x${manifest[kind].sha256}`) + BigInt(generation)
+  );
+
+  return publicKey(
+    photoId,
+    kind,
+    Sha256.make(name.toString(16).padStart(64, "0"))
+  );
+};
 
 export const publicPrefix = finalPrefix;

@@ -2,7 +2,7 @@ import { Array as Arr, Context, DateTime, Order, Schema } from "effect";
 
 import { PhotoDetails, PhotoId } from "./domain.ts";
 import type { AlbumId, DerivativeKind, Manifest, TagId } from "./domain.ts";
-import { publicKey } from "./internal/keys.ts";
+import { copyKey } from "./internal/keys.ts";
 
 /*
  * The public gallery, version 2, is a small index plus fixed-size pages. The
@@ -129,6 +129,7 @@ type GalleryPageValue = typeof GalleryPage.Type;
 
 export interface GalleryEntry {
   readonly photoId: PhotoId;
+  readonly generation: number;
   readonly manifest: Manifest;
   readonly publishedAt: DateTime.Utc;
   readonly details: PhotoDetails;
@@ -157,15 +158,12 @@ const galleryOrder = Order.combineAll<GalleryPhotoValue>([
   Order.mapInput(Order.String, (photo) => photo.id),
 ]);
 
-const photoOf = ({
-  details,
-  manifest,
-  photoId,
-  publishedAt,
-}: GalleryEntry): GalleryPhotoValue => {
+const photoOf = (entry: GalleryEntry): GalleryPhotoValue => {
+  const { details, manifest, photoId, publishedAt } = entry;
+
   const size = (kind: DerivativeKind) => ({
     height: manifest[kind].height,
-    path: publicKey(photoId, kind, manifest[kind].sha256),
+    path: copyKey(entry, kind),
     width: manifest[kind].width,
   });
 

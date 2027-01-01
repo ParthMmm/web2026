@@ -20,11 +20,16 @@ export class LedgerManifestConflict extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("LedgerManifestConflict", { photoId: PhotoId }) {}
 
+/** What every row holds, whatever its state. */
 interface Row {
   readonly photoId: PhotoId;
   readonly manifest: Manifest;
   /** The photo's final object keys that a finalize recorded for removal. */
   readonly removedKeys: readonly string[];
+  /** Rises when a publish, unpublish or reopen starts. */
+  readonly revision: number;
+  /** The revision of the publish that made the copies the gallery names (`copyKey`); 0 for copies older than revisions. */
+  readonly generation: number;
 }
 
 export interface Uploading extends Row {
@@ -57,11 +62,13 @@ export type Stored = Uploading | Draft | Published | Unpublishing;
 const PhotoRow = Schema.Struct({
   details: Schema.NullOr(Schema.fromJsonString(PhotoDetails)),
   finalizedAt: Schema.NullOr(Schema.DateTimeUtcFromMillis),
+  generation: Schema.Int,
   manifest: Schema.fromJsonString(Manifest),
   photoId: PhotoId,
   publication: Schema.NullOr(Schema.Literals(["Published", "Unpublishing"])),
   publishedAt: Schema.NullOr(Schema.DateTimeUtcFromMillis),
   removedKeys: Schema.fromJsonString(Schema.Array(Schema.String)),
+  revision: Schema.Int,
 });
 
 const Write = Schema.Struct({
@@ -83,9 +90,11 @@ const RemoveObjects = Schema.Struct({
 
 const Publish = Schema.Struct({
   details: Schema.fromJsonString(PhotoDetails),
+  generation: Schema.Int,
   manifest: Schema.fromJsonString(Manifest),
   nowMillis: Schema.Int,
   photoId: PhotoId,
+  revision: Schema.Int,
 });
 
 const Page = Schema.Struct({
@@ -97,29 +106,25 @@ const Page = Schema.Struct({
 const toStored = ({
   details,
   finalizedAt,
+  generation,
   manifest,
   photoId,
   publication,
   publishedAt,
   removedKeys,
+  revision,
 }: typeof PhotoRow.Type): Stored => {
+  const row = { generation, manifest, photoId, removedKeys, revision };
+
   if (finalizedAt === null) {
-    return { _tag: "Uploading", manifest, photoId, removedKeys };
+    return { _tag: "Uploading", ...row };
   }
 
   if (publication === null || publishedAt === null || details === null) {
-    return { _tag: "Draft", finalizedAt, manifest, photoId, removedKeys };
+    return { _tag: "Draft", ...row, finalizedAt };
   }
 
-  return {
-    _tag: publication,
-    details,
-    finalizedAt,
-    manifest,
-    photoId,
-    publishedAt,
-    removedKeys,
-  };
+  return { _tag: publication, ...row, details, finalizedAt, publishedAt };
 };
 
 const isPublished = (stored: Stored): stored is Published =>
@@ -162,18 +167,23 @@ export interface Ledger {
     keys: readonly BlobKey[],
     nowMillis: number
   ) => Effect.Effect<Draft, LedgerManifestConflict | LedgerUnavailable>;
+  /** Raises a finalized photo's revision for a publish that starts, and answers the row that publish works from. None when the photo is not finalized. */
+  readonly claimPublish: (
+    photoId: PhotoId
+  ) => Effect.Effect<Option.Option<Stored>, LedgerUnavailable>;
   /**
-   * Marks a finalized photo of exactly `copied` published with `details`. A
-   * published photo keeps its first publishedAt. None when the row no longer
-   * holds that manifest, or is no longer finalized.
+   * Marks a finalized photo published with `details` and the copies of
+   * `generation`, only while it holds the
+   * claim's manifest and revision. A published photo keeps its first
+   * publishedAt. None when a later publish, unpublish or reopen has started.
    */
   readonly markPublished: (
-    photoId: PhotoId,
-    copied: Manifest,
+    claim: Stored,
+    generation: number,
     details: PhotoDetails,
     nowMillis: number
   ) => Effect.Effect<Option.Option<Published>, LedgerUnavailable>;
-  /** Published becomes Unpublishing; any other state is left as it is. */
+  /** Published becomes Unpublishing; any other state is left as it is. Raises the revision of a finalized photo either way. */
   readonly markUnpublishing: (
     photoId: PhotoId
   ) => Effect.Effect<void, LedgerUnavailable>;
@@ -214,7 +224,7 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
     const sql = yield* SqlClient.SqlClient;
 
     const columns = sql.unsafe(
-      `photo_id AS photoId, manifest, finalized_at AS finalizedAt, publication, published_at AS publishedAt, details,
+      `photo_id AS photoId, manifest, finalized_at AS finalizedAt, publication, published_at AS publishedAt, details, revision, generation,
       (SELECT json_group_array(r.key) FROM photo_removed_object r WHERE r.photo_id = photo.photo_id) AS removedKeys`
     );
 
@@ -255,6 +265,11 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
           manifest = CASE
             WHEN photo.publication IS NULL THEN excluded.manifest
             ELSE photo.manifest
+          END,
+          revision = CASE
+            WHEN photo.manifest = excluded.manifest OR photo.publication IS NOT NULL
+            THEN photo.revision
+            ELSE photo.revision + 1
           END
         RETURNING ${columns}`,
     });
@@ -315,18 +330,36 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
         RETURNING key`,
     });
 
+    const raiseForPublish = SqlSchema.findOneOption({
+      Request: PhotoId,
+      Result: PhotoRow,
+      execute: (photoId) => sql`
+        UPDATE photo SET revision = revision + 1
+        WHERE photo_id = ${photoId} AND finalized_at IS NOT NULL
+        RETURNING ${columns}`,
+    });
+
     const compareAndPublish = SqlSchema.findOneOption({
       Request: Publish,
       Result: PhotoRow,
-      execute: ({ details, manifest, nowMillis, photoId }) => sql`
+      execute: ({
+        details,
+        generation,
+        manifest,
+        nowMillis,
+        photoId,
+        revision,
+      }) => sql`
         UPDATE photo SET
           publication = 'Published',
           published_at = CASE
             WHEN publication = 'Published' THEN published_at
             ELSE ${nowMillis}
           END,
-          details = ${details}
-        WHERE photo_id = ${photoId} AND finalized_at IS NOT NULL AND manifest = ${manifest}
+          details = ${details},
+          generation = ${generation}
+        WHERE photo_id = ${photoId} AND finalized_at IS NOT NULL
+          AND manifest = ${manifest} AND revision = ${revision}
         RETURNING ${columns}`,
     });
 
@@ -395,20 +428,40 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
         return yield* new LedgerManifestConflict({ photoId });
       });
 
+    const claimPublish: Ledger["claimPublish"] = (photoId) =>
+      raiseForPublish(photoId).pipe(
+        attempt("ledger.claimPublish"),
+        Effect.map(Option.map(toStored))
+      );
+
     const markPublished: Ledger["markPublished"] = (
-      photoId,
-      copied,
+      { manifest, photoId, revision },
+      generation,
       details,
       nowMillis
     ) =>
-      compareAndPublish({ details, manifest: copied, nowMillis, photoId }).pipe(
+      compareAndPublish({
+        details,
+        generation,
+        manifest,
+        nowMillis,
+        photoId,
+        revision,
+      }).pipe(
         attempt("ledger.markPublished"),
         Effect.map(Option.map(toStored)),
         Effect.map(Option.filter(isPublished))
       );
 
     const markUnpublishing: Ledger["markUnpublishing"] = (photoId) =>
-      sql`UPDATE photo SET publication = 'Unpublishing' WHERE photo_id = ${photoId} AND publication = 'Published'`.pipe(
+      sql`
+        UPDATE photo SET
+          publication = CASE
+            WHEN publication = 'Published' THEN 'Unpublishing'
+            ELSE publication
+          END,
+          revision = revision + 1
+        WHERE photo_id = ${photoId} AND finalized_at IS NOT NULL`.pipe(
         Effect.asVoid,
         attempt("ledger.markUnpublishing")
       );
@@ -458,6 +511,7 @@ export const makeLedger: Effect.Effect<Ledger, never, SqlClient.SqlClient> =
       );
 
     return {
+      claimPublish,
       declare,
       find,
       galleryVersion,

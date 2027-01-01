@@ -23,7 +23,13 @@ import { PublicGallery } from "../../src/photos/public-gallery.ts";
 import { Publishing } from "../../src/photos/publishing.ts";
 import { Tags } from "../../src/photos/tags.ts";
 import type { Bodies } from "../support/fixture.ts";
-import { declare, EDGES, validBodies, webp } from "../support/fixture.ts";
+import {
+  declare,
+  EDGES,
+  publicPath,
+  validBodies,
+  webp,
+} from "../support/fixture.ts";
 
 export interface PhotosScenario {
   readonly name: string;
@@ -243,10 +249,11 @@ export const photosScenarios: readonly PhotosScenario[] = [
       const again = yield* publishing.publish(photoId, { film: "HP5" });
       deepStrictEqual(again, { ...first, details: { film: "HP5" } });
       ok((yield* listed).includes(photoId));
+      // The repeat keeps the first publish's names.
       deepStrictEqual(yield* publicBlobs.list(`photos/${photoId}/`), [
-        `photos/${photoId}/w1200-${manifest.w1200.sha256}.webp`,
-        `photos/${photoId}/w2400-${manifest.w2400.sha256}.webp`,
-        `photos/${photoId}/w480-${manifest.w480.sha256}.webp`,
+        publicPath(manifest, "w1200"),
+        publicPath(manifest, "w2400"),
+        publicPath(manifest, "w480"),
       ]);
       deepStrictEqual(
         yield* Photos.use((photos) => photos.get(photoId)),
