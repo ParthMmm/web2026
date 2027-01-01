@@ -219,11 +219,18 @@ pub fn clean_caption(text: &str) -> Option<String> {
 
 /// Keeps the photo's new words or tag change. A published photo that changed is
 /// published again, so the public alt text and gallery lists follow; the catalog says
-/// Publishing before the call. A draft's tags reach the server when it is published.
+/// Publishing before the call. A draft's tags reach the server when it is published. A change
+/// the catalog can't keep is reported with the photo as it was.
 pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: Edit) -> Vec<Event> {
     let mut catalog = shared.catalog();
-    let Ok(Some(before)) = catalog.photo(id) else {
-        return Vec::new();
+    let failed = |photo, error: anyhow::Error| {
+        let message = format!("{error:#}");
+        vec![Event::EditFailed { photo, message }]
+    };
+    let before = match catalog.photo(id) {
+        Ok(Some(before)) => before,
+        Ok(None) => return Vec::new(),
+        Err(error) => return failed(None, error),
     };
     let changed = match edit {
         Edit::Words(new) => {
@@ -239,15 +246,21 @@ pub(super) fn edit(shared: &Shared, id: &PhotoId, edit: Edit) -> Vec<Event> {
                     .caption
                     .map_or(kept.caption.clone(), |text| clean_caption(&text)),
             };
-            words != kept && catalog.set_words(id, &words).is_ok()
+            if words == kept {
+                Ok(false)
+            } else {
+                catalog.set_words(id, &words).map(|()| true)
+            }
         }
         Edit::AddTag(label) => {
-            clean_tag(&label).is_some_and(|label| catalog.add_tag(id, &label).unwrap_or(false))
+            clean_tag(&label).map_or(Ok(false), |label| catalog.add_tag(id, &label))
         }
-        Edit::RemoveTag(label) => catalog.remove_tag(id, &label).unwrap_or(false),
+        Edit::RemoveTag(label) => catalog.remove_tag(id, &label),
     };
-    if !changed {
-        return Vec::new();
+    match changed {
+        Ok(true) => {}
+        Ok(false) => return Vec::new(),
+        Err(error) => return failed(Some(before), error),
     }
     // A photo still Publishing needs nothing more: its lane sees the change when it records
     // the answer (`record_published`) and sends it again.

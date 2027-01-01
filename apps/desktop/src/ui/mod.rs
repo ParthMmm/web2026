@@ -99,11 +99,13 @@ fn app() -> rune::App<Gallery> {
     };
     // One chrome band: the title bar spans the window, and the traffic lights sit on its centre
     // line.
-    rune::App::new(spec).chrome(Chrome {
-        full_size_content: true,
-        traffic_lights: Some((16.0, (view::TITLE_BAR_HEIGHT - 14.0) / 2.0)),
-        drag_regions: true,
-    })
+    rune::App::new(spec)
+        .chrome(Chrome {
+            full_size_content: true,
+            traffic_lights: Some((16.0, (view::TITLE_BAR_HEIGHT - 14.0) / 2.0)),
+            drag_regions: true,
+        })
+        .on_quit(|gallery, _| gallery.backend.close_library())
 }
 
 fn setup(gallery: &mut Gallery, waker: rune::Waker) {

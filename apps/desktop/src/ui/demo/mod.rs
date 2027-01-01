@@ -258,6 +258,13 @@ pub(super) static SCENES: &[Scene] = &[
         });
         select(s, 1);
     }),
+    ("words-not-saved", |s| {
+        in_the_gallery(s);
+        select(s, 1);
+        editing_words(s, 1, TITLE, CAPTION);
+        let name = s.photos[1].record.file_name();
+        s.set_status(format::not_saved(Some(&name), "database or disk is full"));
+    }),
     ("title-long", |s| {
         in_the_gallery(s);
         select(s, 1);

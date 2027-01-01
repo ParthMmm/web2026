@@ -4,7 +4,7 @@
 use super::{Gallery, GalleryPhoto, Thumbnail};
 use crate::{
     DerivativeSize, Event, ImportFailure, ImportOutcome, Library, LibraryOptions, PhotoId,
-    PhotoRecord,
+    PhotoRecord, ui::format,
 };
 use rune::Tx;
 use std::{collections::HashMap, path::PathBuf};
@@ -134,6 +134,15 @@ impl Gallery {
                 photo.replace_record(record);
                 if retagged && self.shows_a_tag() {
                     self.filter_dirty = true;
+                }
+            }
+            Event::EditFailed { photo, message } => {
+                let name = photo.as_ref().map(PhotoRecord::file_name);
+                self.set_status(format::not_saved(name.as_deref(), &message));
+                if let Some(record) = photo
+                    && let Some(photo) = self.photo_mut(&record.id)
+                {
+                    photo.replace_record(record);
                 }
             }
             Event::CloudChanged { id, state } => self.cloud_changed(&id, state),

@@ -32,6 +32,7 @@ use std::{
         atomic::Ordering,
         mpsc::{self, Receiver, RecvTimeoutError, TryRecvError},
     },
+    thread::JoinHandle,
     time::Duration,
 };
 pub use transfer::UploadRetry;
@@ -93,9 +94,11 @@ impl Shared {
 /// Starts one of the library's lanes on its own named thread: the one place the library starts
 /// a thread.
 #[allow(clippy::disallowed_methods, reason = "the library's lanes start here")]
-fn start_lane(name: String, run: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
-    std::thread::Builder::new().name(name).spawn(run)?;
-    Ok(())
+fn start_lane(
+    name: String,
+    run: impl FnOnce() + Send + 'static,
+) -> std::io::Result<JoinHandle<()>> {
+    std::thread::Builder::new().name(name).spawn(run)
 }
 
 pub struct Library {
@@ -108,6 +111,8 @@ pub struct Library {
     receiver: Receiver<Event>,
     wake: Arc<EventWake>,
     shared: Arc<Shared>,
+    /// The background lane, which a drop waits for.
+    background: Option<JoinHandle<()>>,
 }
 
 impl Library {
@@ -201,7 +206,7 @@ impl Library {
         // waits while an interactive preview is pending or running; a running
         // background job is never cancelled halfway through a write.
         let background = (shared.clone(), sender.clone());
-        start_lane("library-background".into(), move || {
+        let background = start_lane("library-background".into(), move || {
             run_background(&background.0, &background.1);
         })?;
         let uploads_enabled = api.is_ok();
@@ -227,6 +232,7 @@ impl Library {
             receiver,
             wake,
             shared,
+            background: Some(background),
         })
     }
 
@@ -530,10 +536,17 @@ impl Library {
     }
 }
 
+/// Waits for the background job that runs and for every change to words, tags and albums, so
+/// each one is in the catalog. Imports and renditions still queued are left.
 impl Drop for Library {
     fn drop(&mut self) {
         self.shared.queue().stopped = true;
         self.shared.wake.notify_all();
+        // The lane may be waiting to send into a full channel: closing it lets the lane go on.
+        self.receiver = mpsc::channel().1;
+        if let Some(background) = self.background.take() {
+            let _ = background.join();
+        }
     }
 }
 

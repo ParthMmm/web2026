@@ -103,6 +103,17 @@ impl Backend {
         }
     }
 
+    /// Closes the open library, which waits until the catalog has every saved change. Rune ends
+    /// the process without dropping the window's state, so the quit has to ask for it.
+    pub(super) fn close_library(&mut self) {
+        match self {
+            Self::Live { library, .. } => *library = LibraryState::Opening,
+            Self::Demo(_) => {}
+            #[cfg(test)]
+            Self::Fixture(fixture) => fixture.library = None,
+        }
+    }
+
     /// The fixture's landings since the last `poll`. Empty for any other backend.
     pub(super) fn take_landings(&mut self) -> Vec<Landing> {
         match self {

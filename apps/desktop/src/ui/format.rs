@@ -70,6 +70,14 @@ pub(super) fn upload_summary(run: &UploadRun) -> String {
     summary
 }
 
+/// Why a change was not kept: `name` is the photo changed, and an album change has none.
+pub(super) fn not_saved(name: Option<&str>, reason: &str) -> String {
+    match name {
+        Some(name) => format!("Couldn't save the change to {name}: {reason}"),
+        None => format!("Couldn't save the change: {reason}"),
+    }
+}
+
 /// What a cancel did: `name` is the first photo cancelled.
 pub(super) fn cancelled(photos: usize, name: &str) -> String {
     if photos == 1 {

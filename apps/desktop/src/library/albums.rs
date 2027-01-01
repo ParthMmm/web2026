@@ -7,9 +7,10 @@ use super::{Event, EventSender, Queue, Shared, transfer};
 use crate::{
     albums::{AlbumSync, append_photos, clean_album_title, move_photo, move_photo_to},
     api::{Api, CallError},
-    catalog::{AlbumToSync, PhotoId},
+    catalog::{AlbumToSync, Catalog, PhotoId},
     cloud::{CloudFailure, CloudId},
 };
+use anyhow::Result;
 use std::time::Instant;
 
 /// A change the owner made to the albums, not yet in the catalog.
@@ -107,53 +108,59 @@ pub(super) fn changed(shared: &Shared) -> Option<Event> {
 }
 
 /// Writes the change to the catalog, hands the album to a transfer lane, and reports every
-/// album. A title another album has, or one `clean_album_title` refuses, changes nothing.
+/// album, and the change when the catalog can't keep it.
 pub(super) fn edit(shared: &Shared, edit: AlbumEdit) -> Vec<Event> {
     if let AlbumEdit::Retry = edit {
         let mut events = retry(shared);
         events.extend(changed(shared));
         return events;
     }
-    let mut catalog = shared.catalog();
-    let album = match edit {
-        AlbumEdit::Create { title, photos } => {
-            clean_album_title(&title).and_then(|title| catalog.create_album(&title, &photos).ok())
-        }
+    let written = write(&mut shared.catalog(), edit);
+    let mut events = Vec::new();
+    match written {
+        Ok(album) => queue(shared, album),
+        Err(error) => events.push(Event::EditFailed {
+            photo: None,
+            message: format!("{error:#}"),
+        }),
+    }
+    events.extend(changed(shared));
+    events
+}
+
+/// Returns the album to sync. A title another album has, or one `clean_album_title` refuses,
+/// changes nothing.
+fn write(catalog: &mut Catalog, edit: AlbumEdit) -> Result<Option<i64>> {
+    match edit {
+        AlbumEdit::Create { title, photos } => clean_album_title(&title)
+            .map(|title| catalog.create_album(&title, &photos))
+            .transpose(),
         AlbumEdit::Rename { album, title } => clean_album_title(&title)
-            .filter(|title| catalog.rename_album(album, title).unwrap_or(false))
-            .map(|_| album),
-        AlbumEdit::Delete { album } => catalog.delete_album(album).ok().map(|()| album),
+            .map_or(Ok(false), |title| catalog.rename_album(album, &title))
+            .map(|renamed| renamed.then_some(album)),
+        AlbumEdit::Delete { album } => catalog.delete_album(album).map(|()| Some(album)),
         AlbumEdit::Add { album, photos } => catalog
-            .reorder_album(album, |order| {
-                append_photos(order, photos);
-            })
-            .ok()
-            .map(|()| album),
+            .reorder_album(album, |order| append_photos(order, photos))
+            .map(|()| Some(album)),
         AlbumEdit::Remove { album, photos } => catalog
             .reorder_album(album, |order| order.retain(|photo| !photos.contains(photo)))
-            .ok()
-            .map(|()| album),
+            .map(|()| Some(album)),
         AlbumEdit::Move {
             album,
             photo,
             delta,
         } => catalog
             .reorder_album(album, |order| move_photo(order, &photo, delta))
-            .ok()
-            .map(|()| album),
+            .map(|()| Some(album)),
         AlbumEdit::MoveTo {
             album,
             photo,
             index,
         } => catalog
             .reorder_album(album, |order| move_photo_to(order, &photo, index))
-            .ok()
-            .map(|()| album),
-        AlbumEdit::Retry => None,
-    };
-    drop(catalog);
-    queue(shared, album);
-    changed(shared).into_iter().collect()
+            .map(|()| Some(album)),
+        AlbumEdit::Retry => Ok(None),
+    }
 }
 
 /// Sets each failed album Waiting and hands it on. While the queue is paused, first reads the

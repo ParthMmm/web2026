@@ -94,10 +94,8 @@ impl Queue {
             Some(Job::ClearFailures)
         } else if std::mem::take(&mut self.retry_failures) {
             Some(Job::RetryFailures)
-        } else if let Some((id, edit)) = self.edits.pop_front() {
-            Some(Job::Edit(id, edit))
-        } else if let Some(edit) = self.album_edits.pop_front() {
-            Some(Job::Album(edit))
+        } else if let Some(job) = self.next_edit() {
+            Some(job)
         } else if !self.cloud_requests.is_empty() {
             Some(Job::Ask(std::mem::take(&mut self.cloud_requests)))
         } else if let Some(id) = self.prepares.pop_front() {
@@ -115,6 +113,15 @@ impl Queue {
             Some(Job::Derivative(id, size))
         } else {
             None
+        }
+    }
+
+    /// The next change to words, tags or albums. A closing library still runs these.
+    pub(super) fn next_edit(&mut self) -> Option<Job> {
+        if let Some((id, edit)) = self.edits.pop_front() {
+            Some(Job::Edit(id, edit))
+        } else {
+            self.album_edits.pop_front().map(Job::Album)
         }
     }
 

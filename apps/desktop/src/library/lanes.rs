@@ -47,7 +47,11 @@ pub(super) fn run_background(shared: &Shared, sender: &EventSender) {
             let mut queue = shared.queue();
             loop {
                 if queue.stopped {
-                    return;
+                    // The window shows these changes as saved, so they are kept first.
+                    match queue.next_edit() {
+                        Some(job) => break job,
+                        None => return,
+                    }
                 }
                 if !queue.preview_busy()
                     && let Some(job) = queue.next_background_job(shared.prepare_web_sizes)
@@ -106,8 +110,9 @@ pub(super) fn run_background(shared: &Shared, sender: &EventSender) {
             }
         };
         for event in events {
+            // Nobody reads events once the library closes; the next turn ends the lane.
             if sender.send(event).is_err() {
-                return;
+                break;
             }
         }
     }
@@ -144,7 +149,7 @@ fn scan(shared: &Shared, request: ImportRequest) -> Vec<Event> {
     let mut events = Vec::new();
     let mut failed = Vec::new();
     for input in &request.inputs {
-        if let Err(error) = collect_jpegs(input, &mut found) {
+        if let Err(error) = collect_jpegs(shared, input, &mut found) {
             failed.push((input.clone(), format!("{error:#}")));
         }
     }
@@ -461,7 +466,7 @@ fn remove_copy(shared: &Shared, path: &Path) {
     }
 }
 
-fn collect_jpegs(path: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
+fn collect_jpegs(shared: &Shared, path: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
     let metadata =
         fs::symlink_metadata(path).with_context(|| format!("Couldn't read {}", path.display()))?;
     if metadata.file_type().is_symlink() {
@@ -474,13 +479,14 @@ fn collect_jpegs(path: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
             || path
                 .file_name()
                 .is_some_and(|name| name == "Photo Booth Library");
-        if skipped {
+        // A closing library waits for this scan, and imports nothing it finds.
+        if skipped || shared.queue().stopped {
             return Ok(());
         }
         let entries = fs::read_dir(path)
             .with_context(|| format!("Couldn't open folder {}", path.display()))?;
         for entry in entries {
-            collect_jpegs(&entry?.path(), sources)?;
+            collect_jpegs(shared, &entry?.path(), sources)?;
         }
     } else if path
         .extension()

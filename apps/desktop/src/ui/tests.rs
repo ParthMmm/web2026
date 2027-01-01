@@ -439,6 +439,31 @@ fn moving_to_another_photo_keeps_the_title_and_caption_typed() {
 }
 
 #[test]
+fn a_save_the_catalog_refused_puts_the_stored_words_back_and_says_so() {
+    let mut rt = window(scene("words-edit"));
+    let stored = rt.state.photos[1].record.clone();
+    press(&mut rt, "save-words");
+    assert!(!shows(&rt, "save-words"));
+    rt.update_if(|gallery, tx| {
+        let failed = crate::Event::EditFailed {
+            photo: Some(stored.clone()),
+            message: "database or disk is full".into(),
+        };
+        gallery.apply_all(vec![failed], tx);
+        true
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.photos[1].record.words(), stored.words());
+    let said = text_in(&rt, "status");
+    assert!(said.contains("Couldn't save the change to"), "{said}");
+    assert!(said.contains("database or disk is full"), "{said}");
+    assert!(
+        shows(&rt, "save-words"),
+        "the typed words stay in the fields to save again"
+    );
+}
+
+#[test]
 fn a_title_or_caption_over_its_limit_says_so_and_nothing_is_saved() {
     for (scene_name, alert) in [
         ("title-long", "photo-title-too-long"),

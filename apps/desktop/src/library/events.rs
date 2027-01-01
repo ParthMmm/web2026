@@ -135,6 +135,13 @@ pub enum Event {
     MetadataUpdated {
         photo: PhotoRecord,
     },
+    /// The catalog couldn't keep a change to a photo's words or tags, or to an album. `photo` is
+    /// the changed photo as the catalog still has it, when it can be read; an album change has
+    /// none.
+    EditFailed {
+        photo: Option<PhotoRecord>,
+        message: String,
+    },
     /// A photo lost its last source because that file's content changed, and stays because
     /// the cloud may hold it. It now shows its original as missing.
     Detached {
