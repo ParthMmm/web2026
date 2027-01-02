@@ -44,6 +44,16 @@ export const startSdk = ({ isMarked, sendWith }: Visits): void => {
     save_referrer: false,
   });
 
+  /* `before_send` runs when an event is taken, but the event leaves up to
+     three seconds later, or when a failed request is tried again. The SDK
+     asks this before every request, also when the page closes, and drops a
+     refused one. It is in the SDK's types but is not a documented option, so
+     tests/site/count.test.ts checks all three after an SDK update. */
+  const { rateLimiter } = posthog;
+  const isLimited = rateLimiter.isServerRateLimited.bind(rateLimiter);
+  rateLimiter.isServerRateLimited = (batchKey) =>
+    isMarked() || isLimited(batchKey);
+
   sendWith((event, fields) => {
     posthog.capture(event, fields);
   });

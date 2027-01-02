@@ -393,6 +393,102 @@ test(
   TIMEOUT
 );
 
+/** Opens a page with its clock stopped, so that what the SDK has waiting leaves
+    only when the test moves the clock on. */
+const openStopped = async (visit: Opened, address: string) => {
+  await visit.page.goto(`${SITE}${address}`);
+  await visit.page.clock.pauseAt(Date.now() + 1000);
+};
+
+/** Opens a do-not-count link in a tab of its own. */
+const choose = async ({ context }: Opened, choice: "no" | "yes") => {
+  const tab = await context.newPage();
+  await tab.goto(`${SITE}/work/?count=${choice}`);
+  await tab.getByText(/^Done\./u).waitFor();
+};
+
+/** Counts a click on LinkedIn and returns all that was sent up to it, which
+    shows that what is missing was dropped and is not just late. */
+const sendLater = async (visit: Opened) => {
+  await choose(visit, "yes");
+  await visit.page.getByRole("link", { name: "LinkedIn" }).click();
+
+  return await untilSent(visit, '"link":"linkedin"');
+};
+
+test(
+  "an event that waits in the SDK is not sent after the do-not-count link",
+  async () => {
+    await using visit = await open();
+    await openStopped(visit, "/projects/mote/");
+    await untilSent(visit, "$pageview");
+    await visit.page.getByRole("link", { exact: true, name: "GitHub" }).click();
+    await choose(visit, "no");
+    await visit.page.clock.runFor(10_000);
+
+    expect(await sendLater(visit)).not.toContain('"link":"github"');
+  },
+  TIMEOUT
+);
+
+test(
+  "a failed request is not tried again after the do-not-count link",
+  async () => {
+    await using visit = await open({ answer: "busy" });
+    const { page, sent } = visit;
+
+    const tries = () =>
+      sent.filter((body) => body.includes("/projects/:page")).length;
+
+    await openStopped(visit, "/projects/mote/");
+
+    const refused = page.waitForResponse((response) =>
+      response.url().startsWith(EVENTS)
+    );
+
+    await untilSent(visit, "$pageview");
+    const answer = await refused;
+    await answer.finished();
+    expect(tries()).toBe(1);
+    await choose(visit, "no");
+    await page.clock.runFor(60_000);
+    await sendLater(visit);
+
+    /* The page view, and the later click. */
+    expect(tries()).toBe(2);
+  },
+  TIMEOUT
+);
+
+test(
+  "a page that closes sends what waits, but not after the do-not-count link",
+  async () => {
+    await using visit = await open();
+    const { page } = visit;
+    /* Playwright cannot see what a page sends while it goes away, so the page
+       only hears that it closes. Its clock stays stopped. */
+    const hide = `void window.dispatchEvent(new PageTransitionEvent("pagehide"))`;
+    await openStopped(visit, "/projects/mote/");
+    await untilSent(visit, "$pageview");
+    await page.getByRole("link", { name: "Visit motehall.com" }).click();
+
+    const answered = page.waitForEvent("requestfinished", (request) =>
+      request.url().startsWith(EVENTS)
+    );
+
+    await page.evaluate(hide);
+    await answered;
+    expect(visit.sent.join("\n")).toContain('"project":"mote"');
+
+    await page.getByRole("link", { exact: true, name: "GitHub" }).click();
+    await choose(visit, "no");
+    await page.evaluate(hide);
+
+    expect(await sendLater(visit)).not.toContain('"link":"github"');
+  },
+  TIMEOUT
+);
+
 test(
   "what is clicked before the SDK is there is sent once, unless the browser had the mark",
   async () => {
