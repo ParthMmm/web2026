@@ -18,6 +18,12 @@ import { elsewhere } from "../data/site";
       ))}
     </ul>
   </div>
+  <div class="spine">
+    <div class="rail" aria-hidden="true"></div>
+    <p class="flow privacy">
+      <a href="/privacy/">Privacy</a>
+    </p>
+  </div>
 </footer>
 
 <style>
@@ -46,6 +52,15 @@ import { elsewhere } from "../data/site";
     font-size: 0.9375rem;
     font-weight: 500;
     color: var(--color-ink-1);
+  }
+
+  .privacy {
+    margin: 0;
+    font-size: 0.875rem;
+  }
+
+  .privacy a {
+    color: var(--color-ink-3);
   }
 
   @media (min-width: 48rem) {

@@ -1,0 +1,128 @@
+---
+import {
+  countedLinks,
+  COUNTING,
+  MARK,
+  MAX_WAITING,
+  ORIGIN,
+} from "../lib/count/count";
+import VisitCountStart from "./VisitCountStart.astro";
+---
+
+<p id="count-answer" role="status" />
+
+{/* These scripts are in the page, so a visit that is not counted asks for no
+    file. This one answers `/?count=no` and `/?count=yes`. */}
+<script is:inline define:vars={{ MARK }}>
+  const choice = new URLSearchParams(location.search).get("count");
+
+  if (choice === "no" || choice === "yes") {
+    const line = document.querySelector("#count-answer");
+
+    try {
+      if (choice === "no") {
+        localStorage.setItem(MARK, "1");
+        line.textContent = "Done. This browser is not counted.";
+      } else {
+        localStorage.removeItem(MARK);
+        line.textContent = "Done. This browser may be counted again.";
+      }
+    } catch {
+      line.textContent =
+        "That did not work. This browser blocks storage, so your choice cannot be kept.";
+    }
+  }
+</script>
+
+{/* A script in a template neither loads nor runs until it is copied out. */}
+{COUNTING && (
+  <template id="count-start">
+    <VisitCountStart />
+  </template>
+  <script is:inline define:vars={{ countedLinks, MARK, MAX_WAITING, ORIGIN }}>
+    const isMarked = () => {
+      try {
+        return localStorage.getItem(MARK) !== null;
+      } catch {
+        /* The mark cannot be read, so it may be there. */
+        return true;
+      }
+    };
+
+    if (
+      location.origin === ORIGIN &&
+      !navigator.webdriver &&
+      navigator.globalPrivacyControl !== true &&
+      !isMarked()
+    ) {
+      let waiting = [];
+
+      let send = (...visit) => {
+        if (waiting.length < MAX_WAITING) {
+          waiting.push(visit);
+        }
+      };
+
+      /* Another tab can set the mark at any time, so each event checks it. */
+      const count = (event, fields) => {
+        if (!isMarked()) {
+          send(event, fields);
+        }
+      };
+
+      const sendWith = (sdkSend) => {
+        send = sdkSend;
+
+        for (const visit of waiting) {
+          send(...visit);
+        }
+
+        waiting = [];
+      };
+
+      window.visits = { count, isMarked, sendWith };
+      count("$pageview");
+
+      const countLink = (event) => {
+        const visit = countedLinks[event.target.closest?.("a[href]")?.href];
+
+        /* A middle click opens a link too; a right click does not. */
+        if (visit && event.button <= 1) {
+          count(...visit);
+        }
+      };
+
+      document.addEventListener("click", countLink);
+      document.addEventListener("auxclick", countLink);
+      window.addEventListener("pageshow", (event) => {
+        /* Back and Forward can show a kept page without running it again. */
+        if (event.persisted) {
+          count("$pageview");
+        }
+      });
+      window.addEventListener(
+        "load",
+        () => {
+          if (!isMarked()) {
+            const { content } = document.querySelector("#count-start");
+            document.head.append(document.importNode(content, true));
+          }
+        },
+        { once: true }
+      );
+    }
+  </script>
+)}
+
+<style>
+  /* Empty on every visit but the two links'. */
+  #count-answer {
+    margin: 0;
+    font-size: 0.9375rem;
+    color: var(--color-ink-1);
+  }
+
+  #count-answer:not(:empty) {
+    padding-block-start: 1.25rem;
+  }
+</style>

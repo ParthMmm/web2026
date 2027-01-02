@@ -27,6 +27,11 @@ export const ogCards = {
     title: "Photos",
     tone: "orange",
   },
+  privacy: {
+    description: "What I count on this site, and how not to be counted.",
+    title: "Privacy",
+    tone: "green",
+  },
   projects: {
     description: "Möte, Versos, Orbis, Beacon, and Auriom.",
     title: "Projects",

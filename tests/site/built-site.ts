@@ -37,13 +37,19 @@ const toUrl = (out: string, file: string): string => {
   return relative.replace(/index\.html$/u, "");
 };
 
-const build = (galleryUrl: string): BuiltSite => {
+const build = (galleryUrl: string, counting: boolean): BuiltSite => {
   const OUT = path.join(
     CACHE,
-    galleryUrl === "" ? "site-test" : "site-test-gallery"
+    `${galleryUrl === "" ? "site-test" : "site-test-gallery"}${counting ? "-counting" : ""}`
   );
 
-  const result = Bun.spawnSync(["bunx", "astro", "build", "--outDir", OUT], {
+  const command = ["bunx", "astro", "build", "--outDir", OUT];
+
+  if (counting) {
+    command.push("--config", "tests/site/counting.config.mjs");
+  }
+
+  const result = Bun.spawnSync(command, {
     cwd: ROOT,
     env: {
       ...process.env,
@@ -94,10 +100,11 @@ const built = new Map<string, BuiltSite>();
 
 /** The production build, made once per test run for each gallery address.
  *  With no address the build is the one production gets today: the gallery
-    is not connected. */
-export const builtSite = (galleryUrl = ""): BuiltSite => {
-  const site = built.get(galleryUrl) ?? build(galleryUrl);
-  built.set(galleryUrl, site);
+    is not connected. `counting` switches the visit count on. */
+export const builtSite = (galleryUrl = "", counting = false): BuiltSite => {
+  const key = `${galleryUrl} ${counting}`;
+  const site = built.get(key) ?? build(galleryUrl, counting);
+  built.set(key, site);
 
   return site;
 };

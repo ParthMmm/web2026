@@ -1,0 +1,46 @@
+---
+import Chapter from "../components/Chapter.astro";
+import ContentWrapper from "../components/ContentWrapper.astro";
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout
+  title="Privacy — Parth Mangrola"
+  description="What I count on this site, and how not to be counted."
+>
+  <Chapter label="Privacy" heading="h1">
+    <div class="text">
+      <ContentWrapper>
+        <p>
+          I count how this site is used: which page is open, whether a photo is
+          opened or a photo tag is chosen, which project or link is opened, and
+          the type of an error and where in the code it happened. With each I
+          note the browser, system, device type and language.
+        </p>
+        <p>
+          Counting uses no cookie, and I attach no name, email or account. To
+          tell visitors apart, my server uses your IP address and browser for a
+          moment to make a number that changes every day. It does not store the
+          address. Cloudflare, which passes each count on to me, sees the
+          address as well. The counts are on my own server, behind Cloudflare,
+          and no analytics company gets them. I delete them after 180 days.
+        </p>
+        <p>
+          I do not count a browser that asks not to be tracked (Global Privacy
+          Control). Do not want to be counted? Open{" "}
+          <a href="https://www.parthm.dev/?count=no">
+            www.parthm.dev/?count=no
+          </a>{" "}
+          once. That keeps a small mark in your browser, and counting stores
+          nothing else there.
+        </p>
+      </ContentWrapper>
+    </div>
+  </Chapter>
+</Layout>
+
+<style>
+  .text {
+    max-width: var(--prose);
+  }
+</style>

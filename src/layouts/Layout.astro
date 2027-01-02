@@ -5,6 +5,7 @@ import { SEO } from "astro-seo";
 
 import Footer from "../components/Footer.astro";
 import Masthead from "../components/Masthead.astro";
+import VisitCount from "../components/VisitCount.astro";
 import { ogImageAlt, ogImagePath } from "../data/og";
 
 interface Props {
@@ -16,6 +17,12 @@ interface Props {
 }
 
 const { title, description, noindex = false } = Astro.props;
+
+/** The page's route for the visit count, such as "/projects/:page". */
+const route = Astro.routePattern
+  .replace(/\[\w+\]/u, ":page")
+  .replace(/(?<=.)\/$/u, "");
+
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 
 const shareTags = () => {
@@ -55,7 +62,7 @@ const shareTags = () => {
 };
 ---
 
-<html lang="en">
+<html lang="en" data-route={route}>
   <head>
     <meta charset="utf-8" />
     <SEO
@@ -88,6 +95,7 @@ const shareTags = () => {
     </a>
     <div class="page">
       <Masthead />
+      <VisitCount />
       <main id="main">
         <slot />
       </main>
